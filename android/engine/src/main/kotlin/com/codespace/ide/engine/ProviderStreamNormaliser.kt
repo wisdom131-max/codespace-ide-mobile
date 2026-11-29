@@ -65,6 +65,13 @@ class ProviderStreamNormaliser(private val provider: StreamProvider) {
     fun finish(): List<StreamEvent> {
         if (finished != null) return emptyList()
         val out = ArrayList<StreamEvent>()
+        // OWNER FIX (2026-11-29): a stream that ends right after a COMPLETE call used to be reported
+        // as an incomplete call and the call was thrown away. Gateways such as Cloudflare Workers AI
+        // end with finish_reason "stop", or with no finish reason at all, and never send "tool_calls".
+        // A call whose name is present and whose arguments are balanced IS complete, whatever the
+        // finish reason says; it is delivered and the stream ends as a tool handoff. A call that is
+        // genuinely half received is still refused below, so nothing partial can execute.
+        val delivered = deliverCompleteCalls(out)
         for ((i, p) in pending.toSortedMap()) {
             out.add(
                 StreamEvent.Ended(
@@ -74,6 +81,11 @@ class ProviderStreamNormaliser(private val provider: StreamProvider) {
             )
         }
         pending.clear()
+        if (delivered > 0 && out.none { it is StreamEvent.Ended }) {
+            finished = StreamEnd.TOOL_CALLS
+            out.add(StreamEvent.Ended(StreamEnd.TOOL_CALLS, "the stream ended after a complete tool call"))
+            return out
+        }
         if (out.isEmpty()) {
             finished = StreamEnd.UNKNOWN
             out.add(StreamEvent.Ended(StreamEnd.UNKNOWN, "the stream ended without a finish reason"))
@@ -94,8 +106,12 @@ class ProviderStreamNormaliser(private val provider: StreamProvider) {
 
     private fun end(reason: StreamEnd, detail: String = ""): List<StreamEvent> {
         if (finished != null) return emptyList()
-        finished = reason
         val out = ArrayList<StreamEvent>()
+        // OWNER FIX (2026-11-29): see finish(). A finish_reason of "stop" after a whole call must not
+        // discard the call. Only a natural stop is promoted: a length cut or a provider error keeps
+        // its own meaning, and a half-received call is still reported as incomplete below.
+        val delivered = if (reason == StreamEnd.NATURAL) deliverCompleteCalls(out) else 0
+        finished = if (delivered > 0) StreamEnd.TOOL_CALLS else reason
         pending.toSortedMap().forEach { (_, p) ->
             if (!p.stopped) out.add(
                 StreamEvent.Ended(
@@ -105,8 +121,33 @@ class ProviderStreamNormaliser(private val provider: StreamProvider) {
             )
         }
         pending.clear()
-        out.add(StreamEvent.Ended(reason, detail))
+        out.add(
+            if (delivered > 0) StreamEvent.Ended(StreamEnd.TOOL_CALLS, "the stream ended after a complete tool call")
+            else StreamEvent.Ended(reason, detail)
+        )
         return out
+    }
+
+    /**
+     * Completes every pending call that is whole: a name, and arguments that parse as a balanced
+     * object. Removes it from [pending] so it cannot be reported as incomplete afterwards.
+     * Returns how many were delivered.
+     */
+    private fun deliverCompleteCalls(out: MutableList<StreamEvent>): Int {
+        var delivered = 0
+        for ((index, p) in pending.toSortedMap()) {
+            val args = p.args.toString().ifBlank { "{}" }
+            if (p.name.isBlank() || !ToolCallNormaliser.argsBalanced(args)) continue
+            out.add(
+                StreamEvent.ToolCallCompleted(
+                    NormalisedToolCall(p.id, p.name, args, "openai", true, emptyList())
+                )
+            )
+            p.stopped = true
+            pending.remove(index)
+            delivered++
+        }
+        return delivered
     }
 
     // ---- Gemini -------------------------------------------------------------------------------
