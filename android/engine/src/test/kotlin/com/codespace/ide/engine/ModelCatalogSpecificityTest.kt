@@ -45,7 +45,11 @@ class ModelCatalogSpecificityTest {
     @Test fun honestyIsSilentForAnExactMatchAndSpeaksOtherwise() {
         assertNull(ModelCatalog.honestyNote("gemini", "gemini-3.8-flash"))
         assertNotNull(ModelCatalog.honestyNote("openrouter", "claude-sonnet-5.5-20260101"))
-        assertNotNull(ModelCatalog.honestyNote("custom", "unknown-model"))
+        // OWNER FIX (2026-11-28): an unknown model must be SILENT, not blank. It used to return ""
+        // and ChatSession.select() appends anything non-null, so the empty string painted a
+        // full-width grey chip on every provider switch and every return to the app. "Says nothing"
+        // means null; a note with no text is never a message.
+        assertNull(ModelCatalog.honestyNote("custom", "unknown-model"))
     }
 
     @Test fun anUnknownModelStillGetsTheUsersOwnBudget() {
