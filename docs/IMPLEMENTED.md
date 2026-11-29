@@ -986,3 +986,13 @@ accessibility claim is made beyond the static counts above.
 | A failed turn stays in the request history with a short marker where the answer should be, so "web search X" then "hey" no longer reaches the model as two user messages with nothing between them. Measured on the real engine before and after | f0746fdc / 46236711991 |
 
 Evidence: engine 701 tests 0 failed, app 4,125 tests 4 skipped 0 failed, compile and dex clean, every listed CI run green. Not device-tested: no APK was built or installed.
+
+### Correction, 2026-11-29: the tool fault is closed
+
+The tool fault was reported open in 3a8a3eec on the strength of a probe that produced an empty reply. That probe was **wrong**: it fed the engine raw JSON chunks, but the engine parses SSE frames, so the parser saw nothing and the empty reply proved nothing about the native path.
+
+Rewritten with SSE framing (`ToolsOfferedGatesCallsTest`, 2 tests, both green):
+- with `toolsOffered = 1`, the native `tool_calls` stream reaches the reply as executable `<tool_call>` markup naming `web_search` with its arguments intact;
+- with `toolsOffered = 0`, the same stream yields no call, which is the documented intent at `ChatEngineImpl:404`.
+
+`ChatEngineImpl:404` renders a completed native call only when `config.toolsOffered > 0`, and `ChatSession` never set it, so it stayed at `0` while the schemas were on the wire. Every call the model made was dropped and the turn read as a plain answer. The wiring fix is in 3a8a3eec (`toolsOffered = nativeDeclarations.size`); this is its regression proof.

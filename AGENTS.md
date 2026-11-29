@@ -8859,3 +8859,11 @@ Also: the thinking section now exists while a turn is in flight, matching VS Cod
 Rejected on the way: a "pure payload fence" exception in `maskQuotedAndFenced`, which broke `AgentToolWireGuardTest.markupInsideAFencedCodeBlockIsDocumentationNotADirective`. A deliberate security invariant is not overridden on an unverified theory; that change and its test were reverted in ab1ab25e.
 
 Evidence: engine 701 / app 4,125 tests, 0 failed; compile and dex clean; CI 46185436700, 46210017962, 46221191509, 46222230849, 46229792232, 46235568805, 46236711991 all green. Not device-tested.
+
+### [2026-11-29 11:35 WAT] [CHAT] correction: the tool fault is closed, and my earlier probe was wrong
+
+`3a8a3eec` said the native tool path was still broken because a probe produced an empty reply. The probe was the problem, not the engine: it fed `ChatEngineImpl` raw JSON chunks while the engine parses SSE frames, so the parser received nothing and the empty reply was an artefact of the test.
+
+Rewritten with proper SSE framing, `ToolsOfferedGatesCallsTest` passes both ways: with `toolsOffered = 1` a native `tool_calls` stream becomes executable `<tool_call>` markup naming the tool with its arguments; with `0` no call is produced, which is the intent at `ChatEngineImpl:404`.
+
+Root cause of "tools never run": `ChatSession` built `EngineConfig` without setting `toolsOffered`, leaving it at the default `0` while the schemas were on the wire, so every completed native call was dropped and the turn read as a plain answer. Fixed in `3a8a3eec`; this entry is its regression proof. Lesson recorded: a probe that fails must be checked for a malformed input before it is reported as a product defect.
