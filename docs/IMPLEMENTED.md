@@ -970,3 +970,19 @@ state consistency is **prepared but not executed**: `androidTestImplementation` 
 `androidx.test.ext:junit`, espresso-core, the Compose BOM and `ui-test-junit4`, but no emulator or
 device exists in this environment, so no test source was added that could not be run and no
 accessibility claim is made beyond the static counts above.
+
+## 2026-11-29 - Chat panel faults reported from device video (CI 46185436700, 46210017962, 46221191509, 46222230849, 46229792232, 46235568805, 46236711991)
+
+| Delivered | Commit / Run |
+|---|---|
+| One tree per conversation: `ThinkingTreeStore` refuses a blank project or conversation id instead of collapsing both to `_`, so two chats can no longer share a file or inherit each other's steps | 71656e7b / 46185436700 |
+| The previous renderer's tree data is deleted once at startup behind a schema marker, recorded as `TREE_SCHEMA_PURGED`; trees written after it are untouched | 71656e7b / 46185436700 |
+| The streaming indicator is cleared before the exactly-once claim, so a tool continuation that reuses the send's generation cannot leave it on; a tool round with no app context ends the turn | 71656e7b / 46185436700 |
+| The grey bars were blank notes: `ModelCatalog.honestyNote` returned `""` for an unknown model and `select()` appends anything non-null. It returns null now, and `ChatRowGuard` refuses any note with no text | bf48242c / 46210017962 |
+| The tool round catches its own failures, reports a visible row and finalises, instead of being swallowed by the SupervisorJob with the indicator still on | dac05161 / 46221191509 |
+| The thinking section exists while the turn is in flight (VS Code's working part), and a reply that wrote a call but did not run it says so instead of ending in silence | 724beecc / 46222230849 |
+| The indicator's truth is the attempt registry: a 700ms tick clears it only when nothing can still produce text, so a missed write self-heals and records `STREAMING_SELF_HEALED` | 90b6b3db / 46229792232 |
+| A complete tool call is no longer discarded when a stream ends with `stop` or no finish reason. Only the `tool_calls` branch closed pending calls, so a Cloudflare-hosted model lost every call it made. Half-received calls, length cuts and provider errors still never execute | 3a8d54e2 / 46235568805 |
+| A failed turn stays in the request history with a short marker where the answer should be, so "web search X" then "hey" no longer reaches the model as two user messages with nothing between them. Measured on the real engine before and after | f0746fdc / 46236711991 |
+
+Evidence: engine 701 tests 0 failed, app 4,125 tests 4 skipped 0 failed, compile and dex clean, every listed CI run green. Not device-tested: no APK was built or installed.

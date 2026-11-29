@@ -8844,3 +8844,18 @@ punishing patience.
 
 App-side only; the app module is not compiled here, so CI is the first build. Engine suite
 unaffected and still 337.
+
+### [2026-11-29 08:30 WAT] [CHAT] device video faults: grey bars, dead tool calls, forgotten turns
+
+Owner reports (28-29 November), each traced to a specific line rather than guessed:
+
+1. **Grey bars.** `ModelCatalog.honestyNote` returned an EMPTY STRING for an unknown model while its own comment says it "says nothing"; `ChatSession.select()` appends anything non-null, so a blank note painted a full-width `surfaceAlt` chip on every provider switch, app return and new chat. Fixed to null (bf48242c) plus `ChatRowGuard`, which refuses a note with no text at any future source.
+2. **Tool calls that never ran.** Reproduced against the real `ProviderStreamNormaliser`: a COMPLETE call followed by `finish_reason: "stop"` (or by no finish reason) produced no `ToolCallCompleted` at all, only `Ended(INCOMPLETE_TOOL_CALL)`, because only the `tool_calls` branch closed pending calls. A gateway that never sends `tool_calls` lost every call. Fixed in 3a8d54e2: a pending call with a name and balanced arguments is completed before the stream is declared over; half-received calls, length cuts and provider errors keep their meaning.
+3. **A failed turn was forgotten.** `ChatEngineImpl:202` builds the next request from messages whose state is DONE and whose text is non-empty, so a turn whose reply failed was filtered out and its user message sat next to the following one. Measured payload before the fix: `[user: web search omnivoice for me, user: hey]`. VS Code keeps the turn (its history loop skips only a request with no response object, `chatServiceImpl.ts:2619`). `HistoryWindow` now keeps it with a marker that carries no error text, code or URL (f0746fdc).
+4. **Stuck indicator.** `streaming` is written in eleven places in `ChatSession.kt`. VS Code has no flag to strand: the response owns `isComplete`/`isCanceled` (`chatModel.ts:347-348`) and the UI asks. A 700ms tick now derives the truth from the attempt registry and clears only when no live send job and no unfinalised attempt remain (90b6b3db). The eleven writes remain but are no longer authoritative.
+
+Also: the thinking section now exists while a turn is in flight, matching VS Code's working part, and the previous renderer's tree files are purged once at startup behind a schema marker.
+
+Rejected on the way: a "pure payload fence" exception in `maskQuotedAndFenced`, which broke `AgentToolWireGuardTest.markupInsideAFencedCodeBlockIsDocumentationNotADirective`. A deliberate security invariant is not overridden on an unverified theory; that change and its test were reverted in ab1ab25e.
+
+Evidence: engine 701 / app 4,125 tests, 0 failed; compile and dex clean; CI 46185436700, 46210017962, 46221191509, 46222230849, 46229792232, 46235568805, 46236711991 all green. Not device-tested.
