@@ -393,6 +393,17 @@ class ChatSession internal constructor(
             }
             // Every row change (send, delta, completion, clear) schedules a save; the
             // store debounces, and the scope is the store's, not this session's.
+            // OWNER FIX (2026-11-29): VS Code never asks "is the spinner still on" - its response
+            // object owns isComplete/isCanceled and the UI asks it. Ours is a flag written in many
+            // places, so one missed write strands it. This reads the attempt registry instead and
+            // clears the indicator when nothing is running at all, so a missed write self-heals
+            // instead of lasting for the rest of the session.
+            scope.launch {
+                while (true) {
+                    kotlinx.coroutines.delay(700)
+                    runCatching { syncStreamingFromAttempts() }
+                }
+            }
             scope.launch { ui.collect { persistTranscript() } }
         }
     }
@@ -1856,6 +1867,28 @@ class ChatSession internal constructor(
      * cancelled attempt is still current and still clears its own indicator - which is what makes
      * Stop feel immediate - while a stale attempt whose replacement has begun cannot touch it.
      */
+    /**
+     * OWNER FIX (2026-11-29): the indicator's truth is the attempt registry, not the last write.
+     *
+     * Clears ONLY when nothing can still be producing text: no live send job and no unfinalised
+     * attempt. A running turn is never touched, so this cannot end a turn that is still working.
+     */
+    private fun syncStreamingFromAttempts() {
+        val current = attempts.current()
+        val nothingRunning = sendJob?.isActive != true && (current == null || current.isFinalized())
+        if (nothingRunning && ui.value.streaming) {
+            ui.value = ui.value.copy(streaming = false)
+            runCatching {
+                com.codespace.ide.agent.CopilotDiag.record(
+                    kind = com.codespace.ide.agent.CopilotDiag.Kind.SESSION,
+                    name = "STREAMING_SELF_HEALED",
+                    ok = true,
+                    detail = "indicator cleared from the attempt registry, not a write path",
+                )
+            }
+        }
+    }
+
     private fun performEndStream(gen: Int) {
         val attempt = attempts.of(gen)
         attempt?.let { it.finished = true; it.watchdog.disarm() }
