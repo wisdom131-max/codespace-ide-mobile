@@ -199,7 +199,13 @@ class ChatEngineImpl(
             atMs = System.currentTimeMillis(),
         )
         state.append(ChatRole.USER, userText, MessageState.DONE)
-        val eligible = state.snapshot().filter { it.state == MessageState.DONE && it.text.isNotEmpty() }
+        // OWNER FIX (2026-11-29): a turn that produced no usable reply used to vanish from what the
+        // NEXT request carries, so "web search X" followed by "hey" reached the model as two user
+        // messages back to back with nothing between them, and it answered "hey" as if the first
+        // request had never been made. VS Code's history loop skips only a request with no response
+        // object at all (chatServiceImpl.ts:2619) and otherwise keeps the turn together with its
+        // result, errors included. The failed turn now stays in the window as an explicit marker.
+        val eligible = HistoryWindow.withFailedTurnMarkers(state.snapshot())
         val mode = HistoryMode.parse(config.historyMode)
         // Fit to a LEARNED limit when we have one; systemChars 0 because the prompt rides outside
         // the window and the 85% headroom is the allowance for it.
