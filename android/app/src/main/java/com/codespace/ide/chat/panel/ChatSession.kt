@@ -2269,6 +2269,11 @@ class ChatSession internal constructor(
         com.codespace.ide.agent.AgentWriteJournal.beginOperation(conversationId)
         ui.value = ui.value.copy(streaming = true)
         scope.launch {
+            // OWNER FIX (2026-11-29): this coroutine sets streaming=true and then executes tools
+            // and the continuation. It had no catch of its own, so any throw outside attemptSend was
+            // swallowed by the SupervisorJob: the spinner stayed on, no tool ran, and every later
+            // send looked like a duplicate. A guard that always ends the turn is the fix.
+            try {
             val results = StringBuilder()
             // P4.6/4.7: the same results, itemised, so a long tool chain can be bounded instead of
             // growing without a ceiling. Text stays authoritative; this is what gets trimmed.
@@ -2564,6 +2569,19 @@ class ChatSession internal constructor(
                 appendRow(ChatRowModel.InfoNote("Steering applied to the running turn."))
             }
             attemptSend(refreshed, slotName, payload, emptyList(), confirmOverBudget, gen)
+            } catch (t: kotlinx.coroutines.CancellationException) {
+                throw t
+            } catch (t: Throwable) {
+                // Visible, not silent: the turn ends with a reason the reader can act on.
+                appendRow(
+                    ChatRowModel.Failed(
+                        "The tool round stopped",
+                        com.codespace.ide.engine.Redaction.sanitize(t.message ?: t.javaClass.simpleName),
+                        true,
+                    ),
+                )
+                endStream(gen)
+            }
         }
     }
 }
