@@ -420,7 +420,12 @@ private fun ChatBody(
                 // The active part is also marked inactive rather than removed when the response
                 // finishes, so the work stays readable. Ours vanished the moment streaming stopped,
                 // the opposite of the persistence the owner asked for.
-                val hasThinkingContent = storedSteps.isNotEmpty() || liveSteps.isNotEmpty()
+                // OWNER FIX (2026-11-29): VS Code's thinking part EXISTS for the whole turn and
+                // shows its working title; ours only existed once a step had been recorded, so a
+                // turn that recorded no step showed nothing at all - "the new tree never appears".
+                // The section now exists while the turn is in flight, and still renders nothing
+                // once the turn is over and no step was recorded.
+                val hasThinkingContent = storedSteps.isNotEmpty() || liveSteps.isNotEmpty() || state.streaming
                 var rows = if (hasThinkingContent)
                     state.rows + listOf(
                         ChatRowModel.Thinking(

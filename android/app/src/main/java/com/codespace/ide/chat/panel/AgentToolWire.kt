@@ -545,6 +545,30 @@ internal object AgentToolWire {
         return sb.toString()
     }
 
+    /**
+     * OWNER RULE (2026-11-28): diagnose at the real boundary instead of guessing another fix.
+     *
+     * Records WHAT THE PARSER SAW, never the content: lengths and counts only, so no prompt, reply
+     * or tool output can reach the diagnostics file. This is what will finally name why a tool
+     * request ends without a call being run.
+     */
+    internal fun describeDecision(
+        mode: String,
+        toolsOffered: Boolean,
+        reply: String,
+        decision: ToolDecision,
+    ): String {
+        val fences = Regex("```").findAll(reply).count() / 2
+        val markup = Regex("<tool_call").findAll(reply).count()
+        val verdict = when (decision) {
+            is ToolDecision.Run -> "RUN:" + decision.calls.size
+            is ToolDecision.Answer -> "ANSWER"
+            is ToolDecision.Refused -> "REFUSED"
+        }
+        return "mode=" + mode + " offered=" + toolsOffered + " len=" + reply.length +
+            " fences=" + fences + " markup=" + markup + " verdict=" + verdict
+    }
+
     /** Same calls [parse] returns, plus where they were and which dialect they came from. */
     internal fun parseDetailed(text: String): List<DetailedCall> {
         val found = ArrayList<DetailedCall>()

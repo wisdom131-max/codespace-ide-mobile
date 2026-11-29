@@ -1976,6 +1976,19 @@ class ChatSession internal constructor(
                     toolsOffered = AgentToolWire.modeRunsTools(mode),
                     turnContext = turnContext.toList(),
                 )
+                // OWNER RULE (2026-11-28): name the verdict on every turn, so the next device run
+                // says whether the model produced no call, produced one that was masked, or one
+                // that was refused. Counts only, never content.
+                runCatching {
+                    com.codespace.ide.agent.CopilotDiag.record(
+                        kind = com.codespace.ide.agent.CopilotDiag.Kind.TOOL_END,
+                        name = "TOOL_DECISION",
+                        ok = decision is ToolDecision.Run,
+                        detail = AgentToolWire.describeDecision(
+                            mode.name, AgentToolWire.modeRunsTools(mode), streamBuf.toString(), decision,
+                        ),
+                    )
+                }
                 // STAGE 4.8: an ANSWER is delivered once per execution, into its own session. A tool
                 // round is not an answer, so it must not consume that right - the continuation that
                 // follows the tools still has an answer of its own to deliver.
@@ -2059,7 +2072,22 @@ class ChatSession internal constructor(
                     // 2026-11-05: a panel that asked a question (Source Control's commit message)
                     // takes the answer back. Only a real ANSWER qualifies - a tool round is not a
                     // reply to anyone, and delivering mid-loop would hand over half a turn.
-                    is ToolDecision.Answer -> ChatHandoff.deliverAnswer(decision.text)
+                    is ToolDecision.Answer -> {
+                        // OWNER FIX (2026-11-29): the model wrote a call but it was not executed
+                        // (masked as documentation, or an echo of context). That used to end the
+                        // turn in silence, which reads as "it stopped". Now the reader is told,
+                        // with the one thing they can do about it.
+                        if (decision.text.contains("<tool_call")) {
+                            appendRow(
+                                ChatRowModel.InfoNote(
+                                    "A tool call was written in that reply but not run: it appeared " +
+                                        "inside a code block or repeated text, which is treated as " +
+                                        "documentation. Ask again without a code block to run it.",
+                                ),
+                            )
+                        }
+                        ChatHandoff.deliverAnswer(decision.text)
+                    }
                     is ToolDecision.Refused -> appendRow(
                         ChatRowModel.InfoNote(decision.reason, ChatRowModel.NoticeKind.WORK_STEP),
                     )
