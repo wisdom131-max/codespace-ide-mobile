@@ -1817,7 +1817,8 @@ class ChatSession internal constructor(
         // the system instruction change every minute and made prompt caching impossible on the one
         // provider that supports it. It travels as volatileSystemTail instead: same text for the
         // model, but kept out of the cached prefix.
-        return composed
+        // OWNER INSTRUCTION (2026-11-29): tell the model how to reach a tool it was not offered.
+        return composed + ToolDiscovery.suffix(sendTools)
     }
 
     /**

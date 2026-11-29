@@ -8867,3 +8867,9 @@ Evidence: engine 701 / app 4,125 tests, 0 failed; compile and dex clean; CI 4618
 Rewritten with proper SSE framing, `ToolsOfferedGatesCallsTest` passes both ways: with `toolsOffered = 1` a native `tool_calls` stream becomes executable `<tool_call>` markup naming the tool with its arguments; with `0` no call is produced, which is the intent at `ChatEngineImpl:404`.
 
 Root cause of "tools never run": `ChatSession` built `EngineConfig` without setting `toolsOffered`, leaving it at the default `0` while the schemas were on the wire, so every completed native call was dropped and the turn read as a plain answer. Fixed in `3a8a3eec`; this entry is its regression proof. Lesson recorded: a probe that fails must be checked for a malformed input before it is reported as a product defect.
+
+### [2026-11-29 18:15 WAT] [TOOLS] discovery protocol implemented, missing catalogue restored
+
+Two things, both previously blocking: `ToolCatalogue` did not exist in any main source while `ChatPanelScreen.kt:659` called it, so the app module had not compiled since that reference landed. It is now a view over `ToolRegistry.exposed` plus `ToolMetaIndex.metaFor`, so the catalogue cannot drift from what the agent can call, and its search tokenises the query (the phrase "json query" must find `json_query`, which a single-substring match could not do).
+
+`ToolDiscovery` is the prompt half: when tools are advertised, the model is told to use what it already has, then search by capability, then load and use in the same turn, and never to claim a capability is unavailable before searching. This closes the gap identified in the comparison: VS Code advertises everything and needs no search; Anthropic and OpenAI defer tools they have already described; VN Code hid 97 of 122 Agent tools and 49 of 58 Ask tools with no instruction telling the model to look. The rule is the minimum needed for the existing `tool_search` + `load:[...]` mechanism to be reachable at all.

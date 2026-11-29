@@ -996,3 +996,13 @@ Rewritten with SSE framing (`ToolsOfferedGatesCallsTest`, 2 tests, both green):
 - with `toolsOffered = 0`, the same stream yields no call, which is the documented intent at `ChatEngineImpl:404`.
 
 `ChatEngineImpl:404` renders a completed native call only when `config.toolsOffered > 0`, and `ChatSession` never set it, so it stayed at `0` while the schemas were on the wire. Every call the model made was dropped and the turn read as a plain answer. The wiring fix is in 3a8a3eec (`toolsOffered = nativeDeclarations.size`); this is its regression proof.
+
+### 2026-11-29 - Tool discovery implemented, and the missing catalogue restored
+
+| Delivered | Commit |
+|---|---|
+| `ToolCatalogue` restored as a VIEW over `ToolRegistry.exposed` and `ToolMetaIndex.metaFor`, with `entries`, `groups`, `search`, `describe` and `schema`. It was referenced by `ChatPanelScreen.kt:659` while no source defined it, so `:app:compileProdDebugKotlin` failed at HEAD and nothing could ship | this commit |
+| Multi-word catalogue search fixed: "json query" now finds `json_query`. Matching the whole phrase as one substring left an unoffered tool undiscoverable, which the existing `DynamicToolLoadingIntegrationTest` had never been able to catch because it did not compile | this commit |
+| `ToolDiscovery` protocol sent once per turn when tools are advertised: use what you already have (including what you loaded earlier this task), then `tool_search` by capability, then `load:[...]` and use it in the same turn, and never claim a capability is unavailable before searching | this commit |
+
+Tests: `ToolCatalogueTest` 16, `DynamicToolLoadingIntegrationTest` 9, `ToolDiscoveryRuleTest` 3, all green. `:app:compileProdDebugKotlin` and dex clean.
