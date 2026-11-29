@@ -1039,6 +1039,12 @@ class ChatSession internal constructor(
             // PROJECT EIGHT 8.10: the clock rides here, outside the cached prefix.
             volatileSystemTail = com.codespace.ide.engine.ClockNote.now(),
             toolDeclarations = nativeDeclarations,
+            // OWNER FIX (2026-11-29): this was never set, so it stayed at its default of 0 while
+            // the schemas WERE on the wire. The engine then treated the turn as tool-less: a
+            // native call was counted as improvised and a "tool_calls" finish was normalised to a
+            // plain "stop", so every tool request ended as an ordinary answer. That is the "it
+            // stops without even trying" report.
+            toolsOffered = nativeDeclarations.size,
         ).copy(confirmOverBudget = confirmOverBudget)
         streamBuf.setLength(0)
         // STAGE 2: a new turn starts with an empty filter, or a fragment from the last turn

@@ -426,9 +426,11 @@ private fun ChatBody(
                 // The section now exists while the turn is in flight, and still renders nothing
                 // once the turn is over and no step was recorded.
                 val hasThinkingContent = storedSteps.isNotEmpty() || liveSteps.isNotEmpty() || state.streaming
-                var rows = if (hasThinkingContent)
-                    state.rows + listOf(
-                        ChatRowModel.Thinking(
+                // OWNER FIX (2026-11-29): the section was APPENDED to the end of the list, so it
+                // rendered BELOW the reply it describes and looked like it belonged to the next
+                // message. VS Code's progress part precedes the response part. It is inserted
+                // before the current turn's reply instead.
+                val thinkingRow = ChatRowModel.Thinking(
                             ((thinkTickMs - state.streamStartedMs) / 1000L).coerceAtLeast(0L).toInt(),
                             steps = liveSteps,
                             tree = storedSteps,
@@ -437,9 +439,12 @@ private fun ChatBody(
                             // went false the moment text streamed and never showed during tool work.
                             // The turn is in flight exactly while it is streaming.
                             running = state.streaming,
-                        ),
-                    )
-                else state.rows
+                        )
+                var rows = if (hasThinkingContent) {
+                    val replyAt = state.rows.indexOfLast { it is ChatRowModel.AssistantStream }
+                    if (replyAt >= 0) state.rows.take(replyAt) + thinkingRow + state.rows.drop(replyAt)
+                    else state.rows + thinkingRow
+                } else state.rows
                 rows = withResearchLine(rows, researchLine)
                 // Batch 3: follow the newest content while the user is at the bottom, and
                 // never fight them once they scroll up. Emits nothing.
