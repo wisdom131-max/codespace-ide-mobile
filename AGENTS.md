@@ -8873,3 +8873,11 @@ Root cause of "tools never run": `ChatSession` built `EngineConfig` without sett
 Two things, both previously blocking: `ToolCatalogue` did not exist in any main source while `ChatPanelScreen.kt:659` called it, so the app module had not compiled since that reference landed. It is now a view over `ToolRegistry.exposed` plus `ToolMetaIndex.metaFor`, so the catalogue cannot drift from what the agent can call, and its search tokenises the query (the phrase "json query" must find `json_query`, which a single-substring match could not do).
 
 `ToolDiscovery` is the prompt half: when tools are advertised, the model is told to use what it already has, then search by capability, then load and use in the same turn, and never to claim a capability is unavailable before searching. This closes the gap identified in the comparison: VS Code advertises everything and needs no search; Anthropic and OpenAI defer tools they have already described; VN Code hid 97 of 122 Agent tools and 49 of 58 Ask tools with no instruction telling the model to look. The rule is the minimum needed for the existing `tool_search` + `load:[...]` mechanism to be reachable at all.
+
+### [2026-12-01 05:20 WAT] [TOKENS] history and workspace block measured; tool output is the sink
+
+Measured, not estimated. History grows ~20 tokens per prose turn but a single 4,000-char tool result adds ~1,003 tokens and stays in every later request, so retained tool output is the dominant variable cost. The workspace block is 989 chars for a 20-file project and 1,714 for 400 files, against a 4,000-char cap it never approaches in realistic shapes, so it is not the regression the owner noticed.
+
+Full Agent-mode picture per request: instruction ~1,876 tokens, tool declarations ~1,561 (descriptions 766 of that, schemas 714), workspace ~250-430, history variable. Fixed ~3.7-3.9k.
+
+Not changed by this entry: capping retained tool output is a behaviour change that can lose information the model needs, so it is recorded as the next decision rather than applied silently.

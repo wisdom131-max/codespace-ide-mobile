@@ -1026,3 +1026,35 @@ Measured prompt cost, per request, from a probe over the real builders:
 | Ask | 3,605 (~901) | 2,181 (~545) | ~1,446 tok |
 
 Tool DESCRIPTIONS (3,061 chars in Agent) cost more than the schemas (2,855). `promptBlock` (21,662 chars) is not sent on the native wire: the instruction uses `compactNames` there, and `Orientation.block()` and `RequestAnchor.block()` share no lines.
+
+### 2026-12-01 - Token audit completed: history and workspace block measured
+
+Both were measured with probes over the real builders (engine payload recorder, `WorkspaceContext.build`), then the probes were removed so the suite stays free of print-only tests.
+
+**History, engine payload growth per turn** (messages only, no instruction):
+
+| Turn | Payload | ~Tokens |
+|---|---|---|
+| 1 | 142 chars | 35 |
+| 2 | 229 | 57 |
+| 3 | 313 | 78 |
+| 4 | 392 | 98 |
+| 5 | 471 | 117 |
+| 6 | 558 | 139 |
+| 7, with one 4,000-char tool result | 4,569 | 1,142 |
+
+Prose history costs about **20 tokens per turn** and compounds. A single 4KB tool result costs about **1,003 tokens** and stays in every later request. Tool output is the sink, not the conversation.
+
+**Workspace block** (`WorkspaceContext.build`, cap `MAX_CHARS = 4000`):
+
+| Shape | Chars | ~Tokens |
+|---|---|---|
+| Empty snapshot | 0 | 0 |
+| 20-file project | 989 | 247 |
+| 400-file project | 1,714 | 428 |
+| With current file | 1,042 | 260 |
+| Current file with 200 imports | 1,504 | 376 |
+
+The block stays well under its 4,000-char cap in every realistic shape, so it is not the regression.
+
+**Full per-request picture, Agent mode:** instruction ~1,876 tokens, tool declarations ~1,561, workspace block ~250-430, history ~20/turn plus ~1 token per 4 chars of retained tool output. Fixed overhead is ~3.7-3.9k tokens; growth comes from tool results.
