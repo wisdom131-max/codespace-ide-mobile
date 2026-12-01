@@ -2170,12 +2170,18 @@ You can use multiple tools in sequence. When done, give a final summary.
             emptyList()
         }
         val sb = StringBuilder()
-        // OWNER REPORT (2026-11-24): asked for a Slack connector, the copilot searched for Notion -
-        // one step back. A search whose target is absent from the owner's ask is flagged here, in the
-        // tool result, which is the only place the model is certain to read.
-        if (q.isNotEmpty() && RequestAnchor.driftsFrom(q)) {
-            sb.append(RequestAnchor.driftWarning(q)).append('\n')
-        }
+        // OWNER DECISION (2026-12-01): the target-drift warning is REMOVED from the result path.
+        //
+        // It was added so a search for the wrong capability would be called out. On device it did
+        // the opposite: it fired on legitimate discovery (load:zip_list, video_frames), the result
+        // said "wrong target", and the turn ended without the tool ever being loaded.
+        //
+        // It was also the wrong layer. VS Code does not police a target string anywhere: it narrows
+        // what is offered with a toolFilter predicate (languageModelToolsService.ts:635-639) and
+        // gates execution with confirmationMessages (:453). VN Code already has both - ToolOffer
+        // ranks the lean offer and WritePolicy gates every side effect - so a keyword heuristic
+        // comparing a tool name against the owner's sentence was a third, unaccountable opinion.
+        // Wrong-tool prevention belongs at offer time and at the approval gate, not in a result.
         if (q.isNotEmpty()) {
             val hits = com.codespace.ide.chat.panel.ToolMetaIndex.search(q, mode, 8, mcpNames)
             if (hits.isEmpty()) {

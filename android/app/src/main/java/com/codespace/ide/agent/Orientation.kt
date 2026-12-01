@@ -84,30 +84,16 @@ object RequestAnchor {
         actions.clear()
     }
 
-    /**
-     * True when [target] has nothing to do with the current ask. Deliberately conservative: one shared
-     * word of three letters or more counts as related, so a false warning is rarer than a missed one.
-     */
-    fun driftsFrom(target: String): Boolean {
-        val t = target.trim().lowercase()
-        if (t.isEmpty() || ask.isBlank()) return false
-        val a = ask.lowercase()
-        if (a.contains(t)) return false
-        val words = t.split(Regex("[^a-z0-9]+")).filter { it.length >= 3 }
-        if (words.isEmpty()) return false
-        return words.none { a.contains(it) }
-    }
-
-    /** The line the tool result carries when the model has wandered off the ask. */
-    /**
-     * OWNER REPORT (2026-12-01): the old text ended with "Stop and serve the ask", which is an
-     * instruction to abandon the work in progress. That is how a legitimate tool call got turned
-     * into a dead end. The warning is now advisory and never tells the model to stop.
-     */
-    fun driftWarning(target: String): String =
-        "NOTE: \"" + target + "\" is not named in the current ask.\n" +
-            "The current ask is: \"" + ask + "\"\n" +
-            "If this is still serving the ask, continue. If it is a different task, finish the ask first."
+    // OWNER DECISION (2026-12-01): driftsFrom() and driftWarning() were deleted here.
+    //
+    // They compared a tool's target against the owner's current sentence and told the model it had
+    // wandered off. On device that blocked real work: a confirmation like "yes" replaced the ask, so
+    // every target then read as drift, and a legitimate load:zip_list was answered with "wrong
+    // target" and abandoned.
+    //
+    // Prevention lives where it can be enforced: ToolOffer ranks what is offered, and WritePolicy
+    // gates what may run. A string comparison cannot know what the owner meant, so it is gone rather
+    // than softened again.
 
     /** The pinned block. Empty when there is no ask, so the instruction is unchanged before a turn. */
     fun block(): String = "\n\nWHERE THINGS ARE (read this, do not search to find out): " +

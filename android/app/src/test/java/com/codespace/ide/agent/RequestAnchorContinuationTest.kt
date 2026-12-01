@@ -37,18 +37,8 @@ class RequestAnchorContinuationTest {
         assertEquals("now write the tests", RequestAnchor.current())
     }
 
-    @Test
-    fun `a target named in the ask never drifts`() {
-        RequestAnchor.anchor("unzip 1.zip into the project root")
-        assertFalse(RequestAnchor.driftsFrom("1.zip"))
-        assertFalse(RequestAnchor.driftsFrom("zip_list"))
-    }
-
-    @Test
-    fun `the warning never tells the model to stop`() {
-        RequestAnchor.anchor("unzip 1.zip")
-        val warning = RequestAnchor.driftWarning("notion")
-        assertFalse("a warning must not abandon legitimate work: " + warning, warning.contains("Stop and serve"))
-        assertTrue(warning.contains("continue"))
-    }
+    // OWNER DECISION (2026-12-01): the two drift tests that stood here are deleted with the
+    // heuristic they covered. driftsFrom() and driftWarning() no longer exist: on device the
+    // warning blocked legitimate discovery (load:zip_list) and told the model to stop. Wrong-tool
+    // prevention now lives in ToolOffer (what is offered) and WritePolicy (what may run).
 }
