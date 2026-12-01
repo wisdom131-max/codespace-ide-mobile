@@ -2152,9 +2152,12 @@ You can use multiple tools in sequence. When done, give a final summary.
      * includes in the next continuation's instruction.
      */
     private fun toolSearch(query: String, load: List<String>, context: Context): String {
-        val q = query.trim()
+        // OWNER REPORT (2026-12-01): the model writes "load:zip_list" / "load:["zip_list"]" into the
+        // QUERY. That used to be searched as text, flagged as a wrong target, and nothing was loaded,
+        // which is what blocked the copilot from using zip_list at all. A load: prefix is a load.
+        val (q, toLoad) = ToolLoadRequest.parse(query, load)
         val loadedForThisMode = com.codespace.ide.chat.panel.ToolLoadout.extra().toList()
-        if (q.isEmpty() && load.isEmpty()) {
+        if (q.isEmpty() && toLoad.isEmpty()) {
             val mode = com.codespace.ide.chat.panel.ToolLoadout.mode()
             return "Give a query, or a list of tool names to load. " +
                 com.codespace.ide.chat.panel.ToolRegistry.exposedNames(mode).size +
@@ -2197,8 +2200,8 @@ You can use multiple tools in sequence. When done, give a final summary.
                 sb.append("\"load\":[\"name\",...] and they become callable from your next step.\n")
             }
         }
-        if (load.isNotEmpty()) {
-            val result = com.codespace.ide.chat.panel.ToolLoadout.load(mode, load, mcpNames)
+        if (toLoad.isNotEmpty()) {
+            val result = com.codespace.ide.chat.panel.ToolLoadout.load(mode, toLoad, mcpNames)
             if (result.accepted.isNotEmpty()) {
                 sb.append("Loaded for this task: ").append(result.accepted.joinToString(", ")).append("\n")
                 // Give the model the callable shape immediately: the next step may be the call.

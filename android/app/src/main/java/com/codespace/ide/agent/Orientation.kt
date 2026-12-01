@@ -26,11 +26,31 @@ object RequestAnchor {
     @Volatile private var ask: String = ""
     private val actions = LinkedHashSet<String>()
 
+    /**
+     * OWNER REPORT (2026-12-01, device screenshot): the copilot asked a question, the owner answered
+     * "yes", and from then on EVERY tool target was reported as a wrong target, including the
+     * `load:zip_list` call it needed. The cause is here: "yes" replaced the real ask, so every target
+     * was compared against the word "yes" and the action ledger was wiped, losing what was next.
+     * A confirmation continues the ask in front of it, so it must not replace it.
+     */
+    private val continuations = setOf(
+        "yes", "y", "yeah", "yep", "yup", "ok", "okay", "k", "sure", "go", "go ahead", "go on",
+        "do it", "do that", "proceed", "continue", "carry on", "yes please", "ok do it", "fine",
+        "alright", "all right", "correct", "right", "please do", "yes do it",
+    )
+
+    /** True for a bare confirmation, which continues the current ask instead of replacing it. */
+    fun isContinuation(text: String): Boolean =
+        continuations.contains(text.trim().lowercase().trimEnd('.', '!', ','))
+
     /** Called once per send with the owner's own words. A repeat of the same ask does not reset. */
     @Synchronized
     fun anchor(request: String) {
         val clean = request.trim()
         if (clean.isEmpty() || clean == ask) return
+        // A confirmation keeps BOTH the ask and the actions already taken, because "yes" means
+        // "continue what you were doing", not "start again with one word".
+        if (isContinuation(clean) && ask.isNotBlank()) return
         ask = if (clean.length > MAX) clean.take(MAX).trimEnd() + "..." else clean
         actions.clear()
     }
@@ -79,10 +99,15 @@ object RequestAnchor {
     }
 
     /** The line the tool result carries when the model has wandered off the ask. */
+    /**
+     * OWNER REPORT (2026-12-01): the old text ended with "Stop and serve the ask", which is an
+     * instruction to abandon the work in progress. That is how a legitimate tool call got turned
+     * into a dead end. The warning is now advisory and never tells the model to stop.
+     */
     fun driftWarning(target: String): String =
-        "WRONG TARGET: \"" + target + "\" is not what the owner asked for.\n" +
+        "NOTE: \"" + target + "\" is not named in the current ask.\n" +
             "The current ask is: \"" + ask + "\"\n" +
-            "Stop and serve the ask. If you meant something else, say so in one line and do the ask."
+            "If this is still serving the ask, continue. If it is a different task, finish the ask first."
 
     /** The pinned block. Empty when there is no ask, so the instruction is unchanged before a turn. */
     fun block(): String = "\n\nWHERE THINGS ARE (read this, do not search to find out): " +
