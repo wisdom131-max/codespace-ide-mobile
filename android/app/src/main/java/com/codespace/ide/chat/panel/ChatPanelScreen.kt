@@ -425,26 +425,33 @@ private fun ChatBody(
                 // turn that recorded no step showed nothing at all - "the new tree never appears".
                 // The section now exists while the turn is in flight, and still renders nothing
                 // once the turn is over and no step was recorded.
-                val hasThinkingContent = storedSteps.isNotEmpty() || liveSteps.isNotEmpty() || state.streaming
-                // OWNER FIX (2026-11-29): the section was APPENDED to the end of the list, so it
-                // rendered BELOW the reply it describes and looked like it belonged to the next
-                // message. VS Code's progress part precedes the response part. It is inserted
-                // before the current turn's reply instead.
-                val thinkingRow = ChatRowModel.Thinking(
-                            ((thinkTickMs - state.streamStartedMs) / 1000L).coerceAtLeast(0L).toInt(),
-                            steps = liveSteps,
-                            tree = storedSteps,
-                            liveLabel = liveLabel,
-                            // OWNER FIX (2026-11-28): running was gated on firstDeltaMs == 0, so it
-                            // went false the moment text streamed and never showed during tool work.
-                            // The turn is in flight exactly while it is streaming.
-                            running = state.streaming,
-                        )
-                var rows = if (hasThinkingContent) {
-                    val replyAt = state.rows.indexOfLast { it is ChatRowModel.AssistantStream }
-                    if (replyAt >= 0) state.rows.take(replyAt) + thinkingRow + state.rows.drop(replyAt)
-                    else state.rows + thinkingRow
-                } else state.rows
+                // OWNER REPORT (2026-12-01): the tree was ONE section pinned near the newest reply,
+                // so older turns' work could not be read back, and the same work also drew as loose
+                // grey rows underneath it. Each FINISHED turn now keeps its own section, in place,
+                // and its work notes are no longer drawn as standalone rows.
+                val thinkingSeconds = ((thinkTickMs - state.streamStartedMs) / 1000L).coerceAtLeast(0L).toInt()
+                var rows = com.codespace.ide.chat.ui.ThinkingPlacement.apply(
+                    rows = state.rows,
+                    stored = storedSteps,
+                    running = state.streaming,
+                    seconds = thinkingSeconds,
+                )
+                // The turn in flight is drawn live, above the reply it is still writing. When the
+                // store has not caught up yet (a step recorded a moment ago), the live list stands in
+                // for it rather than showing nothing.
+                val liveSectionNeeded = state.streaming || (storedSteps.isEmpty() && liveSteps.isNotEmpty())
+                if (liveSectionNeeded) {
+                    val thinkingRow = ChatRowModel.Thinking(
+                        thinkingSeconds,
+                        steps = liveSteps,
+                        tree = if (state.streaming) emptyList() else storedSteps,
+                        liveLabel = liveLabel,
+                        running = state.streaming,
+                    )
+                    val replyAt = rows.indexOfLast { it is ChatRowModel.AssistantStream }
+                    rows = if (replyAt >= 0) rows.take(replyAt) + thinkingRow + rows.drop(replyAt)
+                    else rows + thinkingRow
+                }
                 rows = withResearchLine(rows, researchLine)
                 // Batch 3: follow the newest content while the user is at the bottom, and
                 // never fight them once they scroll up. Emits nothing.
