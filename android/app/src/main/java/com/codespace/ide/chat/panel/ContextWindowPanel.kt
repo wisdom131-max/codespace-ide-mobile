@@ -18,6 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,7 @@ internal fun ContextWindowPanel(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(ChatTokens.RADIUS_PANEL.dp))
                 .background(colors.surface)
+                .semantics { contentDescription = "Context window usage: " + (usage?.totalTokens ?: report?.usedTokens ?: 0) + " of " + (modelWindowTokens ?: report?.windowTokens ?: 0) + " tokens" }
                 .border(1.dp, colors.border, RoundedCornerShape(ChatTokens.RADIUS_PANEL.dp))
                 .padding(
                     horizontal = ChatTokens.PAD_HORIZONTAL.dp,

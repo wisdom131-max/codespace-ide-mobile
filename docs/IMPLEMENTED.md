@@ -1006,3 +1006,23 @@ Rewritten with SSE framing (`ToolsOfferedGatesCallsTest`, 2 tests, both green):
 | `ToolDiscovery` protocol sent once per turn when tools are advertised: use what you already have (including what you loaded earlier this task), then `tool_search` by capability, then `load:[...]` and use it in the same turn, and never claim a capability is unavailable before searching | this commit |
 
 Tests: `ToolCatalogueTest` 16, `DynamicToolLoadingIntegrationTest` 9, `ToolDiscoveryRuleTest` 3, all green. `:app:compileProdDebugKotlin` and dex clean.
+
+### 2026-12-01 - Chat panel: the blocker, the tree, and what the prompt actually costs
+
+| Delivered | Commit |
+|---|---|
+| `load:zip_list` / `load:["zip_list"]` written as a QUERY is parsed as a load (`ToolLoadRequest`), so the tool loads instead of being searched as text | 9ca8ef18 |
+| A one-word confirmation ("yes", "ok", "do it") no longer replaces the pinned ask or wipes the action ledger | 9ca8ef18 |
+| The target-drift warning is deleted. It fired on real work and told the model to stop; VS Code polices no target string, it narrows the offer (`toolFilter`, languageModelToolsService.ts:635-639) and gates execution (`confirmationMessages`, :453) | 122446fa |
+| Every finished turn keeps its own thinking tree, anchored before that turn's reply; work notes are no longer drawn as separate grey boxes; ids come from the store, never from position | 9dd26c4d |
+| Context panel gets VS Code's accessibility label (`aria-label` "Context window usage", chatContextUsageWidget.ts:187); its data was already at parity (reported usage as numerator, selected model as denominator, per-part prompt share) | this commit |
+
+Measured prompt cost, per request, from a probe over the real builders:
+
+| Mode | Instruction | Tool declarations | Fixed total |
+|---|---|---|---|
+| Agent | 7,505 chars (~1,876 tok) | 6,245 chars (~1,561 tok) | ~3,437 tok |
+| Edit | 6,257 (~1,564) | 3,924 (~981) | ~2,545 tok |
+| Ask | 3,605 (~901) | 2,181 (~545) | ~1,446 tok |
+
+Tool DESCRIPTIONS (3,061 chars in Agent) cost more than the schemas (2,855). `promptBlock` (21,662 chars) is not sent on the native wire: the instruction uses `compactNames` there, and `Orientation.block()` and `RequestAnchor.block()` share no lines.
