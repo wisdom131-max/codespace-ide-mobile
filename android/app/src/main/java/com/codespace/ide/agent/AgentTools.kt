@@ -1282,13 +1282,19 @@ You can use multiple tools in sequence. When done, give a final summary.
                     frame.width, frame.height, maxDimension)
                 val scaled = if (w > 0 && h > 0 && (w != frame.width || h != frame.height))
                     android.graphics.Bitmap.createScaledBitmap(frame, w, h, true) else frame
-                try {
+                // OWNER REPORT (2026-12-02): a failed compress used to leave a truncated .jpg that
+                // the gallery showed as a broken image. MediaOutput deletes the partial file.
+                val frameFailure = com.codespace.ide.agent.docs.MediaOutput.attempt(target) {
                     target.outputStream().use { out ->
                         scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out)
                     }
-                    done.add(name + " at " + (atMs / 1000) + "s (" + scaled.width + "x" + scaled.height + ")")
-                } catch (t: Throwable) {
-                    done.add(name + " (write failed: " + (t.message ?: "unknown") + ")")
+                }
+                try {
+                    if (frameFailure == null) {
+                        done.add(name + " at " + (atMs / 1000) + "s (" + scaled.width + "x" + scaled.height + ")")
+                    } else {
+                        done.add(name + " (write failed: " + (frameFailure.message ?: "unknown") + ")")
+                    }
                 } finally {
                     if (scaled !== frame) scaled.recycle()
                     frame.recycle()
@@ -1346,17 +1352,19 @@ You can use multiple tools in sequence. When done, give a final summary.
             "webp" -> android.graphics.Bitmap.CompressFormat.WEBP
             else -> android.graphics.Bitmap.CompressFormat.JPEG
         }
-        return try {
-            target.parentFile?.mkdirs()
+        target.parentFile?.mkdirs()
+        // OWNER REPORT (2026-12-02): a failed convert used to leave a truncated image that the
+        // gallery showed as unplayable. MediaOutput removes the partial file.
+        val failure = com.codespace.ide.agent.docs.MediaOutput.attempt(target) {
             target.outputStream().use { out -> scaled.compress(compression, quality, out) }
-            if (scaled !== bitmap) scaled.recycle()
-            bitmap.recycle()
+        }
+        if (scaled !== bitmap) scaled.recycle()
+        bitmap.recycle()
+        return if (failure == null) {
             "Wrote " + outPath + " (" + format + ", " + tw + "x" + th + ", from " + bounds.outWidth + "x" +
                 bounds.outHeight + ", sample " + sample + ", " + target.length() + " bytes)"
-        } catch (t: Throwable) {
-            if (scaled !== bitmap) scaled.recycle()
-            bitmap.recycle()
-            "Failed to write " + outPath + ": " + (t.message ?: "unknown error")
+        } else {
+            "Failed to write " + outPath + ": " + (failure.message ?: "unknown error")
         }
     }
 
