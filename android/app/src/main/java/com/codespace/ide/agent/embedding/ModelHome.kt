@@ -20,7 +20,18 @@ object ModelHome {
 
     private const val FOLDER = "CodespaceIDE"
 
-    fun publicDir(): File = File(Environment.getExternalStorageDirectory(), FOLDER + "/models")
+    fun publicDir(): File {
+        val root = File(Environment.getExternalStorageDirectory(), FOLDER)
+        // OWNER FIX (2026-12-02): keep this folder out of MediaStore so downloaded model files stop
+        // appearing in the file manager's Recents and the gallery.
+        runCatching {
+            if (root.isDirectory || root.mkdirs()) {
+                val marker = File(root, ".nomedia")
+                if (!marker.exists()) marker.createNewFile()
+            }
+        }
+        return File(root, "models")
+    }
 
     fun privateDir(context: Context): File = File(context.filesDir, "models")
 

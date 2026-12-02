@@ -1058,3 +1058,18 @@ Prose history costs about **20 tokens per turn** and compounds. A single 4KB too
 The block stays well under its 4,000-char cap in every realistic shape, so it is not the regression.
 
 **Full per-request picture, Agent mode:** instruction ~1,876 tokens, tool declarations ~1,561, workspace block ~250-430, history ~20/turn plus ~1 token per 4 chars of retained tool output. Fixed overhead is ~3.7-3.9k tokens; growth comes from tool results.
+
+### 2026-12-02 - Storage leak audit: nothing app-owned is published to shared storage any more
+
+Owner report: preference XMLs, unplayable images and videos kept appearing in the file manager.
+
+| Leak | Cause | Fix | Commit |
+|---|---|---|---|
+| app_prefs.xml, session_state.xml, workspace_prefs.xml, projects.xml, custom_endpoint.xml, notification_settings.xml, settings_migration.xml, terminal_session_store.xml, plus com.google.android.gms / com.google.firebase.auth prefs | `backupPrefs` copied every shared_prefs XML to `backupDir()/prefs-backup` on every launch, and `backupDir()` is public `/sdcard/CodespaceIDE` | Copies live in `filesDir/prefs-backup`; a legacy public copy is migrated once then deleted; `.nomedia` in the public folder | 5343c832 |
+| Broken/unplayable .jpg/.png | `video_frames` and `image_convert` caught the write failure but kept the partial file | `MediaOutput.attempt` deletes the partial and returns the throwable | e62b3b0c |
+| crash-context.log (project paths, file paths, tool names) | `ProjectContextLogger` resolved to `/sdcard/CodespaceIDE/logs` | Resolves to the app-specific external folder; context is passed through every call site | this commit |
+| Downloaded model files | `ModelHome.publicDir()` created `/sdcard/CodespaceIDE/models` with no marker | `.nomedia` in the folder | this commit |
+
+Deliberately NOT changed: browser downloads to `DIRECTORY_DOWNLOADS` and the terminal/explorer exports, because those are files the owner explicitly asked for and expects in a shared location.
+
+Tests: PrefsBackupLocationTest (5), MediaOutputTest (3).

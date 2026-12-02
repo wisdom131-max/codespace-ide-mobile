@@ -8881,3 +8881,11 @@ Measured, not estimated. History grows ~20 tokens per prose turn but a single 4,
 Full Agent-mode picture per request: instruction ~1,876 tokens, tool declarations ~1,561 (descriptions 766 of that, schemas 714), workspace ~250-430, history variable. Fixed ~3.7-3.9k.
 
 Not changed by this entry: capping retained tool output is a behaviour change that can lose information the model needs, so it is recorded as the next decision rather than applied silently.
+
+## Storage rule (2026-12-02)
+
+App-owned data never goes to shared storage. Preference copies live in `filesDir`, logs live in the
+app-specific external folder, and any folder we do create under `/sdcard` carries a `.nomedia`
+marker. Public storage is world-readable on this device class and MediaStore-indexed, so a file
+written there is both a privacy leak and a permanent annoyance in the owner's Recents.
+Downloads the owner explicitly requests are the only exception.

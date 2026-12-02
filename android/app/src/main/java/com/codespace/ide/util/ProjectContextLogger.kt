@@ -81,7 +81,7 @@ object ProjectContextLogger {
 
         // Write to all three targets. Each is independent -- a failure in one
         // does not skip the others. All results go to AppOutputLog.
-        writeToPublicStorage(entry)
+        writeToPublicStorage(entry, context)
         writeToAppPrivateExternal(context, entry)
         writeToAppPrivateInternal(context, entry)
     }
@@ -92,8 +92,8 @@ object ProjectContextLogger {
      * Writes to /sdcard/CodespaceIDE/logs/crash-context.log
      * This path is browsable from any file manager (e.g. Files, Solid Explorer).
      */
-    private fun writeToPublicStorage(entry: String) {
-        val targetFile = resolvePublicFile()
+    private fun writeToPublicStorage(entry: String, context: Context? = null) {
+        val targetFile = resolvePublicFile(context)
         AppOutputLog.log("[CONTEXT-LOG] [PUBLIC] Attempting write to: " + targetFile.absolutePath, "lsp")
 
         try {
@@ -115,9 +115,16 @@ object ProjectContextLogger {
         }
     }
 
-    private fun resolvePublicFile(): File {
-        val storageRoot = Environment.getExternalStorageDirectory()
-        val dir = File(File(storageRoot, PUBLIC_FOLDER), PUBLIC_LOG_SUBDIR)
+    /**
+     * OWNER FIX (2026-12-02): this used to resolve to /sdcard/CodespaceIDE/logs/crash-context.log,
+     * which is world-readable on this device class and indexed by MediaStore, so every crash context
+     * (project paths, file paths, tool names) was published to any app holding storage permission and
+     * appeared in the file manager's Recents. The log now lands in the app-specific external folder,
+     * which no other app can read and which MediaStore does not index.
+     */
+    private fun resolvePublicFile(context: Context? = null): File {
+        val appScoped = runCatching { context?.getExternalFilesDir(null) }.getOrNull()
+        val dir = File(appScoped ?: File(Environment.getExternalStorageDirectory(), PUBLIC_FOLDER), PUBLIC_LOG_SUBDIR)
         return File(dir, FILE_NAME)
     }
 
@@ -191,11 +198,11 @@ object ProjectContextLogger {
     // -- Public API -------------------------------------------------------
 
     /**
-     * Returns the PUBLIC log file path (the one Wisdom should look for
-     * in his file manager). Never null.
+     * Returns the log path shown to the owner. OWNER FIX (2026-12-02): this is the app-specific
+     * external path, not public storage - the file no longer leaks into the file manager.
      */
     fun getLogFilePath(context: Context): String {
-        return resolvePublicFile().absolutePath
+        return resolvePublicFile(context).absolutePath
     }
 
     /**
@@ -203,7 +210,7 @@ object ProjectContextLogger {
      */
     fun getAllLogPaths(context: Context): List<String> {
         return listOf(
-            resolvePublicFile().absolutePath,
+            resolvePublicFile(context).absolutePath,
             resolveExternalFile(context).absolutePath,
             resolveInternalFile(context).absolutePath,
         )
