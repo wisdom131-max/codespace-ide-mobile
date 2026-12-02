@@ -45,7 +45,18 @@ object BackupManager {
     )
     private const val BACKUP_FILE = "container-backup.tar.gz"
 
-    fun backupDir(): File = File(Environment.getExternalStorageDirectory(), BACKUP_FOLDER)
+    fun backupDir(): File {
+        val dir = File(Environment.getExternalStorageDirectory(), BACKUP_FOLDER)
+        // OWNER FIX (2026-12-02): a .nomedia marker keeps this folder out of MediaStore, so the
+        // container tarball stops appearing in the file manager's Recents and the gallery.
+        runCatching {
+            if (dir.isDirectory || dir.mkdirs()) {
+                val marker = File(dir, ".nomedia")
+                if (!marker.exists()) marker.createNewFile()
+            }
+        }
+        return dir
+    }
     fun backupFile(): File = File(backupDir(), BACKUP_FILE)
 
     fun hasBackup(): Boolean = backupFile().exists() && backupFile().length() > 0
@@ -1223,8 +1234,12 @@ object BackupManager {
      * Also runs on every app start via [onAppStart], not just the Settings button.
      */
     fun backupPrefs(context: Context): PrefsBackupResult {
-        val dest = File(backupDir(), "prefs-backup")
+        // OWNER FIX (2026-12-02): this used to be File(backupDir(), "prefs-backup"), which published
+        // every preference file (ours and the Firebase/GMS SDKs') into world-readable, MediaStore-
+        // indexed public storage on every launch. Preference copies now live in filesDir.
+        val dest = PrefsBackupLocation.dir(context.filesDir)
         dest.mkdirs()
+        migrateLegacyPrefsBackup(context, dest)
         var copied = 0
         var skippedMissing = 0
         val failed = mutableListOf<String>()
@@ -1319,8 +1334,35 @@ object BackupManager {
      * ([applyPrefsXml]): the live instance is updated in memory AND persisted atomically.
      * filesDir JSON stores are file copies — those stores re-read at next init.
      */
+    /**
+     * OWNER FIX (2026-12-02): moves a pre-existing public prefs-backup into private storage once,
+     * then deletes the public copy whether or not it was migrated. Deleting is the point: the
+     * directory is readable by any app holding storage permission, so leaving it behind would keep
+     * the leak alive for every user who upgrades.
+     */
+    private fun migrateLegacyPrefsBackup(context: Context, privateDir: File) {
+        val legacy = runCatching { File(backupDir(), "prefs-backup") }.getOrNull() ?: return
+        if (!legacy.isDirectory) return
+        try {
+            if (PrefsBackupLocation.needsMigration(legacy, privateDir)) {
+                privateDir.mkdirs()
+                legacy.listFiles()?.filter { it.isFile }?.forEach { f ->
+                    runCatching { f.copyTo(File(privateDir, f.name), overwrite = false) }
+                }
+            }
+        } finally {
+            // Best effort: a failed delete is logged, never fatal, and the next launch retries.
+            if (!legacy.deleteRecursively()) {
+                Log.w(TAG, "RG05 legacy public prefs-backup could not be removed: " + legacy.absolutePath)
+            }
+        }
+    }
+
     fun restorePrefs(context: Context) {
-        val src = File(backupDir(), "prefs-backup")
+        // OWNER FIX (2026-12-02): same rule as backupPrefs - never read prefs back from public
+        // storage. A legacy public copy is migrated into filesDir and then deleted.
+        val src = PrefsBackupLocation.dir(context.filesDir)
+        migrateLegacyPrefsBackup(context, src)
         if (!src.exists()) return
         val applied = mutableListOf<String>()
         // Never reapply Keystore-bound ciphertext — old installs (and existing
