@@ -123,6 +123,25 @@ internal object CheckpointStore {
     fun latest(root: File, conversationId: String): Checkpoint? =
         load(root, conversationId, 1).lastOrNull()
 
+    /**
+     * Every checkpoint under [root], newest first, across conversations. The recall tool has no
+     * conversation id to key on, and "what were we doing" is a question about the whole history,
+     * so it reads the tree rather than one file.
+     */
+    fun loadAll(root: File, limit: Int = 40): List<Checkpoint> {
+        val dir = File(root, "checkpoints")
+        if (!dir.isDirectory) return emptyList()
+        val files = runCatching { dir.listFiles() }.getOrNull() ?: return emptyList()
+        return files.asSequence()
+            .filter { it.isFile && it.name.endsWith(".log") }
+            .flatMap { f -> runCatching {
+                f.readLines().mapNotNull { if (it.isBlank()) null else Checkpoint.decode(it) }
+            }.getOrDefault(emptyList()).asSequence() }
+            .sortedByDescending { it.createdAtMs }
+            .take(limit.coerceAtLeast(1))
+            .toList()
+    }
+
     /** Keeps the log bounded without losing the newest entries. */
     private fun trim(f: File) {
         val lines = f.readLines()

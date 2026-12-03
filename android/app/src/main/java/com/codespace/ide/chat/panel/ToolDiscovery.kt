@@ -27,7 +27,10 @@ internal object ToolDiscovery {
             "   this same turn. Do not stop after loading.\n" +
             "4. Never say a capability is unavailable, or that you have no tool for it, before you have\n" +
             "   searched. If the search returns nothing, say what you searched for.\n" +
-            "5. If the request needs no tool at all, just answer it."
+            "5. If the work you are continuing is no longer visible, call recall_context before\n" +
+            "   guessing or asking the user to repeat themselves. It reads the checkpoints written\n" +
+            "   when earlier turns finished.\n" +
+            "6. If the request needs no tool at all, just answer it."
 
     /** Empty when tools were not offered: a tool-less turn must not be told to search. */
     fun suffix(sendTools: Boolean): String = if (sendTools) "\n\n" + RULE else ""

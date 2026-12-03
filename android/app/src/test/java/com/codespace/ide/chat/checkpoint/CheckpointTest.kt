@@ -92,4 +92,20 @@ class CheckpointTest {
         assertEquals("t1", CheckpointStore.latest(root, "a")?.turnId)
         assertEquals("t2", CheckpointStore.latest(root, "b")?.turnId)
     }
+
+    @Test
+    fun loadAllReadsEveryConversationNewestFirst() {
+        val root = kotlin.io.path.createTempDirectory("cp-all").toFile()
+        CheckpointStore.append(root, "conv-a", sample().copy(turnId = "a1", createdAtMs = 1_000L))
+        CheckpointStore.append(root, "conv-b", sample().copy(turnId = "b1", createdAtMs = 3_000L))
+        CheckpointStore.append(root, "conv-a", sample().copy(turnId = "a2", createdAtMs = 2_000L))
+        val all = CheckpointStore.loadAll(root, 10)
+        assertEquals(listOf("b1", "a2", "a1"), all.map { it.turnId })
+    }
+
+    @Test
+    fun loadAllOnAMissingRootIsEmpty() {
+        val root = kotlin.io.path.createTempDirectory("cp-none").toFile()
+        assertTrue(CheckpointStore.loadAll(root, 10).isEmpty())
+    }
 }

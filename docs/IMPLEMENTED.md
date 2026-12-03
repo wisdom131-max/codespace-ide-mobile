@@ -1147,3 +1147,19 @@ request needing two had to spend a `tool_search` round. Limitation L23 is now cl
 `ToolMetaIndex.target` is the single source; the offer still never exceeds it, and eviction of a
 core tool is still forbidden. New guard: `ToolOfferAllowanceTest` asserts the three targets, that
 Ask admits at least two request-specific tools in one turn, and that no mode exceeds its target.
+
+
+### 2026-12-03 - Stage A parts 2 and 4: checkpoints are written and recallable
+
+`ChatSession.writeTurnCheckpoint` appends one structured checkpoint when a turn finishes (completed
+or failed). It records only what the turn actually did: the goal is the user's own words, the state
+is the engine's outcome and finish reason, blockers carry the engine's verdict on failure. Judgement
+fields (next steps, decisions) stay empty rather than being guessed, and `CheckpointStore` refuses
+an empty record.
+
+`recall_context` reads them back, newest first across conversations (`CheckpointStore.loadAll`).
+A blank query returns the newest; a query filters on goal, state, progress and blockers. Per the
+owner's standing rule, the tool is also NAMED in `ToolDiscovery.RULE` step 5, because a recall
+mechanism the model is never told about counts as unimplemented.
+
+Part 3 (the checkpoint node inside each turn's thinking tree) is still to come.

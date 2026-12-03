@@ -1679,6 +1679,34 @@ class ChatSession internal constructor(
     private var inFlightKey: String? = null
 
     /** Where this conversation's checkpoint lives in the store. */
+    /**
+     * STAGE A (owner decision 2026-12-03): one structured checkpoint per finished turn. It is
+     * written from what the turn actually did, never invented: the goal is the user's own words,
+     * the state is the outcome the engine reported. Judgement fields stay empty rather than
+     * guessed, and an empty checkpoint is never written (CheckpointStore refuses it).
+     */
+    private fun writeTurnCheckpoint(
+        userText: String,
+        outcome: String,
+        finish: String,
+        blockers: List<String> = emptyList(),
+    ) {
+        val ctx = appContext ?: return
+        if (userText.isBlank()) return
+        runCatching {
+            val cp = com.codespace.ide.chat.checkpoint.Checkpoint(
+                turnId = "t" + System.currentTimeMillis(),
+                createdAtMs = System.currentTimeMillis(),
+                goal = userText,
+                state = if (finish.isBlank()) outcome else outcome + " (" + finish + ")",
+                blockers = blockers,
+            )
+            com.codespace.ide.chat.checkpoint.CheckpointStore.append(
+                java.io.File(ctx.filesDir, "chat-checkpoints"), conversationId, cp,
+            )
+        }
+    }
+
     private fun checkpointKey(): String = "checkpoint/" + conversationId
 
     /**
@@ -1999,6 +2027,7 @@ class ChatSession internal constructor(
                 // answer into a complete one.
                 lastCompletedGen = gen
                 lastFinish = ev.finish
+                writeTurnCheckpoint(userText, "completed", ev.finish.name)
                 // P4.3: capture before the flag is cleared - only a continuation turn emits here.
                 val wasContinuation = continuationInFlight
                 continuationInFlight = false
@@ -2148,6 +2177,7 @@ class ChatSession internal constructor(
                 }
                 _continuationUi.value = ContinuationState.CONTINUATION_FAILED
                 val err = ev.error
+                writeTurnCheckpoint(userText, "failed", "", listOf(err.userVerdict))
                 // WP6: OPT-IN key failover on auth/credits rejection - visible,
                 // never silent, once per stored key, no wraparound.
                 val nextSlot: String? = if (err is ChatError.Auth || err is ChatError.OutOfCredits) {

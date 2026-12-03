@@ -852,6 +852,17 @@ internal object ToolRegistry {
                 "\"limit\":{\"type\":\"integer\"}},\"required\":[\"query\"]}",
             modes = READ_ALL,
         ),
+        ToolSpec(
+            name = "recall_context",
+            displayName = "Recalling earlier turns",
+            description = "Read the structured checkpoints written when earlier turns finished: " +
+                "the goal of that turn, its outcome and any blocker. Call it when the work you " +
+                "are continuing is no longer visible in this conversation, instead of guessing or " +
+                "asking the user to repeat it. Blank query returns the newest checkpoints.",
+            schema = OBJ + ",\"properties\":{\"query\":{\"type\":\"string\"}" +
+                ",\"limit\":{\"type\":\"integer\"}}}",
+            modes = READ_ALL,
+        ),
         // --- Wave 1 Group C (owner approval 2026-11-11): terminals and jobs ---
         ToolSpec(
             name = "terminal_list",

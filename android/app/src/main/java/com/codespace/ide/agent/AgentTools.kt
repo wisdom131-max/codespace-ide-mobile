@@ -274,6 +274,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "file_stat", "disk_usage", "copy_path",
         "terminal_list", "terminal_kill", "job_status",
         "coverage_read", "entity_schema_read", "memory_search", "search_history",
+        "recall_context",
         // ZIP (2026-11-12): three tools on the one engine the app already ships.
         "zip_create", "zip_extract", "zip_list", "docx_create", "docx_edit", "xlsx_write", "pptx_create", "media_info", "image_convert", "video_frames", "image_ocr", "task_plan",
         // Package Intelligence (owner approval 2026-11-12): read-only inspection, one of them offline.
@@ -757,6 +758,7 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // The session is whatever the chat host registered, so a search can never look
                 // past the scope read_memory would show.
                 "search_history" -> historySearch(args, context)
+                "recall_context" -> recallContext(args, context)
                 "memory_search" -> InsightTools.memorySearch(
                     context, args.optString("query"),
                     MemoryScopeState.activeSessionId, args.optInt("limit", 10),
@@ -1252,6 +1254,32 @@ You can use multiple tools in sequence. When done, give a final summary.
      * OWNER REQUEST (2026-12-03): the one real tool gap. Every transcript is already on disk; this
      * reads them and hands the text to HistorySearch, which owns the matching and the rendering.
      */
+    /**
+     * STAGE A part 4: read back the structured checkpoints. The owner's rule is that a recall
+     * mechanism nobody is told about counts as unimplemented, so this is named in the discovery
+     * rule as well as described here.
+     */
+    private fun recallContext(args: org.json.JSONObject, context: android.content.Context): String {
+        val ctx = context.applicationContext
+        val query = args.optString("query").trim()
+        val limit = args.optInt("limit", 8).coerceIn(1, 20)
+        val all = com.codespace.ide.chat.checkpoint.CheckpointStore.loadAll(
+            java.io.File(ctx.filesDir, "chat-checkpoints"), 200,
+        )
+        if (all.isEmpty()) {
+            return "No checkpoints yet. One is written each time a turn finishes, so this fills in as work happens."
+        }
+        val picked = if (query.isBlank()) all else all.filter { cp ->
+            (cp.goal + " " + cp.state + " " + cp.progress + " " + cp.blockers.joinToString(" "))
+                .contains(query, ignoreCase = true)
+        }
+        if (picked.isEmpty()) {
+            return "No checkpoint mentions \"" + query + "\". " + all.size +
+                " checkpoint(s) exist; call again with a blank query to see the newest ones."
+        }
+        return picked.take(limit).joinToString("\n") { it.digest() }
+    }
+
     private fun historySearch(args: org.json.JSONObject, context: android.content.Context): String {
         val query = args.optString("query").trim()
         if (query.isEmpty()) return "Give a word or phrase to search for in past conversations."
