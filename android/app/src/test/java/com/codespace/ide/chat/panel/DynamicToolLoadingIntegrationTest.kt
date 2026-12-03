@@ -37,8 +37,9 @@ class DynamicToolLoadingIntegrationTest {
         assertTrue(ask.note!!.contains("tool_search"))
         // Relevance: read-only research capabilities are present.
         assertTrue("search_files should survive relevance", "search_files" in ask.names)
-        // L23: a mode's target is core+1, so exactly one request-specific tool can be admitted.
-        assertTrue("the offer is bounded by the mode target", ask.names.size <= 10)
+        // 2026-12-03: L23 is closed. The target is core + the owner's allowance (ASK 3, EDIT 6,
+        // AGENT 6), so more than one request-specific tool can be admitted per turn.
+        assertTrue("the offer is bounded by the mode target", ask.names.size <= 12)
         // Safety: nothing that writes is offered in ASK.
         val exposed = ToolRegistry.exposed(ChatMode.ASK).associateBy { it.name }
         assertTrue(ask.names.all { exposed.containsKey(it) })

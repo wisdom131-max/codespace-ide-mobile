@@ -1130,3 +1130,20 @@ link publishing all need a third-party API key or a server endpoint; browser aut
 WebView driver. None were faked.
 
 Tests: HistorySearchTest (11), ToolRegistryTest (18), ToolSchemaIntegrityTest (7).
+
+
+### 2026-12-03 - Each mode may admit more than one request-specific tool
+
+Owner decision: Ask 3, Edit 6, Agent 6. The targets sat exactly one above each core set
+(ASK 9/10, EDIT 15/16, AGENT 24/25), so relevance could admit at most ONE tool per turn and a
+request needing two had to spend a `tool_search` round. Limitation L23 is now closed.
+
+| Mode | Core | Target before | Target now | Extra slots |
+|---|---|---|---|---|
+| Ask | 9 | 10 | 12 | 3 |
+| Edit | 15 | 16 | 21 | 6 |
+| Agent | 24 | 25 | 30 | 6 |
+
+`ToolMetaIndex.target` is the single source; the offer still never exceeds it, and eviction of a
+core tool is still forbidden. New guard: `ToolOfferAllowanceTest` asserts the three targets, that
+Ask admits at least two request-specific tools in one turn, and that no mode exceeds its target.

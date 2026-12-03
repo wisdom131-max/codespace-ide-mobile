@@ -1,0 +1,41 @@
+package com.codespace.ide.chat.panel
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * OWNER DECISION (2026-12-03): a mode may admit more than one request-specific tool.
+ * Ask was capped at one (core 9 / target 10) and now admits three; Edit and Agent admit six.
+ */
+class ToolOfferAllowanceTest {
+
+    @Test
+    fun everyModeGetsTheOwnersAllowance() {
+        assertEquals("Ask: 9 core + 3", 12, ToolMetaIndex.target(ChatMode.ASK))
+        assertEquals("Edit: 15 core + 6", 21, ToolMetaIndex.target(ChatMode.EDIT))
+        assertEquals("Agent: 24 core + 6", 30, ToolMetaIndex.target(ChatMode.AGENT))
+    }
+
+    @Test
+    fun askAdmitsTwoRequestedToolsInOneTurn() {
+        val core = ToolMetaIndex.core(ChatMode.ASK).toSet()
+        val plan = ToolOffer.plan(ChatMode.ASK, "look inside the zip archive and read the csv file")
+        val extras = plan.names.filterNot { it in core }
+        assertTrue(
+            "Ask must admit more than one request-specific tool, got " + extras,
+            extras.size >= 2,
+        )
+    }
+
+    @Test
+    fun theOfferNeverExceedsTheTarget() {
+        for (mode in ChatMode.entries) {
+            val plan = ToolOffer.plan(mode, "zip the folder, read the csv, convert the image, commit and push")
+            assertTrue(
+                mode.name + " offered " + plan.names.size + " over target " + ToolMetaIndex.target(mode),
+                plan.names.size <= ToolMetaIndex.target(mode),
+            )
+        }
+    }
+}

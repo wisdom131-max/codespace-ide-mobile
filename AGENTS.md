@@ -8903,3 +8903,4 @@ The registry already covered connectors, scheduling, sub-agents, upload, skills,
 genuine gap was conversation history search; `search_history` now closes it. Media generation,
 transcription, public link publishing and browser automation are NOT implemented because they need
 external credentials or a driver, and the code says so rather than pretending.
+| 2026-12-03 | Per-mode relevance allowance raised to Ask 3 / Edit 6 / Agent 6 (targets 12/21/30); L23 closed | `ToolMeta.kt`, `ToolOfferAllowanceTest` |

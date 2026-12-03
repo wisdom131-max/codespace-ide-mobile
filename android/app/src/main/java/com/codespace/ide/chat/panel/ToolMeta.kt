@@ -294,9 +294,16 @@ internal object ToolMetaIndex {
     }
 
     /** Target sizes the owner proposed, evaluated rather than assumed. */
+    /**
+     * OWNER DECISION (2026-12-03): each mode may admit MORE than one request-specific tool.
+     * The old targets sat exactly one above each core set (ASK 9/10, EDIT 15/16, AGENT 24/25),
+     * so relevance could admit at most one tool and a request needing two (zip_extract AND
+     * zip_list) had to spend a tool_search round. The owner asked for 3 extra slots in Ask and
+     * 6 in Edit and Agent, so the targets are core + that number.
+     */
     fun target(mode: ChatMode): Int = when (mode) {
-        ChatMode.ASK -> 10
-        ChatMode.EDIT -> 16
-        ChatMode.AGENT -> 25
+        ChatMode.ASK -> 12
+        ChatMode.EDIT -> 21
+        ChatMode.AGENT -> 30
     }
 }

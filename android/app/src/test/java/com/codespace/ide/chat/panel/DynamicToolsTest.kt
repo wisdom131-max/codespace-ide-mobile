@@ -82,9 +82,9 @@ class ToolOfferTest {
     @Test
     fun everyModeOffersAtMostItsTarget() {
         val request = "refactor the settings screen"
-        assertEquals(true, ToolOffer.plan(ChatMode.ASK, request).names.size <= 10)
-        assertEquals(true, ToolOffer.plan(ChatMode.EDIT, request).names.size <= 16)
-        assertEquals(true, ToolOffer.plan(ChatMode.AGENT, request).names.size <= 25)
+        assertEquals(true, ToolOffer.plan(ChatMode.ASK, request).names.size <= 12)
+        assertEquals(true, ToolOffer.plan(ChatMode.EDIT, request).names.size <= 21)
+        assertEquals(true, ToolOffer.plan(ChatMode.AGENT, request).names.size <= 30)
     }
 
     @Test
