@@ -88,7 +88,14 @@ internal object ThinkingPlacement {
         var s = 0
         for (index in rows.indices) {
             while (s < sections.size && sections[s].anchor == index) {
-                out.add(ChatRowModel.Thinking(seconds = seconds, tree = sections[s].tree, running = false))
+                out.add(
+                    ChatRowModel.Thinking(
+                        seconds = seconds,
+                        tree = sections[s].tree,
+                        running = false,
+                        turnKey = sections[s].tree.firstOrNull()?.turnId.orEmpty(),
+                    ),
+                )
                 s++
             }
             val row = rows[index]
@@ -98,7 +105,14 @@ internal object ThinkingPlacement {
             out.add(row)
         }
         while (s < sections.size) {
-            out.add(ChatRowModel.Thinking(seconds = seconds, tree = sections[s].tree, running = false))
+            out.add(
+                    ChatRowModel.Thinking(
+                        seconds = seconds,
+                        tree = sections[s].tree,
+                        running = false,
+                        turnKey = sections[s].tree.firstOrNull()?.turnId.orEmpty(),
+                    ),
+                )
             s++
         }
         return out

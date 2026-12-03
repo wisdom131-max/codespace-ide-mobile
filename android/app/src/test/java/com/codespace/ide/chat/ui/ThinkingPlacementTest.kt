@@ -90,4 +90,21 @@ class ThinkingPlacementTest {
         val tree = rows.filterIsInstance<ChatRowModel.Thinking>().single().tree
         assertEquals("r1c1", tree.single().id)
     }
+
+    @Test
+    fun `each tree carries its own turn key so it can collapse on its own`() {
+        val stored = listOf(step("a", "t1", "zip_list"), step("b", "t2", "list_files"))
+        val thinking = ThinkingPlacement.apply(twoTurns(), stored, running = false)
+            .filterIsInstance<ChatRowModel.Thinking>()
+        assertEquals(listOf("t1", "t2"), thinking.map { it.turnKey })
+        assertTrue("turn keys must be distinct, or one tap opens both", thinking[0].turnKey != thinking[1].turnKey)
+    }
+
+    @Test
+    fun `a tree with no turn id falls back to the shared key rather than colliding`() {
+        val stored = listOf(TreeStep("a", "", "zip_list"))
+        val thinking = ThinkingPlacement.apply(twoTurns(), stored, running = false)
+            .filterIsInstance<ChatRowModel.Thinking>()
+        assertTrue(thinking.all { it.turnKey.isEmpty() })
+    }
 }

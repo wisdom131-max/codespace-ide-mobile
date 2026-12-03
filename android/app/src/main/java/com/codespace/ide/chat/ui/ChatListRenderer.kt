@@ -115,6 +115,7 @@ object NativeChatListRenderer : ChatListRenderer {
                     liveLabel = row.liveLabel,
                     running = row.running,
                     conversationKey = state.conversationKey,
+                    turnKey = row.turnKey,
                 )
             is ChatRowModel.Failed -> ErrorCard(row.verdict, row.detail, row.canRetry, state.onRetry)
             ChatRowModel.NoCredits -> NoCreditsCard()

@@ -68,6 +68,12 @@ sealed interface ChatRowModel {
         val tree: List<TreeStep> = emptyList(),
         val liveLabel: String = "",
         val running: Boolean = false,
+        /**
+         * OWNER ITEM (2026-12-03): "tree collapse". Every turn's tree used to share ONE persisted
+         * open flag keyed by conversation, so opening one turn opened them all and a long chat could
+         * never be tidied. The turn's own id is carried here so each tree remembers itself.
+         */
+        val turnKey: String = "",
     ) : ChatRowModel
     data class Failed(val verdict: String, val detail: String, val canRetry: Boolean) : ChatRowModel
     object NoCredits : ChatRowModel

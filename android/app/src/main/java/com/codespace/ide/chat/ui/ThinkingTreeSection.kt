@@ -67,12 +67,20 @@ internal fun ThinkingTreeSection(
     running: Boolean,
     conversationKey: String,
     modifier: Modifier = Modifier,
+    /**
+     * OWNER ITEM (2026-12-03): each turn's tree remembers itself. Empty keeps the old
+     * one-flag-per-conversation behaviour for callers that have no turn id.
+     */
+    turnKey: String = "",
 ) {
     val c = ChatTokens.LocalChatColors.current
     val ctx = LocalContext.current
     val store = remember { ThinkingSectionState(ctx) }
-    var expanded by remember(conversationKey) {
-        mutableStateOf(store.isExpanded(conversationKey, ROOT_TURN))
+    val part = turnKey.ifBlank { ROOT_TURN }
+    // A finished turn opens CLOSED; the live one opens so the work is visible while it happens.
+    // An explicit tap is remembered per turn and wins over this default from then on.
+    var expanded by remember(conversationKey, part, running) {
+        mutableStateOf(store.isExpanded(conversationKey, part, default = running))
     }
 
     // VS Code names the latest activity while running; when it is done the header settles.
@@ -90,7 +98,7 @@ internal fun ThinkingTreeSection(
                 .fillMaxWidth()
                 .clickable(enabled = tree.isNotEmpty() || running) {
                     expanded = !expanded
-                    store.setExpanded(conversationKey, ROOT_TURN, expanded)
+                    store.setExpanded(conversationKey, part, expanded)
                 }
                 .padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -273,8 +281,8 @@ internal class ThinkingSectionState(context: Context) {
     private fun key(conversation: String, part: String): String =
         (if (conversation.isBlank()) "_" else conversation) + "|" + part
 
-    fun isExpanded(conversation: String, part: String): Boolean =
-        prefs.getBoolean(key(conversation, part), false)
+    fun isExpanded(conversation: String, part: String, default: Boolean = false): Boolean =
+        prefs.getBoolean(key(conversation, part), default)
 
     fun setExpanded(conversation: String, part: String, open: Boolean) {
         prefs.edit().putBoolean(key(conversation, part), open).apply()
