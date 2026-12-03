@@ -8,6 +8,15 @@ sealed interface ChatRowModel {
     data class User(val text: String) : ChatRowModel
 
     /**
+     * OWNER REQUEST (2026-12-03): "structured checkpoints should be visible in the thinking tree".
+     *
+     * The record written at turn end (chat/checkpoint/Checkpoint.kt) is rendered as its own row so
+     * the tree states where the turn left the work instead of leaving it in a file nobody sees.
+     * [digest] is the one-line summary; [detail] carries the goal, state and blockers as written.
+     */
+    data class Checkpoint(val digest: String, val detail: List<String> = emptyList()) : ChatRowModel
+
+    /**
      * What a stream row IS, which the tree needs and the transcript did not say before.
      *
      * PROGRESS is the narration a model writes before it acts ("Reading the manifest"). ANSWER is

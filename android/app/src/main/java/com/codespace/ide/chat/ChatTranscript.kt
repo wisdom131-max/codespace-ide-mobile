@@ -196,6 +196,10 @@ internal object ChatTranscript {
         val mapped = ArrayList<StoredMessage>(rows.size)
         for (row in rows) {
             when (row) {
+                // A checkpoint is a reading aid drawn inside the turn's tree, not a message. It is
+                // never written to the transcript, so it cannot be replayed as something the model
+                // said. The record itself lives in chat-checkpoints/.
+                is ChatRowModel.Checkpoint -> Unit
                 is ChatRowModel.User -> mapped.add(StoredMessage("user", row.text, true, nowMs))
                 is ChatRowModel.AssistantStream -> mapped.add(
                     StoredMessage(

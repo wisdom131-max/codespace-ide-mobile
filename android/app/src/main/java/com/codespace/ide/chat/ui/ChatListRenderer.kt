@@ -121,6 +121,11 @@ object NativeChatListRenderer : ChatListRenderer {
             ChatRowModel.Offline -> OfflineCard(state.onRetry)
             is ChatRowModel.OverBudget -> OverBudgetCard(row.estimate, state.onSendAnyway, state.onCancel)
             is ChatRowModel.InfoNote -> InfoNoteRow(row.text)
+            // OWNER REQUEST (2026-12-03): the structured checkpoint is visible in the turn's tree.
+            is ChatRowModel.Checkpoint -> InfoNoteRow(
+                "Checkpoint \u00b7 " + row.digest +
+                    if (row.detail.isEmpty()) "" else "\n" + row.detail.joinToString("\n"),
+            )
             is ChatRowModel.Attachments -> AttachmentChipRow(row.chips, state.onRemoveChip)
             // Drawn by the Single branch before it reaches here; this arm keeps the when total.
             is ChatRowModel.Sources -> SourcesRow(row.items)

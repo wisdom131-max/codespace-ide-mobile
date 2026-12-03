@@ -1163,3 +1163,17 @@ owner's standing rule, the tool is also NAMED in `ToolDiscovery.RULE` step 5, be
 mechanism the model is never told about counts as unimplemented.
 
 Part 3 (the checkpoint node inside each turn's thinking tree) is still to come.
+
+
+### 2026-12-03 - Stage A part 3: the checkpoint is visible in the turn's tree
+
+`ChatRowModel.Checkpoint` is a new row kind. `ChatSession.writeTurnCheckpoint` appends it after the
+record is written, so the turn that closed shows a `Checkpoint .` line with the goal and any blocker
+under it, inside that turn's tree.
+
+Two rules kept: a checkpoint is never written to the transcript (`ChatTranscript` skips it), so it can
+never be replayed as something the model said; and only recorded fields are shown, with the judgement
+fields left empty rather than invented.
+
+Stage A is now complete: record (c417ec16), write at turn end plus `recall_context` and its
+instruction (e06083cd), and this node.

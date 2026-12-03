@@ -1701,9 +1701,24 @@ class ChatSession internal constructor(
                 state = if (finish.isBlank()) outcome else outcome + " (" + finish + ")",
                 blockers = blockers,
             )
-            com.codespace.ide.chat.checkpoint.CheckpointStore.append(
+            val written = com.codespace.ide.chat.checkpoint.CheckpointStore.append(
                 java.io.File(ctx.filesDir, "chat-checkpoints"), conversationId, cp,
             )
+            if (written) {
+                // OWNER REQUEST (2026-12-03): the checkpoint is visible inside this turn's tree, so
+                // the reader sees where the work stands without opening a file. Only what the turn
+                // actually recorded is shown; judgement fields stay out rather than being invented.
+                val detail = buildList {
+                    if (cp.goal.isNotBlank()) add("Goal: " + cp.goal.take(160))
+                    if (cp.blockers.isNotEmpty()) add("Blocked: " + cp.blockers.joinToString("; ").take(160))
+                }
+                ui.value = ui.value.copy(
+                    rows = ui.value.rows + com.codespace.ide.chat.ui.ChatRowModel.Checkpoint(
+                        digest = cp.digest(),
+                        detail = detail,
+                    ),
+                )
+            }
         }
     }
 
