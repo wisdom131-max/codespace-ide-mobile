@@ -132,11 +132,13 @@ internal object AttachmentPicker {
         for (f in raw) {
             val path = try { f.absolutePath } catch (t: Throwable) { continue }
             if (!seen.add(path)) continue
-            if (out.size >= cap) { truncated = true; break }
             val name = f.name
-            // Hidden BEFORE the cap is applied, so noise cannot eat the 400 entries the owner
-            // actually needs to see.
+            // OWNER REPORT (2026-12-03, CI flake): the cap check used to run BEFORE this skip, so
+            // whether the listing was reported as truncated depended on the order the filesystem
+            // returned entries in. Five real files plus one hidden folder truncated on one device
+            // and not on another. Hidden entries are skipped first and never consume the budget.
             if (isHiddenEntry(name)) continue
+            if (out.size >= cap) { truncated = true; break }
             val isDir = try { f.isDirectory } catch (t: Throwable) { false }
             val size = if (isDir) 0L else try { f.length() } catch (t: Throwable) { 0L }
             out.add(PickerEntry(name, path, isDir, size, kindOf(name, isDir)))

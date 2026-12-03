@@ -141,4 +141,29 @@ class AttachmentPickerTest {
         assertEquals(5, listing.entries.size)
         assertFalse(listing.truncated)
     }
+
+    /**
+     * OWNER REPORT (2026-12-03): this was flaky in CI and passed locally, because truncation
+     * depended on the order the filesystem returned entries. A hidden entry must never consume
+     * the budget, wherever it sorts, so both creation orders must agree.
+     */
+    @Test
+    fun hiddenEntriesNeverConsumeTheCapInEitherOrder() {
+        val first = java.nio.file.Files.createTempDirectory("picker-order-a").toFile()
+        val second = java.nio.file.Files.createTempDirectory("picker-order-b").toFile()
+        try {
+            File(first, ".ide-trash").mkdirs()
+            repeat(5) { i -> File(first, "real" + i + ".txt").writeText("x") }
+            repeat(5) { i -> File(second, "real" + i + ".txt").writeText("x") }
+            File(second, ".ide-trash").mkdirs()
+            for (dir in listOf(first, second)) {
+                val listing = AttachmentPicker.listing(dir, cap = 5)
+                assertEquals("entries in " + dir.name, 5, listing.entries.size)
+                assertFalse("truncated in " + dir.name, listing.truncated)
+            }
+        } finally {
+            first.deleteRecursively()
+            second.deleteRecursively()
+        }
+    }
 }
