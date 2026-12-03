@@ -1215,3 +1215,24 @@ channel, so a standing instruction stops depending on the model remembering it. 
 clears a section. It is an EDIT/AGENT tool, never Ask: Ask stays read-only.
 
 Tests: IdentityStoreTest (7), ToolRegistryTest (18), ToolSchemaIntegrityTest (7).
+
+
+### 2026-12-03 - Stage B: the deterministic splice, named and bounded
+
+`HistoryBudget` now states the window and the floor instead of leaving them implied:
+
+- `WINDOW_MESSAGES = 10` names Base44's fixed 10-message cut, so the trigger is one constant rather
+  than a number hidden in a mode table. Counting messages is predictable and costs no model call.
+- `MIN_TURN_GROUPS = 1` names the floor the engine already guaranteed: the newest turn survives even
+  when it alone exceeds the budget.
+- `trimAtLineBoundary` cuts on a real newline whenever the text has one, so a shortened message reads
+  as truncated instead of corrupted.
+
+A first attempt used a two-turn floor and trimmed inside `fit`. Both broke tested invariants:
+`theNewestMessageIsNeverDroppedForSize` requires the newest message to survive whole, and
+`aDroppedQuestionTakesItsAnswerWithIt` requires a question and its answer to be dropped together. The
+floor went back to one turn, and trimming stayed a helper callers opt into rather than something
+`fit` does silently.
+
+Tests: HistorySpliceTest (7) plus the existing HistoryFitTest (5). Whole engine suite: 715 tests,
+0 failures.

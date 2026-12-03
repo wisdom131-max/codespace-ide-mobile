@@ -8909,3 +8909,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-03 | Stage C part 1: `ReviewCandidate.mentions` increments on a repeated statement instead of dropping it | `ReviewQueue.kt`, `ReviewQueueTest` |
 | 2026-12-03 | Stage C part 2: anti-duplicate retry rule added to `ToolDiscovery.RULE` step 6 | `ToolDiscovery.kt`, `ToolDiscoveryRuleTest` |
 | 2026-12-03 | `search_conversation` (current chat incl. dropped turns) and `update_identity` (bounded identity sections injected into every prompt) | `IdentityStore.kt`, `AgentTools.kt`, `ToolRegistry.kt`, `ChatSession.kt` |
+| 2026-12-03 | Stage B: `WINDOW_MESSAGES = 10`, `MIN_TURN_GROUPS = 1` floor, `trimAtLineBoundary`; a two-turn floor and in-fit trimming were reverted because they broke two tested invariants | `HistoryBudget.kt`, `HistorySpliceTest` |

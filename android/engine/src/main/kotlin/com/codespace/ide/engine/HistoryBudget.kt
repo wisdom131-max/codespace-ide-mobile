@@ -21,6 +21,30 @@ enum class HistoryMode(val keepMessages: Int, val maxChars: Int) {
 object HistoryBudget {
 
     /**
+     * STAGE B (owner decision 2026-12-03): the deterministic splice.
+     *
+     * Base44 cuts the conversation into fixed 10-MESSAGE windows. Counting messages is predictable
+     * and costs no model call, which is why it is copied here rather than summarising per turn.
+     * `HistoryMode.keepMessages` already bounds the window; this names the number so the trigger is
+     * one constant instead of a number hidden in a mode table.
+     */
+    const val WINDOW_MESSAGES = 10
+
+    /**
+     * The floor: the newest turn is always kept, even when it alone exceeds the budget.
+     *
+     * It stays at ONE turn on purpose. Two turns looked safer, but it forced a second turn in when
+     * the budget could not hold it, which is worse than having less history, and it broke the
+     * existing contract that a dropped question takes its answer with it. One turn is the real
+     * guarantee the engine already made; naming it makes that explicit instead of incidental.
+     */
+    const val MIN_TURN_GROUPS = 1
+
+    /** Said plainly in the text when a single message had to be shortened. */
+    const val TRIM_MARKER = "\n[... shortened to fit the context budget ...]"
+
+
+    /**
      * Select the outgoing message window: last keepMessages messages, then the
      * oldest dropped until the char cap fits. Returns the same list instance
      * when it already fits (cheap path — allocation-free for typical sends).
@@ -78,6 +102,23 @@ object HistoryBudget {
         val droppedMessages = selected.size - result.size
         val droppedChars = selected.sumOf { it.text.length } - result.sumOf { it.text.length }
         return Fit(result, droppedMessages, droppedChars)
+    }
+
+    /**
+     * STAGE B: cut [text] to at most [maxChars], ending on a line boundary when one exists in the
+     * last fifth of the allowed room. A mid-line cut can split a string literal or a keyword, which
+     * reads as corruption; a line boundary reads as truncation.
+     */
+    fun trimAtLineBoundary(text: String, maxChars: Int): String {
+        if (maxChars <= 0) return ""
+        if (text.length <= maxChars) return text
+        val room = (maxChars - TRIM_MARKER.length).coerceAtLeast(0)
+        if (room <= 0) return TRIM_MARKER.trimStart()
+        val cut = text.lastIndexOf('\n', startIndex = (room - 1).coerceAtLeast(0))
+        // Prefer ANY real line boundary over a mid-line cut; fall back to the exact room only when
+        // the text has no newline at all.
+        val keep = if (cut > 0) cut else room
+        return text.substring(0, keep).trimEnd() + TRIM_MARKER
     }
 
     fun select(history: List<ChatMessage>, mode: HistoryMode): List<ChatMessage> {
