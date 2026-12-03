@@ -131,4 +131,38 @@ class ToolCatalogueTest {
         val after = ToolOffer.plan(ChatMode.AGENT, "read the file").names
         assertEquals(before, after)
     }
+
+    @Test
+    fun `a multi-word query is split once and matches in any order`() {
+        val entries = ToolCatalogue.entries(ChatMode.AGENT)
+        val a = ToolCatalogue.search(entries, "file read", 10).map { it.name }.toSet()
+        val b = ToolCatalogue.search(entries, "read file", 10).map { it.name }.toSet()
+        assertEquals(a, b)
+        assertTrue(a.isNotEmpty())
+    }
+
+    @Test
+    fun `punctuation and repeated spaces collapse to the same word list`() {
+        assertEquals(
+            listOf("read", "file"),
+            ToolCatalogue.tokensOf("  READ,  file!!  "),
+        )
+        assertTrue(ToolCatalogue.tokensOf("   ").isEmpty())
+    }
+
+    @Test
+    fun `the cached haystack is the same text a fresh one would be`() {
+        val entry = ToolCatalogue.entries(ChatMode.AGENT).first()
+        val first = ToolCatalogue.haystack(entry)
+        val second = ToolCatalogue.haystack(entry)
+        assertEquals(first, second)
+        assertTrue("names are searchable", first.contains(entry.name.lowercase()))
+    }
+
+    @Test
+    fun `an empty query returns nothing instead of everything`() {
+        val entries = ToolCatalogue.entries(ChatMode.AGENT)
+        assertTrue(ToolCatalogue.search(entries, "   ", 10).isEmpty())
+        assertTrue(ToolCatalogue.search(entries, "read", 0).isEmpty())
+    }
 }

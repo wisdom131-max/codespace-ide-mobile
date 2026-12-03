@@ -8914,3 +8914,5 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-03 | `ContextSplice`: fixed 10-message window before the budget; swap no longer replaces the summary head or the newest message | `ContextSplice.kt`, `ChatEngineImpl.kt` |
 | 2026-12-03 | Approval card carries a written sentence naming the change (`PendingChange.summary`, `describeChange`) | `PendingChangesStore.kt`, `ChatStagedChangesRow.kt` |
 | 2026-12-03 | MCP presets: filesystem and git servers with the project root pre-filled, added through `addServerChecked` | `McpPresets.kt`, `McpServersSection.kt` |
+| 2026-12-03 | Per-turn tree collapse: each tree keys its open state on its own turn id, finished turns start closed | `ChatRowModel.kt`, `ThinkingPlacement.kt`, `ThinkingTreeSection.kt`, `ChatListRenderer.kt` |
+| 2026-12-03 | `ToolCatalogue.search` tokenises the query once and caches the lowercased haystack per tool | `ToolCatalogue.kt` |

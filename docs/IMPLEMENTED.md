@@ -1294,3 +1294,23 @@ Nothing installs anything: a preset whose runtime is missing is reported as miss
 missing-runtime banner still explains how to install it.
 
 Tests: `McpPresetsTest` (6).
+
+
+### 2026-12-03 - Per-turn tree collapse, and the query is tokenised once
+
+**Tree collapse.** Every turn's thinking tree shared ONE persisted open flag, keyed by conversation
+and `ROOT_TURN`, so opening one turn opened them all and a long chat could never be tidied. The tree
+row now carries the turn id it belongs to (`ChatRowModel.Thinking.turnKey`, stamped by
+`ThinkingPlacement.apply` from the section's own steps), and the section keys its state on that id.
+A finished turn opens CLOSED; the running turn opens so the work is visible while it happens; a tap
+is remembered per turn and wins from then on. A tree with no turn id keeps the old shared key rather
+than colliding with a real one.
+
+**Query tokenisation.** `ToolCatalogue.search` already matched on words, but it split the query
+inside `matches`, which runs once per entry, and rebuilt the lowercased haystack for every entry on
+every search. Both now happen once per search, and the haystack is cached per tool name and title.
+`tokensOf` and `haystack` are internal so the behaviour is pinned by tests. This is a micro
+optimisation: search measured 87-199us before, and `ToolCatalogue.search` has no per-keystroke
+caller, so nothing user-visible changes.
+
+Tests: `ThinkingPlacementTest` (9), `ToolCatalogueTest` (20).

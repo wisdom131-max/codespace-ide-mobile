@@ -70,12 +70,41 @@ internal object ToolCatalogue {
      * Bounded by [limit]: a phone cannot render 120 hits and a model does not need them.
      */
     fun search(entries: List<Entry>, query: String, limit: Int = 20): List<Entry> {
-        val q = query.trim().lowercase()
-        if (q.isEmpty() || limit <= 0) return emptyList()
+        if (limit <= 0) return emptyList()
+        // OWNER ITEM (2026-12-03): "query tokenisation". The query was split into words inside
+        // `matches`, which runs once per entry, and the lowercased haystack was rebuilt for every
+        // entry on every search. Both now happen once per search, and the haystack is cached per
+        // tool, so a search costs one split and no repeated string building.
+        val tokens = tokensOf(query)
+        if (tokens.isEmpty()) return emptyList()
         return entries.asSequence()
-            .filter { e -> matches(e, q) }
+            .filter { e -> tokens.all { haystack(e).contains(it) } }
             .take(limit)
             .toList()
+    }
+
+    /** The query, split once. Punctuation and repeated spaces collapse into the same word list. */
+    internal fun tokensOf(query: String): List<String> =
+        query.trim().lowercase()
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.isNotBlank() }
+
+    /**
+     * Everything a search may match against, lowercased once and kept. Keyed by name and title
+     * because those are what change when the registry is rebuilt; the cache is cleared rather than
+     * allowed to grow if a caller ever passes a large ad-hoc list.
+     */
+    private val haystacks = HashMap<String, String>(256)
+
+    internal fun haystack(e: Entry): String {
+        val cacheKey = e.name + "\u0000" + e.title
+        haystacks[cacheKey]?.let { return it }
+        if (haystacks.size > 512) haystacks.clear()
+        val keywords = ToolRegistry.spec(e.name)?.let { ToolMetaIndex.metaFor(it).keywords } ?: emptyList()
+        val built = (e.name + " " + e.title + " " + e.description + " " + e.group + " " +
+            keywords.joinToString(" ")).lowercase()
+        haystacks[cacheKey] = built
+        return built
     }
 
     /**
@@ -83,13 +112,11 @@ internal object ToolCatalogue {
      * "json query" finds json_query. Matching the whole phrase as one substring did not, which is
      * how a tool that was never offered stayed undiscoverable.
      */
+    /** Kept for callers that already hold a query; it now shares the tokenising and the cache. */
     private fun matches(e: Entry, q: String): Boolean {
-        val tokens = q.split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
+        val tokens = tokensOf(q)
         if (tokens.isEmpty()) return false
-        val keywords = ToolRegistry.spec(e.name)?.let { ToolMetaIndex.metaFor(it).keywords } ?: emptyList()
-        val haystack = (e.name + " " + e.title + " " + e.description + " " + e.group + " " +
-            keywords.joinToString(" ")).lowercase()
-        return tokens.all { haystack.contains(it) }
+        return tokens.all { haystack(e).contains(it) }
     }
 
     /**
