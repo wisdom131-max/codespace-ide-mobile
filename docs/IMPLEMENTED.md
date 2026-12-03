@@ -1177,3 +1177,18 @@ fields left empty rather than invented.
 
 Stage A is now complete: record (c417ec16), write at turn end plus `recall_context` and its
 instruction (e06083cd), and this node.
+
+
+### 2026-12-03 - Stage C part 1: a repeated statement strengthens the auto-saved suggestion
+
+Auto-save was already wired (`ChatSession` -> `MemoryExtraction.capture` -> `ReviewQueue`), but a
+repeat was only counted as a duplicate and thrown away. `ReviewCandidate.mentions` now records how
+many times a statement has been seen: a duplicate increments the existing row instead of adding a
+second one, and the count is persisted (written only when above 1, read back with a default of 1, so
+existing queue files stay valid).
+
+Why it matters: a preference stated three times is stronger evidence than one stated once, and the
+reviewer should see that instead of three identical rows.
+
+Tests: ReviewQueueTest, 3 new cases (repeat raises the count to 3 with one row, the count survives a
+reload, a single mention stays 1). Whole facts package: 233 tests, 0 failures.

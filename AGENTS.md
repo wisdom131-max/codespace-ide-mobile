@@ -8906,3 +8906,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-03 | Per-mode relevance allowance raised to Ask 3 / Edit 6 / Agent 6 (targets 12/21/30); L23 closed | `ToolMeta.kt`, `ToolOfferAllowanceTest` |
 | 2026-12-03 | Stage A parts 2 and 4: turn-end checkpoint write + `recall_context` tool named in the discovery rule | `ChatSession.kt`, `Checkpoint.kt`, `ToolRegistry.kt`, `AgentTools.kt`, `ToolDiscovery.kt` |
 | 2026-12-03 | Stage A part 3: `ChatRowModel.Checkpoint` renders the structured checkpoint inside the turn's tree; never stored in the transcript | `ChatRowModel.kt`, `ChatListRenderer.kt`, `ChatTranscript.kt`, `ChatSession.kt` |
+| 2026-12-03 | Stage C part 1: `ReviewCandidate.mentions` increments on a repeated statement instead of dropping it | `ReviewQueue.kt`, `ReviewQueueTest` |

@@ -49,6 +49,14 @@ data class ReviewCandidate(
     val factId: String? = null,
     /** Only when the user typed one. Never required. */
     val reason: String? = null,
+    /**
+     * OWNER REQUEST (2026-12-03): "don't forget to implement the auto save stuff".
+     *
+     * How many times this statement has been seen. A preference stated three times is stronger
+     * evidence than one stated once, and the reviewer should see that instead of three identical
+     * rows. Incremented on a duplicate, never reset by a new wording.
+     */
+    val mentions: Int = 1,
 ) {
     /** When the information is about, from Stage 4 provenance. 0 stays 0: never invented. */
     fun subjectTimeMs(): Long = when {
@@ -119,6 +127,7 @@ object ReviewQueue {
                     sourceMessageId = o.optString("sourceMessageId", "").ifBlank { null },
                     sourceConversationAt = o.optLong("sourceConversationAt", 0L),
                     sourceMessageAt = o.optLong("sourceMessageAt", 0L),
+                    mentions = o.optInt("mentions", 1).coerceAtLeast(1),
                     timeSource = TimeSource.entries.firstOrNull { it.name.equals(o.optString("timeSource", "").trim(), true) } ?: TimeSource.UNKNOWN,
                     createdAt = o.optLong("createdAt", 0L),
                     reviewedAt = o.optLong("reviewedAt", 0L),
@@ -151,6 +160,7 @@ object ReviewQueue {
             o.put("status", c.status.id)
             if (c.factId != null) o.put("factId", c.factId)
             if (c.reason != null) o.put("reason", c.reason)
+            if (c.mentions > 1) o.put("mentions", c.mentions)
             arr.put(o)
         }
         return arr.toString(2)
@@ -217,7 +227,15 @@ object ReviewQueue {
         for (c in candidates) {
             val existing = kept.firstOrNull { sameStatement(it.text, c.text) && it.scope == effectiveScope }
             if (existing != null) {
-                if (existing.status == ReviewStatus.REJECTED) knownRejects++ else dup++
+                if (existing.status == ReviewStatus.REJECTED) {
+                    knownRejects++
+                } else {
+                    // OWNER REQUEST (2026-12-03): a repeat strengthens the suggestion instead of
+                    // being silently dropped. The row keeps its identity; only the count moves.
+                    val at = kept.indexOf(existing)
+                    kept[at] = existing.copy(mentions = existing.mentions + 1)
+                    dup++
+                }
                 continue
             }
             if (kept.size >= MAX) return Enqueued(added, dup, knownRejects, full = true)

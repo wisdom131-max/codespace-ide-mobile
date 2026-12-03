@@ -255,4 +255,36 @@ class ReviewQueueTest {
         assertEquals(1, FactsStore.loadFrom(d).size)
         assertNotNull(FactsStore.loadFrom(d).single().id)
     }
+
+    /**
+     * OWNER REQUEST (2026-12-03): a repeated statement must strengthen the suggestion rather than
+     * being silently dropped, and the count must survive a reload.
+     */
+    @Test
+    fun aRepeatedStatementRaisesTheMentionCountInsteadOfDuplicating() {
+        val d = tmp.newFolder("m")
+        val text = "I prefer tabs for indentation"
+        ReviewQueue.enqueue(d, listOf(cand(text)), prov)
+        ReviewQueue.enqueue(d, listOf(cand(text)), prov)
+        val second = ReviewQueue.enqueue(d, listOf(cand(text)), prov)
+        assertEquals("only one row may exist", 1, ReviewQueue.loadFrom(d).size)
+        assertEquals("the repeat is reported as a duplicate", 1, second.duplicates)
+        assertEquals(3, ReviewQueue.loadFrom(d).single().mentions)
+    }
+
+    @Test
+    fun theMentionCountSurvivesAReload() {
+        val d = tmp.newFolder("m")
+        val text = "I prefer tabs for indentation"
+        ReviewQueue.enqueue(d, listOf(cand(text)), prov)
+        ReviewQueue.enqueue(d, listOf(cand(text)), prov)
+        assertEquals(2, ReviewQueue.loadFrom(d).single().mentions)
+    }
+
+    @Test
+    fun aSingleMentionStaysOne() {
+        val d = tmp.newFolder("m")
+        ReviewQueue.enqueue(d, listOf(cand("I prefer tabs for indentation")), prov)
+        assertEquals(1, ReviewQueue.loadFrom(d).single().mentions)
+    }
 }
