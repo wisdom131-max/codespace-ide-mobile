@@ -30,7 +30,10 @@ internal object ToolDiscovery {
             "5. If the work you are continuing is no longer visible, call recall_context before\n" +
             "   guessing or asking the user to repeat themselves. It reads the checkpoints written\n" +
             "   when earlier turns finished.\n" +
-            "6. If the request needs no tool at all, just answer it."
+            "6. Before retrying a tool that failed or timed out, check whether it already succeeded:\n" +
+            "   a write, a push or a send may have landed even though the reply was lost. Retrying a\n" +
+            "   side effect that already happened is worse than reporting it as uncertain.\n" +
+            "7. If the request needs no tool at all, just answer it."
 
     /** Empty when tools were not offered: a tool-less turn must not be told to search. */
     fun suffix(sendTools: Boolean): String = if (sendTools) "\n\n" + RULE else ""

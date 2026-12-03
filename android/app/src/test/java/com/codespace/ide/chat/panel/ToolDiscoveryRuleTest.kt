@@ -33,4 +33,18 @@ class ToolDiscoveryRuleTest {
         assertTrue(!text.contains("key", ignoreCase = true))
         assertTrue(!text.contains("/storage"))
     }
+
+    /** STAGE C (2026-12-03): the anti-duplicate retry rule must actually be in the prompt. */
+    @Test
+    fun `the rule forbids retrying a side effect that may already have landed`() {
+        val text = ToolDiscovery.RULE
+        assertTrue(
+            "the prompt must warn that a write, push or send may have succeeded",
+            text.contains("check whether it already succeeded"),
+        )
+        assertTrue(
+            "the prompt must say retrying a landed side effect is worse",
+            text.contains("worse than reporting it as uncertain"),
+        )
+    }
 }

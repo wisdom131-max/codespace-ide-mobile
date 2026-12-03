@@ -1192,3 +1192,11 @@ reviewer should see that instead of three identical rows.
 
 Tests: ReviewQueueTest, 3 new cases (repeat raises the count to 3 with one row, the count survives a
 reload, a single mention stays 1). Whole facts package: 233 tests, 0 failures.
+
+
+### 2026-12-03 - Stage C part 2: the anti-duplicate retry rule is in the prompt
+
+`ToolDiscovery.RULE` step 6 now tells the model to check whether a failed or timed-out tool already
+succeeded before retrying, because a write, push or send may have landed even when the reply was
+lost. Test: `ToolDiscoveryRuleTest` asserts both sentences are present, so removing the rule fails
+the build.

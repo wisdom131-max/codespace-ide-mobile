@@ -8907,3 +8907,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-03 | Stage A parts 2 and 4: turn-end checkpoint write + `recall_context` tool named in the discovery rule | `ChatSession.kt`, `Checkpoint.kt`, `ToolRegistry.kt`, `AgentTools.kt`, `ToolDiscovery.kt` |
 | 2026-12-03 | Stage A part 3: `ChatRowModel.Checkpoint` renders the structured checkpoint inside the turn's tree; never stored in the transcript | `ChatRowModel.kt`, `ChatListRenderer.kt`, `ChatTranscript.kt`, `ChatSession.kt` |
 | 2026-12-03 | Stage C part 1: `ReviewCandidate.mentions` increments on a repeated statement instead of dropping it | `ReviewQueue.kt`, `ReviewQueueTest` |
+| 2026-12-03 | Stage C part 2: anti-duplicate retry rule added to `ToolDiscovery.RULE` step 6 | `ToolDiscovery.kt`, `ToolDiscoveryRuleTest` |
