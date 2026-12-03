@@ -273,7 +273,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         // Wave 1 Groups B/C/D (owner approval 2026-11-11).
         "file_stat", "disk_usage", "copy_path",
         "terminal_list", "terminal_kill", "job_status",
-        "coverage_read", "entity_schema_read", "memory_search",
+        "coverage_read", "entity_schema_read", "memory_search", "search_history",
         // ZIP (2026-11-12): three tools on the one engine the app already ships.
         "zip_create", "zip_extract", "zip_list", "docx_create", "docx_edit", "xlsx_write", "pptx_create", "media_info", "image_convert", "video_frames", "image_ocr", "task_plan",
         // Package Intelligence (owner approval 2026-11-12): read-only inspection, one of them offline.
@@ -756,6 +756,7 @@ You can use multiple tools in sequence. When done, give a final summary.
                     context, args.optString("entity"), args.optInt("sample", 5))
                 // The session is whatever the chat host registered, so a search can never look
                 // past the scope read_memory would show.
+                "search_history" -> historySearch(args, context)
                 "memory_search" -> InsightTools.memorySearch(
                     context, args.optString("query"),
                     MemoryScopeState.activeSessionId, args.optInt("limit", 10),
@@ -1247,6 +1248,31 @@ You can use multiple tools in sequence. When done, give a final summary.
      * a phone that is a leak the app cannot afford. Every frame is bounded by the same
      * power-of-two sampler the image tool uses, and the count is clamped before anything decodes.
      */
+    /**
+     * OWNER REQUEST (2026-12-03): the one real tool gap. Every transcript is already on disk; this
+     * reads them and hands the text to HistorySearch, which owns the matching and the rendering.
+     */
+    private fun historySearch(args: org.json.JSONObject, context: android.content.Context): String {
+        val query = args.optString("query").trim()
+        if (query.isEmpty()) return "Give a word or phrase to search for in past conversations."
+        val limit = args.optInt("limit", com.codespace.ide.chat.history.HistorySearch.MAX_HITS)
+        val projectId = activeProjectId(context)
+            ?: return "No project is open, so there are no saved conversations to search."
+        return try {
+            val store = com.codespace.ide.chat.ChatTranscriptStore(context.applicationContext)
+            // Newest conversations first, and a hard cap: a project can hold hundreds of transcripts.
+            val ids = store.ids(projectId).takeLast(SEARCH_HISTORY_MAX_CONVERSATIONS)
+            val conversations = ids.map { id -> id to store.readNow(projectId, id).messages }
+            val hits = com.codespace.ide.chat.history.HistorySearch.search(conversations, query, limit)
+            com.codespace.ide.chat.history.HistorySearch.render(hits, query)
+        } catch (t: Throwable) {
+            "Could not read the saved conversations: " + (t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** Enough history to answer "last week" without reading every transcript a project ever saved. */
+    private const val SEARCH_HISTORY_MAX_CONVERSATIONS = 50
+
     private fun videoFrames(args: org.json.JSONObject, context: android.content.Context): String {
         val srcPath = args.getString("path")
         val source = File(resolveToolPath(context, srcPath))

@@ -841,6 +841,17 @@ internal object ToolRegistry {
                 ",\"limit\":{\"type\":\"integer\"}}}",
             modes = READ_ALL,
         ),
+        ToolSpec(
+            name = "search_history",
+            displayName = "Searching past conversations",
+            description = "Search this project's SAVED conversations for a word or phrase and return " +
+                "the matching turns, newest first, with the conversation they came from. Use it when " +
+                "the answer may already have been worked out earlier and is no longer in view. It " +
+                "reads transcripts on disk, so it costs nothing until it returns.",
+            schema = OBJ + ",\"properties\":{\"query\":{\"type\":\"string\"}," +
+                "\"limit\":{\"type\":\"integer\"}},\"required\":[\"query\"]}",
+            modes = READ_ALL,
+        ),
         // --- Wave 1 Group C (owner approval 2026-11-11): terminals and jobs ---
         ToolSpec(
             name = "terminal_list",

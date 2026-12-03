@@ -8895,3 +8895,11 @@ Downloads the owner explicitly requests are the only exception.
 The context meter is filed under `EngineConfig.meterKey` (the conversation id), never under the
 engine's `sessionId` (the project id). The panel reads by conversation id; a mismatch makes the
 panel sit at zero. `ContextMeterKeyTest` guards this.
+
+
+## 2026-12-03 - tool gap audit
+
+The registry already covered connectors, scheduling, sub-agents, upload, skills, web and memory. The
+genuine gap was conversation history search; `search_history` now closes it. Media generation,
+transcription, public link publishing and browser automation are NOT implemented because they need
+external credentials or a driver, and the code says so rather than pretending.

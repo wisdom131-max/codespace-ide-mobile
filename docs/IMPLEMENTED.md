@@ -1105,3 +1105,28 @@ corrupt line skipped, append order and latest, empty never written, log bounded 
 carries goal/next/blocked, conversations do not share a log.
 
 Not yet wired: turn-end writing, tree node, recall tool and the instruction. Those are parts 2-4.
+
+
+### 2026-12-03 - Tool gap audit: the gap was history, and it is closed
+
+Owner request: "close all the tool gaps". Audited the registry first instead of assuming the list.
+Of the nine gaps named, seven were already implemented: connectors (connect_service, list_connectors,
+request_connector, use_connector, service_read/write), scheduling (schedule_task, create_and_run_task,
+run_task, job_status, list_tasks, cancel_task), sub-agents (execution_subagent, search_subagent),
+publishing (upload_file), skills (create_skill, read_skill, list_skills), web (web_search, web_fetch)
+and memory (memory_search, read_memory, save_memory, delete_memory).
+
+The one real hole was conversation history: every transcript is saved to disk and nothing could
+search them. Added `search_history` (ToolRegistry + AgentTools dispatch + `chat/history/HistorySearch.kt`),
+case-insensitive, newest first, capped at 20 hits, reading up to the last 50 conversations for the
+project. It is a READ tool, so Ask mode may use it.
+
+Guards updated rather than weakened: readOnlyWave now lists it, the registry count is 130, the
+argument map declares query required and limit optional, and BUILTIN_TOOL_NAMES includes it so the
+"advertised but not executable" guard passes.
+
+Not closable from inside the app, and left alone: media generation, audio transcription and public
+link publishing all need a third-party API key or a server endpoint; browser automation needs a
+WebView driver. None were faked.
+
+Tests: HistorySearchTest (11), ToolRegistryTest (18), ToolSchemaIntegrityTest (7).
