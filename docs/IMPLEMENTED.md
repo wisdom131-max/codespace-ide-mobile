@@ -1088,3 +1088,20 @@ the resolution and guard the wiring line so a refactor cannot silently restore t
 
 Not fixed by this: the denominator still comes from the payload budget rather than the model's real
 window when the catalogue has no row for the selected model. That is recorded as a follow-up.
+
+### 2026-12-03 - Stage A, part 1: the checkpoint record
+
+Owner decision: checkpoints should exist AND be visible in the thinking tree.
+
+Added `chat/checkpoint/Checkpoint.kt`: a structured record (goal, state, progress, next steps,
+decisions, blockers) with an append-only log per conversation, capped at 40 entries, tolerant of a
+corrupt line, and a `digest()` line for the prompt index.
+
+Deliberately no model call: Base44 writes checkpoints with a model, which a phone cannot afford per
+turn and which can drop the detail that matters.
+
+Tests: CheckpointTest (8) - round-trip of every field, text separators cannot forge structure,
+corrupt line skipped, append order and latest, empty never written, log bounded at 40, digest
+carries goal/next/blocked, conversations do not share a log.
+
+Not yet wired: turn-end writing, tree node, recall tool and the instruction. Those are parts 2-4.
