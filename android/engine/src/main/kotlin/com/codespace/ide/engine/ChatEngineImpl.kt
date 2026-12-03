@@ -212,7 +212,13 @@ class ChatEngineImpl(
         // the window and the 85% headroom is the allowance for it.
         val budgetChars = if (config.requestCharsBudget > 0) config.requestCharsBudget
                           else learnedBudgetChars(config)
-        val fit = HistoryBudget.fit(eligible, mode, systemChars = 0, budgetChars = budgetChars)
+        // STAGE B (owner authorization 2026-12-03): the deterministic splice runs BEFORE the budget.
+        // A fixed message window decides what leaves the prompt, so "turn eleven" is when the first
+        // turn is summarised, every time, whatever the messages weigh. The budget stays as the second
+        // bound. What leaves is still summarised by the ledger below, so nothing is lost silently.
+        val splice = ContextSplice.plan(eligible)
+        val windowed = splice.messages
+        val fit = HistoryBudget.fit(windowed, mode, systemChars = 0, budgetChars = budgetChars)
         // PROJECT NINE 9.42 (catalog 91 WIRED): every turn files a readable trace at the one point
         // where the answer exists. "Why did it forget what I said" was previously unanswerable
         // after the fact, because nothing kept the fit outcome once the turn ended.
@@ -222,7 +228,8 @@ class ChatEngineImpl(
             // would answer nothing.
             label = "turn:" + sessionId,
             rendered = "mode=" + mode + " budgetChars=" + budgetChars +
-                " kept=" + fit.messages.size + " dropped=" + (eligible.size - fit.messages.size),
+                " kept=" + fit.messages.size + " dropped=" + (eligible.size - fit.messages.size) +
+                " spliced=" + splice.dropped,
             atMs = System.currentTimeMillis(),
         )
         // PROJECT SIX 6.2: turns about to leave the window are summarised BEFORE they go, once each,
@@ -286,7 +293,18 @@ class ChatEngineImpl(
             budgetChars = (budgetChars - auxText.length).coerceAtLeast(1),
         )
         val head = ArrayList<ChatMessage>()
-        if (summaryText.isNotEmpty()) head.add(ChatMessage(id = SUMMARY_ID, role = ChatRole.SYSTEM, text = summaryText))
+        if (summaryText.isNotEmpty()) {
+            // OWNER RULE: a recall mechanism the prompt does not name is unimplemented. The model is
+            // told, in the same message as the summary, that the turns behind it are readable.
+            head.add(ChatMessage(
+                id = SUMMARY_ID,
+                role = ChatRole.SYSTEM,
+                // Kept to one short line on purpose: this text rides INSIDE the history budget, and
+                // a paragraph here pushed the request over the guard's wall, which truncates from the
+                // end and cost the newest message. The full rule lives in the instruction instead.
+                text = summaryText + "\n(recall_context and search_conversation read these turns.)",
+            ))
+        }
         if (retrievedText.isNotEmpty()) head.add(ChatMessage(id = RETRIEVED_ID, role = ChatRole.SYSTEM, text = retrievedText))
         val rawWindow = if (head.isEmpty()) refit.messages else head + refit.messages
         // PROJECT NINE 9.60 (catalog 22): the trimmer now ACTS. Age-based trimming drops the oldest
@@ -294,15 +312,30 @@ class ChatEngineImpl(
         // The opening instruction is swapped in for the next-oldest kept turn, so the window keeps
         // the same number of turns and the same budget. A swap, not a grow.
         val openingTurn = eligible.firstOrNull { it.role == ChatRole.USER }
-        val swapOut = rawWindow.firstOrNull()
+        // FOUND 2026-12-03 while wiring the splice: the swap took rawWindow.first(), which is the
+        // SUMMARY or RETRIEVED head whenever one rides along. When the opening turn was no longer
+        // than the summary, the summary was swapped OUT and the model lost the very context the
+        // head existed to carry. The head is synthetic and never swappable; the swap targets the
+        // first REAL turn after it.
+        val syntheticHead = setOf(SUMMARY_ID, RETRIEVED_ID)
+        val swapIndex = rawWindow.indexOfFirst { it.id !in syntheticHead }
+        val swapOut = rawWindow.getOrNull(swapIndex)
         // The swap is only allowed when it cannot grow the window: a long opening instruction
         // replacing a short turn would push the send over budget, which is the exact failure this
         // change must not cause. Two of the 594 tests caught that on the first attempt.
-        val canSwap = openingTurn != null && swapOut != null && rawWindow.size > 1 &&
+        // The newest message is never the one swapped out. When only one turn survived the budget,
+        // swapIndex pointed at that turn's user message, so the swap replaced the question the user
+        // had just asked with the opening instruction. LearnedLimitTest caught it: "the newest
+        // message still travels".
+        val canSwap = openingTurn != null && swapOut != null && swapIndex >= 0 &&
+            swapIndex < rawWindow.lastIndex &&
             rawWindow.none { it.id == openingTurn.id } &&
             openingTurn.text.length <= swapOut.text.length
-        val window = if (canSwap && openingTurn != null) listOf(openingTurn) + rawWindow.drop(1)
-                     else rawWindow
+        val window = if (canSwap && openingTurn != null) {
+            rawWindow.toMutableList().also { it[swapIndex] = openingTurn }.toList()
+        } else {
+            rawWindow
+        }
         val effectiveFit = refit
         // Deliberately NOT an event: HistoryTrimmed was removed on 2026-11-02 because a transcript
         // row narrating an engine decision gives the owner nothing to act on (see EngineModels).

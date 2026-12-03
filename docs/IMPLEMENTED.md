@@ -1236,3 +1236,34 @@ floor went back to one turn, and trimming stayed a helper callers opt into rathe
 
 Tests: HistorySpliceTest (7) plus the existing HistoryFitTest (5). Whole engine suite: 715 tests,
 0 failures.
+
+
+### 2026-12-03 - The checkpoint caveat, and the deterministic splice
+
+**The caveat is gone.** A checkpoint used to reach the model only if it chose to call
+`recall_context`, which is the same failure mode as the `tool_search` gap: the mechanism existed and
+nothing put it in front of the model. `ChatSession.buildInstruction` now injects the newest
+checkpoint digest as a `WHERE THIS WORK STANDS` block on every send, through the same `blocks`
+channel as identity, so no new assembly path was created.
+
+**`recall_context` was reading the wrong scope.** It called `CheckpointStore.loadAll`, which returns
+every conversation's checkpoints, so "what were we doing" could answer with another chat's work. It
+now reads this conversation first and only falls back to the cross-chat log when this chat has none,
+saying which scope answered.
+
+**The splice trigger.** `ContextSplice` applies a fixed 10-message window before the character
+budget, so a turn leaves the prompt at a predictable point rather than only when the budget runs out.
+Turns are never split, the window never opens on an orphaned answer, and the newest message always
+survives. What leaves is still summarised by the existing ledger, so the trigger changed, not the
+retention.
+
+**Two real bugs surfaced while wiring it**, both in the opening-turn swap:
+
+1. The swap took `rawWindow.first()`, which is the SUMMARY head whenever one rides along. Once the
+   summary grew past the opening turn's length, the summary was swapped out and the model lost the
+   context the head existed to carry. The head is now marked synthetic and never swappable.
+2. When only one turn survived the budget, the swap target was that turn's user message, so the
+   question just asked was replaced by the opening instruction. `LearnedLimitTest` caught it; the
+   newest message can no longer be the swap target.
+
+Tests: `ContextSpliceTest` (7), `HistorySpliceTest` (7), whole engine suite 722 tests, 0 failures.
