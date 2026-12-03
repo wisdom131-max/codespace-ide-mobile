@@ -1323,9 +1323,19 @@ You can use multiple tools in sequence. When done, give a final summary.
         val ctx = context.applicationContext
         val query = args.optString("query").trim()
         val limit = args.optInt("limit", 8).coerceIn(1, 20)
-        val all = com.codespace.ide.chat.checkpoint.CheckpointStore.loadAll(
-            java.io.File(ctx.filesDir, "chat-checkpoints"), 200,
-        )
+        // OWNER AUDIT (2026-12-03): this read every conversation's checkpoints, so "what were we doing"
+        // could answer with another chat's work. The current conversation comes first; the cross-chat
+        // log is only used when this chat has no checkpoints yet, and the reply says which it read.
+        val root = java.io.File(ctx.filesDir, "chat-checkpoints")
+        val conversationId = com.codespace.ide.agent.MemoryScopeState.activeSessionId
+        val mine = if (conversationId.isBlank()) emptyList()
+                   else com.codespace.ide.chat.checkpoint.CheckpointStore.load(root, conversationId, 200)
+        val crossChat = mine.isEmpty()
+        val all = if (crossChat) {
+            com.codespace.ide.chat.checkpoint.CheckpointStore.loadAll(root, 200)
+        } else {
+            mine
+        }
         if (all.isEmpty()) {
             return "No checkpoints yet. One is written each time a turn finishes, so this fills in as work happens."
         }
@@ -1337,7 +1347,12 @@ You can use multiple tools in sequence. When done, give a final summary.
             return "No checkpoint mentions \"" + query + "\". " + all.size +
                 " checkpoint(s) exist; call again with a blank query to see the newest ones."
         }
-        return picked.take(limit).joinToString("\n") { it.digest() }
+        val scope = if (crossChat) {
+            "This chat has no checkpoints of its own yet, so these come from other conversations."
+        } else {
+            "From this conversation."
+        }
+        return scope + "\n" + picked.take(limit).joinToString("\n") { it.digest() }
     }
 
     private fun historySearch(args: org.json.JSONObject, context: android.content.Context): String {

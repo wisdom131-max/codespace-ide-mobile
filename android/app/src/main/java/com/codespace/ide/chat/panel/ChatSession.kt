@@ -1856,11 +1856,23 @@ class ChatSession internal constructor(
         val identityBlock = appContext?.let {
             com.codespace.ide.chat.identity.IdentityStore.block(java.io.File(it.filesDir, "chat-identity"))
         }.orEmpty()
+        // OWNER INSTRUCTION (2026-12-03): "improve the checkpoint to eliminate the caveat". The caveat
+        // was that a checkpoint only reached the model if it chose to call recall_context, which is the
+        // same failure mode as the tool_search gap. The newest checkpoint digest now travels with every
+        // prompt, and the splice note below says the older turns were summarised into it.
+        val checkpointBlock = appContext?.let { ctx ->
+            com.codespace.ide.chat.checkpoint.CheckpointStore
+                .latest(java.io.File(ctx.filesDir, "chat-checkpoints"), conversationId)
+                ?.digest()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { "WHERE THIS WORK STANDS\n" + it }
+        }.orEmpty()
         val composed = ChatInstructions.build(
             mode, sendTools, offered, wsBlock,
             if (mcpHint.isBlank()) mcpDocs else mcpDocs + "\n\n" + mcpHint,
             loaded, memory, nativeToolWire,
-            listOf(blocks, identityBlock).filter { it.isNotBlank() }.joinToString("\n\n"),
+            listOf(blocks, checkpointBlock, identityBlock)
+                .filter { it.isNotBlank() }.joinToString("\n\n"),
         )
         // PROJECT EIGHT 8.3 (catalog B1): the agent had no clock, so "what time is it", "today" and
         // "in an hour" were answered against the training cutoff. Appended here because every send
