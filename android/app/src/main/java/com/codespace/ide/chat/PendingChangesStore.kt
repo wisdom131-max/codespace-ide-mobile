@@ -44,6 +44,14 @@ object PendingChangesStore {
         val sessionId: String,
         val status: Status = Status.PENDING,
         val statusNote: String = "",
+        /**
+         * OWNER REQUEST (2026-12-03): "approval cards that carry a sentence naming the change".
+         *
+         * The card used to say only that a file had a proposal. This is one written line, built when
+         * the change is staged, saying what will happen to which file and how much of it moves. It
+         * is derived from the two contents already held here, so it cannot disagree with them.
+         */
+        val summary: String = "",
     ) {
         val isNewFile: Boolean get() = !baseDiskExisted
     }
@@ -271,6 +279,7 @@ object PendingChangesStore {
                 baseDiskExisted = diskExisted,
                 stagedAt = System.currentTimeMillis(),
                 sessionId = session,
+                summary = describeChange(path, base, newContent, diskExisted, projectRoot),
             )
         }
         bumpRevision()
@@ -287,6 +296,35 @@ object PendingChangesStore {
             "[chat] write_file STAGED by AI: path=" + path + " raw=" + rawPath +
             " (" + newContent.length + " chars, session=" + session + ")", "chat")
         return "staged: $path (${newContent.length} chars, pending review — the user must Apply before it reaches disk; later reads of this file return your staged version)"
+    }
+
+    /**
+     * The written sentence a person reads before approving. Counts are real line counts from the two
+     * contents, and the path is shown relative to the project so it is recognisable rather than
+     * absolute. Nothing is guessed: an unchanged file says so.
+     */
+    fun describeChange(
+        path: String,
+        base: String,
+        newContent: String,
+        existed: Boolean,
+        projectRoot: String?,
+    ): String {
+        val shown = projectRoot?.takeIf { it.isNotBlank() }
+            ?.let { root -> path.removePrefix(root.trimEnd('/')).trimStart('/') }
+            ?.takeIf { it.isNotBlank() && it != path } ?: File(path).name
+        val before = base.lines().size
+        val after = newContent.lines().size
+        val delta = after - before
+        val size = if (newContent.length < 1024) newContent.length.toString() + " chars"
+                   else (newContent.length / 1024).toString() + " KB"
+        return when {
+            !existed -> "Create " + shown + " with " + after + " lines (" + size + ")."
+            base == newContent -> "Rewrite " + shown + " with identical content; nothing would change."
+            delta > 0 -> "Edit " + shown + ": " + before + " to " + after + " lines, " + delta + " added."
+            delta < 0 -> "Edit " + shown + ": " + before + " to " + after + " lines, " + (-delta) + " removed."
+            else -> "Edit " + shown + ": " + after + " lines replaced in place."
+        }
     }
 
     /** Read-through overlay: the staged version of a path, or null. */

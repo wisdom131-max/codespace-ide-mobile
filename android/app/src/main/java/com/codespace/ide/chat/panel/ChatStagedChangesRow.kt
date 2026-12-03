@@ -69,17 +69,24 @@ internal fun ChatStagedChangesRow(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             files.forEach { f ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(f.path) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        File(f.path).name,
-                        color = c.text, fontSize = 11.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text("open", color = c.accent, fontSize = 10.sp)
+                // OWNER REQUEST (2026-12-03): the card says WHAT changes, not only that something
+                // does. One written line per file, built when the change was staged.
+                Column(Modifier.fillMaxWidth().clickable { onOpen(f.path) }.padding(vertical = 4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            File(f.path).name,
+                            color = c.text, fontSize = 11.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text("open", color = c.accent, fontSize = 10.sp)
+                    }
+                    if (f.summary.isNotBlank()) {
+                        Text(
+                            f.summary,
+                            color = c.textSecondary, fontSize = 10.sp,
+                            maxLines = 2,
+                        )
+                    }
                 }
             }
         }

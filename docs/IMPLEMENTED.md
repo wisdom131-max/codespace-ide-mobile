@@ -1267,3 +1267,15 @@ retention.
    newest message can no longer be the swap target.
 
 Tests: `ContextSpliceTest` (7), `HistorySpliceTest` (7), whole engine suite 722 tests, 0 failures.
+
+
+### 2026-12-03 - Approval cards carry a written sentence
+
+`PendingChange` gained a `summary`, built at stage time by `describeChange`, so the review card says
+what will happen instead of only that something will. It reads "Create app/src/Main.kt with 42 lines
+(1 KB)", "Edit app/src/Main.kt: 40 to 44 lines, 4 added", "2 lines replaced in place", or, when the
+staged content equals the base, "nothing would change". Paths are shown relative to the project; a
+path outside it falls back to the file name. The sentence is derived from the two contents the store
+already holds, so it cannot disagree with what Apply writes.
+
+Tests: `ApprovalSentenceTest` (7).
