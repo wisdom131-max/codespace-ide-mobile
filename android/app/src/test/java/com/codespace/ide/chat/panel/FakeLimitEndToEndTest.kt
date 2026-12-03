@@ -86,7 +86,16 @@ class FakeLimitEndToEndTest {
         val system = systemChars(ChatMode.AGENT)
         var cards = 0
         repeat(20) { i ->
-            val events = engine.send("turn " + i + " " + "x".repeat(400), emptyList(), cfg("agent", system)).toList()
+            // 2026-12-03: the scenario must not depend on how many tools the registry happens to
+            // hold. cfg() derives the request budget from the system size, so registering one more
+            // tool shrank history just enough that the wall stopped firing and this test failed for
+            // a reason unrelated to looping. The overshoot makes the wall deterministic: the send is
+            // always 1,500 chars over the account's per-minute allowance.
+            val events = engine.send(
+                "turn " + i + " " + "x".repeat(400),
+                emptyList(),
+                cfg("agent", system).copy(requestCharsBudget = 24_000 - system + 1_500),
+            ).toList()
             val failed = events.filterIsInstance<EngineEvent.Failed>().map { it.error }
             if (failed.any { it is ChatError.PromptTooLarge }) cards++
             assertTrue("no send may issue more than 2 attempts (one retry): calls=" + t.calls,
