@@ -8889,3 +8889,9 @@ app-specific external folder, and any folder we do create under `/sdcard` carrie
 marker. Public storage is world-readable on this device class and MediaStore-indexed, so a file
 written there is both a privacy leak and a permanent annoyance in the owner's Recents.
 Downloads the owner explicitly requests are the only exception.
+
+## 2026-12-03 - context meter key
+
+The context meter is filed under `EngineConfig.meterKey` (the conversation id), never under the
+engine's `sessionId` (the project id). The panel reads by conversation id; a mismatch makes the
+panel sit at zero. `ContextMeterKeyTest` guards this.

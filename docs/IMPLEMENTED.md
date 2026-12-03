@@ -1073,3 +1073,18 @@ Owner report: preference XMLs, unplayable images and videos kept appearing in th
 Deliberately NOT changed: browser downloads to `DIRECTORY_DOWNLOADS` and the terminal/explorer exports, because those are files the owner explicitly asked for and expects in a shared location.
 
 Tests: PrefsBackupLocationTest (5), MediaOutputTest (3).
+
+### 2026-12-03 - The context window panel moves again
+
+Owner report: "it seems like mine doesn't move at all".
+
+The engine filed every measurement under `sessionId`, which the app fills with the PROJECT id, while
+the panel reads `latestFor(activeId)`, which is the CONVERSATION id. The two never matched, so the
+lookup always returned null and the meter sat at zero no matter how much was sent.
+
+`EngineConfig.meterKey` now carries the key explicitly, `ContextMeter.keyFor` resolves it (blank
+falls back to the old session key), and `ChatSession` passes `meterKey = conversationId`. Tests pin
+the resolution and guard the wiring line so a refactor cannot silently restore the defect.
+
+Not fixed by this: the denominator still comes from the payload budget rather than the model's real
+window when the catalogue has no row for the selected model. That is recorded as a follow-up.

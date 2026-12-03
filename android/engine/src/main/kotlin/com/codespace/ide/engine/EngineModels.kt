@@ -45,6 +45,15 @@ data class EngineConfig(
     val maxResponseTokens: Int = 4096,
     /** Outgoing payload char cap (BudgetGuard). */
     val maxPayloadChars: Int = 48_000,
+    /**
+     * OWNER REPORT (2026-12-03): "the context window panel doesn't move at all".
+     *
+     * The engine keys its measurement by [sessionId], which the app fills with the PROJECT id,
+     * while the panel reads the CONVERSATION id. The two never matched, so latestFor() always
+     * returned null and the meter sat at zero. This is the key the meter records under; blank
+     * keeps the previous behaviour for any caller that does not set it.
+     */
+    val meterKey: String = "",
     /** History budget mode name: COMPACT / BALANCED / FULL (HistoryBudget). */
     val historyMode: String = "BALANCED",
     /**

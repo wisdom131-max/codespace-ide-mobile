@@ -42,6 +42,7 @@ class ChatEngineImpl(
 
     private val state = SessionState(sessionId)
 
+
     /** PROJECT SIX 6.2: labelled retention of the turns that left the window. */
     private val summaryLedger = SummaryLedger()
 
@@ -340,7 +341,7 @@ class ChatEngineImpl(
         // request, so it measures the context once here and the panel reads the result. Measured,
         // never estimated: instructions, tool definitions, the conversation window, and the space
         // held back for the reply.
-        ContextMeter.record(sessionId, 
+        ContextMeter.record(ContextMeter.keyFor(config.meterKey, sessionId), 
             segments = ContextMeter.Segments(
                 systemChars = config.systemInstruction.length,
                 toolChars = config.toolDeclarations.sumOf { it.toString().length },
@@ -404,7 +405,7 @@ class ChatEngineImpl(
                                 // The panel needs what the provider actually billed, not just the
                                 // event stream. Recorded against this session so a switch cannot
                                 // show another conversation's numbers.
-                                ContextMeter.recordUsage(sessionId, ev.inputTokens, ev.outputTokens)
+                                ContextMeter.recordUsage(ContextMeter.keyFor(config.meterKey, sessionId), ev.inputTokens, ev.outputTokens)
                                 emit(EngineEvent.Usage(ev.inputTokens, ev.outputTokens))
                             }
                             if (ev is StreamEvent.ToolCallCompleted && ev.call.complete) {

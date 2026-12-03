@@ -60,6 +60,14 @@ object ContextMeter {
         return r
     }
 
+    /**
+     * OWNER FIX (2026-12-03): which key a measurement is filed under. The app passes the
+     * conversation id; anything that passes nothing keeps the old session key. Pure, so the
+     * wiring that used to be wrong is now covered by a test instead of a comment.
+     */
+    fun keyFor(configKey: String?, sessionId: String?): String =
+        configKey?.takeIf { it.isNotBlank() } ?: (sessionId ?: "")
+
     /** Record a measurement against the session that produced it. */
     fun record(sessionId: String, segments: Segments, windowTokens: Int, charsPerToken: Int = 4): Report {
         val r = measure(segments, windowTokens, charsPerToken)

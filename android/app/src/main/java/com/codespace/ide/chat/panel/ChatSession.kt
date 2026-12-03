@@ -1029,6 +1029,9 @@ class ChatSession internal constructor(
             // WP5: the send budget scales with the model's context window (estimate);
             // WP7: the user override replaces the bundled row (estimate either way).
             maxPayloadChars = com.codespace.ide.engine.ModelCatalog.payloadBudgetChars(resolveCapability(sel)),
+            // OWNER FIX (2026-12-03): the context panel reads by CONVERSATION id, so the meter must
+            // file by it too. It used to file by projectId and the panel never found a measurement.
+            meterKey = conversationId,
             // P0.1: Cloudflare /ai/v1 takes a STRING content; everything else keeps parts.
             supportsContentParts = !com.codespace.ide.engine.EndpointUrls.isCloudflare(liveBaseUrl),
             // PROJECT EIGHT 8.5 (catalog 58): advertise THIS TURN'S offered tools as native schemas.
