@@ -1279,3 +1279,18 @@ path outside it falls back to the file name. The sentence is derived from the tw
 already holds, so it cannot disagree with what Apply writes.
 
 Tests: `ApprovalSentenceTest` (7).
+
+
+### 2026-12-03 - MCP presets: the filesystem and git servers without the flag order
+
+VN Code already ran external stdio MCP servers; what it lacked was any way to add a working one
+without knowing the npm package, the flag order and which folder to pass. `McpPresets` holds the
+published entry points (`@modelcontextprotocol/server-filesystem`, `@modelcontextprotocol/server-git`),
+builds the command from the open project root, strips a trailing slash, and names the runtime the
+server needs. The MCP panel gained a `Filesystem` button that adds the preset through the existing
+`addServerChecked`, so a failure is reported in the status line rather than swallowed.
+
+Nothing installs anything: a preset whose runtime is missing is reported as missing, and the existing
+missing-runtime banner still explains how to install it.
+
+Tests: `McpPresetsTest` (6).

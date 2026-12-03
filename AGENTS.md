@@ -8913,3 +8913,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-03 | Checkpoint digest injected into every prompt; `recall_context` scoped to this conversation | `ChatSession.kt`, `AgentTools.kt` |
 | 2026-12-03 | `ContextSplice`: fixed 10-message window before the budget; swap no longer replaces the summary head or the newest message | `ContextSplice.kt`, `ChatEngineImpl.kt` |
 | 2026-12-03 | Approval card carries a written sentence naming the change (`PendingChange.summary`, `describeChange`) | `PendingChangesStore.kt`, `ChatStagedChangesRow.kt` |
+| 2026-12-03 | MCP presets: filesystem and git servers with the project root pre-filled, added through `addServerChecked` | `McpPresets.kt`, `McpServersSection.kt` |

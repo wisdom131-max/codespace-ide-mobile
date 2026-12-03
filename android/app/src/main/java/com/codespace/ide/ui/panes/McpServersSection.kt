@@ -136,6 +136,30 @@ internal fun McpServersSection() {
                 onClick = { showAddDialog = true },
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
             ) { Text("Add", fontSize = 11.sp, color = McpAccent) }
+            // OWNER REQUEST (2026-12-03): a preset so a working server does not require knowing the
+            // npm package and the flag order. The command is built from the open project root, and a
+            // failure is reported in the status line rather than swallowed.
+            TextButton(
+                onClick = {
+                    val preset = com.codespace.ide.agent.McpPresets.FILESYSTEM
+                    val root = runCatching {
+                        com.codespace.ide.security.TrustState.activeProjectRoot(context)
+                    }.getOrNull()
+                    val error = McpClientManager.addServerChecked(
+                        context, preset.name, preset.command(root),
+                    )
+                    statusLine = if (error == null) {
+                        "Added " + preset.name + " (needs " + preset.runtime + ")"
+                    } else {
+                        "Could not add " + preset.name + ": " + error
+                    }
+                    scope.launch {
+                        reload()
+                        checkRuntimes()
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+            ) { Text("Filesystem", fontSize = 11.sp, color = McpAccent) }
         }
 
         if (statusLine.isNotEmpty()) {
