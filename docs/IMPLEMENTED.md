@@ -1200,3 +1200,18 @@ reload, a single mention stays 1). Whole facts package: 233 tests, 0 failures.
 succeeded before retrying, because a write, push or send may have landed even when the reply was
 lost. Test: `ToolDiscoveryRuleTest` asserts both sentences are present, so removing the rule fails
 the build.
+
+
+### 2026-12-03 - The two memory capabilities VN Code lacked
+
+**`search_conversation`** searches THIS conversation's saved transcript, including turns that have
+left the visible window. It reads the conversation id from `MemoryScopeState.activeSessionId`, the
+same source `memory_search` uses, so both tools agree about which chat is open. Blank query returns
+nothing rather than everything.
+
+**`update_identity`** writes one bounded identity section (`user` or `copilot`, 1,200 characters
+each) that `IdentityStore.block` injects into every later prompt through the existing `blocks`
+channel, so a standing instruction stops depending on the model remembering it. Blank content
+clears a section. It is an EDIT/AGENT tool, never Ask: Ask stays read-only.
+
+Tests: IdentityStoreTest (7), ToolRegistryTest (18), ToolSchemaIntegrityTest (7).

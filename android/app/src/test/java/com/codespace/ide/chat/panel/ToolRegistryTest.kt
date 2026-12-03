@@ -24,6 +24,7 @@ class ToolRegistryTest {
         // 2026-12-03: reading saved transcripts changes nothing, so Ask may search history.
         "search_history",
         "recall_context",
+        "search_conversation",
         "get_errors", "get_changed_files", "request_connector", "service_read",
         // Project 2.8: reading a media file's header is a read, so Ask may do it.
         "media_info",
@@ -72,8 +73,8 @@ class ToolRegistryTest {
         // 2026-11-12: 120 = 118 (git_log/git_checkpoint/git_restore/git_conflict_resolve added
         // earlier) + service_read/service_write (P3 Item 32).
         // + the seven debug tools.
-        assertEquals("every registered tool is listed exactly once", 131, ToolRegistry.names().size)
-        assertEquals("no duplicate ids", 131, ToolRegistry.names().toSet().size)
+        assertEquals("every registered tool is listed exactly once", 133, ToolRegistry.names().size)
+        assertEquals("no duplicate ids", 133, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -209,6 +210,8 @@ class ToolRegistryTest {
             "memory_search" to (emptyList<String>() to listOf("query", "limit")),
             "search_history" to (listOf("query") to listOf("limit")),
             "recall_context" to (emptyList<String>() to listOf("query", "limit")),
+            "search_conversation" to (listOf("query") to listOf("limit")),
+            "update_identity" to (listOf("section", "content") to emptyList<String>()),
             "read_memory" to (emptyList<String>() to emptyList<String>()),
             "list_tasks" to (emptyList<String>() to emptyList<String>()),
             "read_entities" to (listOf("entity") to listOf("filter")),

@@ -1851,10 +1851,16 @@ class ChatSession internal constructor(
         com.codespace.ide.agent.RequestAnchor.anchor(request)
         com.codespace.ide.agent.StuckDetector.reset()
         com.codespace.ide.chat.panel.PromptBudget.beginTurn()
+        // OWNER REQUEST (2026-12-03): the identity notes the owner edits are read into every prompt,
+        // through the same blocks channel as the plan and rules so nothing new is assembled here.
+        val identityBlock = appContext?.let {
+            com.codespace.ide.chat.identity.IdentityStore.block(java.io.File(it.filesDir, "chat-identity"))
+        }.orEmpty()
         val composed = ChatInstructions.build(
             mode, sendTools, offered, wsBlock,
             if (mcpHint.isBlank()) mcpDocs else mcpDocs + "\n\n" + mcpHint,
-            loaded, memory, nativeToolWire, blocks,
+            loaded, memory, nativeToolWire,
+            listOf(blocks, identityBlock).filter { it.isNotBlank() }.joinToString("\n\n"),
         )
         // PROJECT EIGHT 8.3 (catalog B1): the agent had no clock, so "what time is it", "today" and
         // "in an hour" were answered against the training cutoff. Appended here because every send

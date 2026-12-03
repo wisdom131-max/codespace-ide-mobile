@@ -274,7 +274,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "file_stat", "disk_usage", "copy_path",
         "terminal_list", "terminal_kill", "job_status",
         "coverage_read", "entity_schema_read", "memory_search", "search_history",
-        "recall_context",
+        "recall_context", "search_conversation", "update_identity",
         // ZIP (2026-11-12): three tools on the one engine the app already ships.
         "zip_create", "zip_extract", "zip_list", "docx_create", "docx_edit", "xlsx_write", "pptx_create", "media_info", "image_convert", "video_frames", "image_ocr", "task_plan",
         // Package Intelligence (owner approval 2026-11-12): read-only inspection, one of them offline.
@@ -759,6 +759,8 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // past the scope read_memory would show.
                 "search_history" -> historySearch(args, context)
                 "recall_context" -> recallContext(args, context)
+                "search_conversation" -> searchConversation(args, context)
+                "update_identity" -> updateIdentity(args, context)
                 "memory_search" -> InsightTools.memorySearch(
                     context, args.optString("query"),
                     MemoryScopeState.activeSessionId, args.optInt("limit", 10),
@@ -1259,6 +1261,64 @@ You can use multiple tools in sequence. When done, give a final summary.
      * mechanism nobody is told about counts as unimplemented, so this is named in the discovery
      * rule as well as described here.
      */
+    /**
+     * OWNER REQUEST (2026-12-03): "Search this conversation including compacted history".
+     *
+     * Reads the CURRENT conversation's transcript from disk, which keeps every turn even after the
+     * visible window has dropped it. The conversation id comes from the same place memory_search
+     * reads it, so both tools agree about which chat is open.
+     */
+    private fun searchConversation(args: org.json.JSONObject, context: android.content.Context): String {
+        val query = args.optString("query").trim()
+        if (query.isEmpty()) return "Give a word or phrase to search for in this conversation."
+        val limit = args.optInt("limit", com.codespace.ide.chat.history.HistorySearch.MAX_HITS)
+        val projectId = activeProjectId(context)
+            ?: return "No project is open, so there is no saved conversation to search."
+        val conversationId = com.codespace.ide.agent.MemoryScopeState.activeSessionId
+        if (conversationId.isBlank()) {
+            return "This chat has no saved history yet; nothing has been written for it."
+        }
+        return try {
+            val store = com.codespace.ide.chat.ChatTranscriptStore(context.applicationContext)
+            val messages = store.readNow(projectId, conversationId).messages
+            val hits = com.codespace.ide.chat.history.HistorySearch.search(
+                listOf(conversationId to messages), query, limit,
+            )
+            com.codespace.ide.chat.history.HistorySearch.render(hits, query)
+        } catch (t: Throwable) {
+            "Could not read this conversation: " + (t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * OWNER REQUEST (2026-12-03): "Edit identity - update_identity - none".
+     *
+     * Writes one bounded identity section. It is injected into every later prompt through the
+     * existing blocks channel, so a standing instruction stops depending on the model remembering it.
+     */
+    private fun updateIdentity(args: org.json.JSONObject, context: android.content.Context): String {
+        val section = args.optString("section").trim().lowercase()
+        if (section !in com.codespace.ide.chat.identity.IdentityStore.SECTIONS) {
+            return "section must be one of " +
+                com.codespace.ide.chat.identity.IdentityStore.SECTIONS.joinToString(", ") + "."
+        }
+        val content = args.optString("content")
+        val ok = com.codespace.ide.chat.identity.IdentityStore.write(
+            java.io.File(context.applicationContext.filesDir, "chat-identity"), section, content,
+        )
+        if (!ok) return "Could not save the identity note; nothing was changed."
+        val stored = com.codespace.ide.chat.identity.IdentityStore.read(
+            java.io.File(context.applicationContext.filesDir, "chat-identity"),
+        )
+        val now = stored[section]
+        return if (now.isNullOrBlank()) {
+            "Cleared the " + section + " identity section."
+        } else {
+            "Saved the " + section + " identity section (" + now.length + " characters). " +
+                "It is read into every later prompt."
+        }
+    }
+
     private fun recallContext(args: org.json.JSONObject, context: android.content.Context): String {
         val ctx = context.applicationContext
         val query = args.optString("query").trim()

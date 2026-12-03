@@ -863,6 +863,27 @@ internal object ToolRegistry {
                 ",\"limit\":{\"type\":\"integer\"}}}",
             modes = READ_ALL,
         ),
+        ToolSpec(
+            name = "search_conversation",
+            displayName = "Searching this conversation",
+            description = "Search THIS conversation's full saved history, including turns that have " +
+                "left the visible window. Use it when the answer is in something said earlier in " +
+                "this same chat and you can no longer see it. Blank query returns nothing.",
+            schema = OBJ + ",\"properties\":{\"query\":{\"type\":\"string\"}" +
+                ",\"limit\":{\"type\":\"integer\"}},\"required\":[\"query\"]}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
+            name = "update_identity",
+            displayName = "Updating identity",
+            description = "Set or clear a short identity note that is read into every future prompt. " +
+                "section=\"user\" records who the user is and how they want to be helped; " +
+                "section=\"copilot\" records how the assistant should behave. Empty content clears " +
+                "that section. Use it for standing preferences, not for task detail.",
+            schema = OBJ + ",\"properties\":{\"section\":{\"type\":\"string\"}," +
+                "\"content\":{\"type\":\"string\"}},\"required\":[\"section\",\"content\"]}",
+            modes = setOf(ChatMode.EDIT, ChatMode.AGENT),
+        ),
         // --- Wave 1 Group C (owner approval 2026-11-11): terminals and jobs ---
         ToolSpec(
             name = "terminal_list",
