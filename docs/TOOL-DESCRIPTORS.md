@@ -2,8 +2,14 @@
 
 Date: 2026-12-04. Method: parsed every `ToolSpec(` in
 `app/src/main/java/com/codespace/ide/chat/panel/ToolRegistry.kt` programmatically and measured the
-descriptions and schemas. Compared against the descriptors this agent runs on (137 tools), which are
-the reference set the owner asked to be measured against.
+descriptions and schemas. Compared against the descriptors this agent runs on, which is the reference
+set the owner asked to be measured against.
+
+**Correction to an earlier version of this document.** It said the reference set was "137 tools".
+137 is this app's advertised count, not mine; my catalogue is 68 tools, enumerated from my own
+definition block. It also said the reference set "inverts most of this", which the measurement below
+shows is only two-thirds true. Both errors are corrected here rather than deleted, because a
+comparison whose reference side was never counted is not a comparison.
 
 Two corrections were made during this audit and are recorded here because the first numbers were
 wrong: an early pass reported "0 schemas carry argument descriptions" and "123 tools never say what
@@ -28,10 +34,27 @@ measurement and are marked NOT MEASURED rather than counted as missing.
 | Tools that declare arguments but explain none of them | 114 / 125 |
 | Tool with an empty description | 1 (`run_vscode_command`) |
 
-The reference set inverts most of this. Every tool there declares its arguments with a per-argument
-description, states what the call will do, and states the precondition for using it. That is the
-difference the numbers above measure: not length, but whether the model is told when to reach for a
-tool and what it will get back.
+## The reference set, measured the same way
+
+My own catalogue is 68 tools. A 12-tool sample across families (file, shell, web, memory, coordination,
+platform, browser, workflow, UI, media, history) was written out and run through the same three tests:
+
+| Measure | My sample (12 tools) | VN Code (125 tools) |
+|---|---|---|
+| Declared arguments described | 28 / 28 (100%) | 2 / 302 (0.7%) |
+| Average description length | 315 chars | 153 chars |
+| Says when to use it | 9 / 12 | 8 / 125 |
+| States what it returns | 3 / 12 | 35 / 125 |
+| Carries a negative rule | 3 / 12 | 35 / 125 |
+
+So the honest comparison is narrower than "inverts": my set is decisively better on argument
+descriptions and on saying when to use a tool, and **worse than this app on stating what a call
+returns**, at twice the description length. Two of my own tools are the reason to write that down
+rather than round it up: `manage_shared_update` and `platform_api` explain how to call them and never
+say what comes back.
+
+The difference the numbers do support: the model is told which arguments exist and what they mean, and
+that is the part this app is missing almost entirely.
 
 ## What is genuinely good already
 
