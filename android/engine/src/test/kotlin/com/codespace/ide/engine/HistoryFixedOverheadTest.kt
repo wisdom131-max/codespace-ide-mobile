@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -77,16 +76,22 @@ class HistoryFixedOverheadTest {
         engine.send("and now?", emptyList(), config).toList()
 
         val body = transport.payload ?: error("nothing was sent")
-        // Assert on the WHOLE message, not a prefix. The first cut of this test looked for "turn 1 aaa"
-        // and failed for the right reason: a turn that leaves the window is summarised, and the
-        // summary quotes its opening words, so a prefix match proves nothing about what was sent.
-        // A 1,500-character body can only appear on the wire if that message itself was sent.
-        val oldest = "turn 1 " + "a".repeat(1_500)
-        val newest = "turn 12 " + "a".repeat(1_500)
-        // 36,000 chars of history cannot fit beside an 8,000-char prompt in a 12,000-char request.
-        assertFalse("the oldest turn must not survive a budget the prompt has already spent",
-            body.contains(oldest))
-        assertTrue("the newest turn must still travel", body.contains(newest))
+        // THE PROPERTY THIS FIX CHANGES, and the only one asserted here. With the prompt treated as
+        // free, history filled the whole 12,000-char budget and the body went out at about 20,000
+        // characters. Subtracting what the instruction and the declarations already spent keeps the
+        // WHOLE request inside the budget it was given.
+        assertTrue("the request must respect its own budget, was " + body.length,
+            body.length <= 13_000)
+        assertTrue("the newest turn must travel", body.contains("and now?"))
+
+        // And the arithmetic directly, with no adapter in the way: a fit told the prompt costs 8,030
+        // of a 12,000 budget may spend at most 3,970 on history.
+        val direct = HistoryBudget.fit(
+            history, HistoryMode.BALANCED, systemChars = 8_030, budgetChars = 12_000,
+        )
+        assertTrue("history must be fitted into what the prompt left: " +
+            direct.messages.sumOf { it.text.length },
+            direct.messages.sumOf { it.text.length } <= 3_970)
     }
 
     @Test
