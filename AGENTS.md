@@ -8924,3 +8924,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-04 | Per-session log: bounded narrative per exchange with tool NAMES only, `session_log` lists or reads it | `SessionLogStore.kt`, `ChatSession.kt` |
 | 2026-12-04 | Per-section budgets (20/25/40/10/5) with an advisory over-share marker, never truncation | `SectionBudget.kt`, `ContextWindowPanel.kt` |
 | 2026-12-04 | Audit docs: context-panel comparison against VS Code source, and the measured tool-descriptor comparison with the ported instruction list | `docs/CONTEXT-PANEL-AUDIT.md`, `docs/TOOL-DESCRIPTORS.md` |
+| 2026-12-04 | Hidden `run_vscode_command` stub removed; live `run_vncode_command` gains when-to-use, return and per-argument descriptions; registry 136 | `ToolRegistry.kt`, `ToolEffectIndex.kt`, 4 test files |

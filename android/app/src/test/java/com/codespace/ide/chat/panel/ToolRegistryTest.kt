@@ -75,8 +75,8 @@ class ToolRegistryTest {
         // 2026-11-12: 120 = 118 (git_log/git_checkpoint/git_restore/git_conflict_resolve added
         // earlier) + service_read/service_write (P3 Item 32).
         // + the seven debug tools.
-        assertEquals("every registered tool is listed exactly once", 137, ToolRegistry.names().size)
-        assertEquals("no duplicate ids", 137, ToolRegistry.names().toSet().size)
+        assertEquals("every registered tool is listed exactly once", 136, ToolRegistry.names().size)
+        assertEquals("no duplicate ids", 136, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -98,7 +98,7 @@ class ToolRegistryTest {
         assertEquals("no name may sit outside exposed + hidden", ToolRegistry.names().size, hidden.size + exposed.size)
         assertTrue("hidden tools must carry a reason", ToolRegistry.hidden().all { !it.hiddenReason.isNullOrBlank() })
         assertTrue(hidden.containsAll(listOf(
-            "run_vscode_command", "get_vscode_api", "resolve_memory_file_uri",
+            "get_vscode_api", "resolve_memory_file_uri",
             "vscode_get_terminal_confirmation", "runSubagent", "search_subagent", "execution_subagent")))
     }
 
@@ -458,7 +458,7 @@ class ToolRegistryTest {
 
         val agent = AgentToolWire.protocol(ChatMode.AGENT)
         assertTrue(agent.contains("run_command"))
-        for (hidden in listOf("run_vscode_command", "get_vscode_api", "runSubagent", "install_extension")) {
+        for (hidden in listOf("get_vscode_api", "runSubagent", "install_extension")) {
             assertFalse("hidden tool leaked into the prompt: " + hidden, agent.contains(hidden))
         }
     }

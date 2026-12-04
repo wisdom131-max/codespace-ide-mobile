@@ -690,23 +690,22 @@ internal object ToolRegistry {
             name = "run_vncode_command",
             displayName = "Running an editor command",
             // Short on purpose: this block is charged to every Agent send (baseline 9,780 chars).
-            description = "Run one allowlisted editor command: save, saveAll, format, find, goToLine.",
+            // OWNER REQUEST (2026-12-04): this tool is the VN Code one, and the VS Code parity stub
+            // that shared its slot is gone, so the name is unambiguous. The arguments are explained
+            // because a bare enum leaves the model guessing which of query/line a given id needs.
+            description = "Run one allowlisted editor command (save, saveAll, format, find, goToLine) " +
+                "on the open file. Not for shell commands (run_command) or text edits (write_file). " +
+                "Returns the command's outcome, or a refusal naming the allowed ids.",
             schema = OBJ + ",\"required\":[\"command\"],\"properties\":{" +
                 "\"command\":{\"type\":\"string\",\"enum\":[" +
                 VnCommandList.ENUM_JSON + "]}," +
-                "\"query\":{\"type\":\"string\"}," +
-                "\"line\":{\"type\":\"integer\"}}}",
+                "\"query\":{\"type\":\"string\",\"description\":\"Text to search for. " +
+                "Required by find; ignored by the others.\"}," +
+                "\"line\":{\"type\":\"integer\",\"description\":\"1-based line number for " +
+                "goToLine.\"}}}",
             // Edit + Agent: every one of these writes to disk or moves the user's cursor, which Ask
             // never does. The mode check is still ToolRegistry.allows, not this list alone.
             modes = WRITE_MODES,
-        ),
-        ToolSpec(
-            name = "run_vscode_command",
-            displayName = "Running an editor command",
-            description = "",
-            schema = "",
-            modes = NONE,
-            hiddenReason = "VS Code internal command ids have no mobile equivalent. The real actions here are separate tools, not string ids.",
         ),
         ToolSpec(
             name = "runSubagent",

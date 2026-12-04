@@ -27,7 +27,7 @@ object ToolEffectIndex {
         // journal / task board / notebooks
         "journal_write", "manage_todo_list", "plan", "create_notebook", "edit_cell", "run_cell",
         // editor actions and anything that leaves the device
-        "run_vscode_command", "http_request", "npm_info", "pypi_info", "shared_update",
+        "http_request", "npm_info", "pypi_info", "shared_update",
     )
 
     fun effectOf(toolName: String): ToolEffect =

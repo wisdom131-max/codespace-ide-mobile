@@ -42,7 +42,9 @@ class ToolMetaIndexTest {
 
     @Test
     fun searchNeverReturnsAHiddenTool() {
-        // run_vscode_command is registered and hidden: searchable would mean loadable, then callable.
+        // get_vscode_api is registered and hidden: searchable would mean loadable, then callable.
+        // OWNER REQUEST (2026-12-04): the VS Code command stub was removed, so the live command tool
+        // is run_vncode_command and there is no vscode-named twin left to leak.
         val hits = ToolMetaIndex.search("vscode api", ChatMode.AGENT, limit = 20)
         assertFalse(hits.any { it.spec.name == "get_vscode_api" })
         assertFalse(hits.any { it.spec.name == "run_vscode_command" })

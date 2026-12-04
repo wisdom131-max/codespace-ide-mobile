@@ -95,7 +95,7 @@ class VncodeCommandsTest {
         assertEquals(true, ToolRegistry.allows(com.codespace.ide.chat.panel.ChatMode.AGENT, "run_vncode_command"))
         assertEquals(false, ToolRegistry.allows(com.codespace.ide.chat.panel.ChatMode.ASK, "run_vncode_command"))
         // The six untouched hidden tools stay unreachable in every mode - discovery must not leak them.
-        for (hidden in listOf("run_vscode_command", "runSubagent", "search_subagent", "execution_subagent",
+        for (hidden in listOf("runSubagent", "search_subagent", "execution_subagent",
             "vscode_get_terminal_confirmation", "resolve_memory_file_uri", "get_vscode_api")) {
             for (mode in com.codespace.ide.chat.panel.ChatMode.entries) {
                 assertFalse(hidden + " must stay hidden in " + mode, ToolRegistry.allows(mode, hidden))

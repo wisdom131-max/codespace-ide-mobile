@@ -1434,3 +1434,28 @@ than quietly dropped. The ported instruction list names four rules verified abse
 files that compose the instruction, three verified present (so not ported), and two marked UNVERIFIED.
 
 Neither document changed code. Both are audits, and both say so.
+
+
+### 2026-12-04 - `run_vscode_command` removed; the live tool is `run_vncode_command`
+
+Owner request: change the near-empty `run_vscode_command` to `run_vncode_command`. Inspection first,
+because the request assumed one tool and there were two:
+
+- `run_vncode_command` already existed as the LIVE tool (save, saveAll, format, find, goToLine), with
+  a 78-char description and three arguments that were typed and unexplained.
+- `run_vscode_command` was a HIDDEN parity stub (`modes = NONE`, empty description, empty schema)
+  whose own hiddenReason said "VS Code internal command ids have no mobile equivalent. The real
+  actions here are separate tools".
+
+So renaming the stub would have collided with the live tool. The stub is deleted, which is what the
+request actually needs: no VS Code-named twin is left, and the tool that runs commands is
+`run_vncode_command`. Its description now says when to use it, what not to use instead, and what it
+returns; `query` and `line` now carry descriptions, and `command` says that an unlisted id is refused.
+
+Registry 137 -> 136 names. Effect index no longer lists the removed name. Four test references updated
+(`DynamicToolsTest`, `ToolRegistryTest` hidden list and leak list and count, `VncodeCommandsTest`).
+
+**Correction to `docs/TOOL-DESCRIPTORS.md`**: it named `run_vscode_command` as the worst offender. That
+was wrong twice - the tool is hidden, so no model ever saw its empty description, and the VN Code
+equivalent already existed. The genuinely weak ACTIVE descriptions are `delete_skill` (29 chars),
+`cancel_task` (32), `delete_entity` (42) and `test_failure` (45).
