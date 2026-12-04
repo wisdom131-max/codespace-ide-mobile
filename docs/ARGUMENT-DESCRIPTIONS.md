@@ -56,12 +56,20 @@ documentation and is never sent, and once per send in the tool declaration the l
 includes. Only the second one is money.
 
 **Recomputed 2026-12-04 from `ToolRegistry.kt`, and the earlier table was wrong about where the
-charge lands.** Argument descriptions do not appear in the system prompt at all: `promptBlock` sends
-`compactArgs`, which is `name: type` and nothing else, plus `oneLine(description)` for the tool. The
-full schema travels only in the native declarations (`ChatSession.kt:1006` sets
-`parametersJson = it.schema`, and `OpenAIAdapter.withTools` splices it into the request body). So the
-denominator is the declarations payload, not the prompt, and a described argument costs 57 characters,
-not 40: 16 characters of JSON punctuation (`,"description":"` and the closing quote) plus the text.
+charge lands.** For a FLAT schema the prompt carries `name: type` and nothing else, because
+`promptBlock` sends `compactArgs`; the full schema then travels only in the native declarations
+(`ChatSession.kt:1006` sets `parametersJson = it.schema`, and `OpenAIAdapter.withTools` splices it into
+the request body).
+
+`compactArgs` is not always flat, though. Its fidelity guard returns the schema VERBATIM when it
+contains an `enum`, an `items` array, or more than four braces, and most tools have five or more
+arguments. Measured on the 31 tools that carry the hard arguments: **20 travel verbatim and 11 are
+flat**. So a described argument on a verbatim tool is charged TWICE, once in the prompt text and once
+in the declarations, and one on a flat tool is charged once. The declarations payload below is
+therefore the floor of the cost, not the whole of it.
+
+A described argument costs 57 characters, not 40: 16 characters of JSON punctuation
+(`,"description":"` and the closing quote) plus the text.
 
 Measured densities, from the registry rather than assumed: 2.00 arguments per visible tool in Agent,
 1.93 in Edit, 1.56 in Ask. The earlier table assumed 2.35, which is the average over all 129 visible

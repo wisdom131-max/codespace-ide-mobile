@@ -176,7 +176,7 @@ internal object ToolRegistry {
             name = "git_branch",
             displayName = "Managing branches",
             description = "List, create, switch, rename, merge or delete branches with one action argument.",
-            schema = OBJ + ",\"required\":[\"action\"],\"properties\":{\"action\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"repo_dir\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"action\"],\"properties\":{\"action\":{\"type\":\"string\",\"description\":\"create, switch, list, merge or delete.\"},\"name\":{\"type\":\"string\"},\"repo_dir\":{\"type\":\"string\"}}}",
             modes = EXEC_MODES,
         ),
 
@@ -203,14 +203,14 @@ internal object ToolRegistry {
             name = "save_secret",
             displayName = "Saving a secret",
             description = "Store a credential in the encrypted store. The value is written, never echoed back.",
-            schema = OBJ + ",\"required\":[\"key\", \"value\"],\"properties\":{\"key\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"key\", \"value\"],\"properties\":{\"key\":{\"type\":\"string\",\"description\":\"Key name for this encrypted secret.\"},\"value\":{\"type\":\"string\"}}}",
             modes = EXEC_MODES,
         ),
         ToolSpec(
             name = "get_secret",
             displayName = "Reading a secret",
             description = "Read one stored secret by key so it can be used in a command you are about to run.",
-            schema = OBJ + ",\"required\":[\"key\"],\"properties\":{\"key\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"key\"],\"properties\":{\"key\":{\"type\":\"string\",\"description\":\"Key name the secret was saved under.\"}}}",
             modes = EXEC_MODES,
         ),
 
@@ -251,7 +251,7 @@ internal object ToolRegistry {
                 "projects, scope=\"project\" stays in this project only. Credentials are refused. " +
                 "Every call passes the approval gate.",
             schema = OBJ + ",\"required\":[\"key\",\"value\"],\"properties\":{" +
-                "\"key\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}" +
+                "\"key\":{\"type\":\"string\",\"description\":\"Memory key; the same key overwrites.\"},\"value\":{\"type\":\"string\"}" +
                 ",\"scope\":{\"type\":\"string\",\"enum\":[\"user\",\"project\"]}" +
                 ",\"category\":{\"type\":\"string\",\"enum\":[\"preference\",\"workflow\"," +
                 "\"convention\",\"architecture\",\"build\",\"test\",\"constraint\",\"general\"]}" +
@@ -339,14 +339,14 @@ internal object ToolRegistry {
             name = "insert_edit_into_file",
             displayName = "Editing a file in place",
             description = "Replace one exact string in a file. Their name for replace_string_in_file.",
-            schema = OBJ + ",\"required\":[\"path\", \"old_string\", \"new_string\"],\"properties\":{\"path\":{\"type\":\"string\"}, \"old_string\":{\"type\":\"string\"}, \"new_string\":{\"type\":\"string\"}, \"replace_all\":{\"type\":\"string\"}}}" ,
+            schema = OBJ + ",\"required\":[\"path\", \"old_string\", \"new_string\"],\"properties\":{\"path\":{\"type\":\"string\"}, \"old_string\":{\"type\":\"string\"}, \"new_string\":{\"type\":\"string\"}, \"replace_all\":{\"type\":\"string\",\"description\":\"true to replace every occurrence, not just one.\"}}}" ,
             modes = WRITE_MODES,
         ),
         ToolSpec(
             name = "multi_replace_string_in_file",
             displayName = "Editing several places at once",
             description = "Several exact replacements in one file, applied all or nothing.",
-            schema = OBJ + ",\"required\":[\"path\", \"replacements\"],\"properties\":{\"path\":{\"type\":\"string\"}, \"replacements\":{\"type\":\"string\"}, \"replace_all\":{\"type\":\"string\"}}}" ,
+            schema = OBJ + ",\"required\":[\"path\", \"replacements\"],\"properties\":{\"path\":{\"type\":\"string\"}, \"replacements\":{\"type\":\"string\"}, \"replace_all\":{\"type\":\"string\",\"description\":\"true to replace every occurrence, not just one.\"}}}" ,
             modes = WRITE_MODES,
         ),
         ToolSpec(
@@ -371,7 +371,7 @@ internal object ToolRegistry {
             name = "manage_todo_list",
             displayName = "Managing the todo list",
             description = "Read or write the project todo board. Call with no todos to read it back.",
-            schema = OBJ + ",\"properties\":{\"todos\":{\"type\":\"string\"}}}" ,
+            schema = OBJ + ",\"properties\":{\"todos\":{\"type\":\"string\",\"description\":\"Full todo JSON; blank renders the board.\"}}}" ,
             modes = WRITE_MODES,
         ),
         ToolSpec(
@@ -429,7 +429,7 @@ internal object ToolRegistry {
             name = "connect_service",
             displayName = "Connecting a service",
             description = "Start the OAuth flow for a service. The user still approves in the consent sheet.",
-            schema = OBJ + ",\"required\":[\"service\"],\"properties\":{\"service\":{\"type\":\"string\"},\"scopes\":{\"type\":\"array\"}}}",
+            schema = OBJ + ",\"required\":[\"service\"],\"properties\":{\"service\":{\"type\":\"string\",\"description\":\"Connector id, lowercase, as the Hub lists it.\"},\"scopes\":{\"type\":\"array\"}}}",
             modes = EXEC_MODES,
         ),
         ToolSpec(
@@ -454,10 +454,10 @@ internal object ToolRegistry {
                 "\"vars\":{\"owner\":\"octocat\",\"repo\":\"hello\"}. Returns the response labelled as " +
                 "untrusted external data, truncated at 256 KB.",
             schema = OBJ + ",\"required\":[\"service\",\"operation\"],\"properties\":{" +
-                "\"service\":{\"type\":\"string\"}," +
+                "\"service\":{\"type\":\"string\",\"description\":\"Service id from the connector catalogue.\"}," +
                 "\"operation\":{\"type\":\"string\",\"description\":\"Named read operation from " +
                 "its catalogue, not free text.\"}," +
-                "\"vars\":{\"type\":\"object\"}}}",
+                "\"vars\":{\"type\":\"object\",\"description\":\"Path and query values as a JSON object.\"}}}",
             modes = READ_ALL,
         ),
         ToolSpec(
@@ -483,7 +483,7 @@ internal object ToolRegistry {
             displayName = "Requesting a connection",
             description = "Show a Connect card for a service in the chat. Nothing external " +
                 "happens until the user taps Connect on that card.",
-            schema = OBJ + ",\"required\":[\"service\"],\"properties\":{\"service\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"service\"],\"properties\":{\"service\":{\"type\":\"string\",\"description\":\"Connector id to open its connect card for.\"}}}",
             // Owner ruling 2026-10-31: the card is consent, not an action, so it is offered in
             // every mode. Hiding it left the card unreachable, which the owner reported.
             modes = READ_ALL,
@@ -504,8 +504,8 @@ internal object ToolRegistry {
             displayName = "Reading records",
             description = "Read records of one entity type, optionally filtered by exact field matches. " +
                 "Returns JSON records, or an explicit message when the store is empty or unavailable.",
-            schema = OBJ + ",\"required\":[\"entity\"],\"properties\":{\"entity\":{\"type\":\"string\"}," +
-                "\"filter\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"entity\"],\"properties\":{\"entity\":{\"type\":\"string\",\"description\":\"Entity name to read.\"}," +
+                "\"filter\":{\"type\":\"string\",\"description\":\"JSON object of field:exact value; blank reads all.\"}}}",
             modes = READ_ALL,
         ),
         ToolSpec(
@@ -663,7 +663,7 @@ internal object ToolRegistry {
             name = "github_repo",
             displayName = "Reading a GitHub repository",
             description = "Overview, issues, pull requests, commits, CI runs or a file, read over REST with the token the Source Control panel stored. Defaults to this project's origin remote.",
-            schema = OBJ + ",\"properties\":{\"repo\":{\"type\":\"string\"}, \"what\":{\"type\":\"string\"}, \"path\":{\"type\":\"string\"}, \"state\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"properties\":{\"repo\":{\"type\":\"string\"}, \"what\":{\"type\":\"string\",\"description\":\"overview, issues, prs, commits, ci or file.\"}, \"path\":{\"type\":\"string\"}, \"state\":{\"type\":\"string\",\"description\":\"open (default), closed or all; issues and prs only.\"}}}",
             modes = EXEC_MODES,
         ),
         // OWNER REQUEST (2026-12-04): the executor could already run a delegated batch, but the tool
@@ -675,7 +675,7 @@ internal object ToolRegistry {
             displayName = "Reading archived tool output",
             description = "Read the rest of a tool result that was archived to disk. Use the id the " +
                 "archive line gave you, and ask for the next offset when it says there is more.",
-            schema = OBJ + ",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\"}," +
+            schema = OBJ + ",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\",\"description\":\"Archive id named in the tool output line.\"}," +
                 "\"offset\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\"}}}",
             modes = READ_ALL,
         ),
@@ -693,7 +693,7 @@ internal object ToolRegistry {
             displayName = "Delegating to sub-agents",
             description = "Hand steps to sub-agents. Each step names its tool, and the batch runs " +
                 "inside the tools this mode already permits, never more.",
-            schema = OBJ + ",\"required\":[\"steps\"],\"properties\":{\"steps\":{\"type\":\"array\"," +
+            schema = OBJ + ",\"required\":[\"steps\"],\"properties\":{\"steps\":{\"type\":\"array\",\"description\":\"Array of {role, title, tool} steps to delegate.\"," +
                 "\"items\":{\"type\":\"object\",\"properties\":{" +
                 "\"title\":{\"type\":\"string\"},\"tool\":{\"type\":\"string\"}," +
                 "\"args\":{\"type\":\"object\"},\"role\":{\"type\":\"string\"}," +
@@ -816,7 +816,7 @@ internal object ToolRegistry {
             name = "plan",
             displayName = "Planning",
             description = "Stage a plan as a checklist the user can follow. Each step lands in the todo board, so an approved plan is the same board the work gets ticked off in.",
-            schema = OBJ + ",\"required\":[\"steps\"],\"properties\":{\"steps\":{\"type\":\"array\"},\"title\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"steps\"],\"properties\":{\"steps\":{\"type\":\"array\",\"description\":\"Array of {title, detail?}; each becomes a todo.\"},\"title\":{\"type\":\"string\"}}}",
             modes = EXEC_MODES,
         ),
         // --- Custom skills (2026-10-31): authored by the copilot, applied by name ---
@@ -863,7 +863,7 @@ internal object ToolRegistry {
                 "[0,2] , ..key , ..*) and get the matching paths and values. Cheaper than reading the " +
                 "whole file: a 3,000-line document becomes the two fields you asked for.",
             schema = OBJ + ",\"required\":[\"expr\"],\"properties\":{\"expr\":{\"type\":\"string\"}" +
-                ",\"path\":{\"type\":\"string\"},\"json\":{\"type\":\"string\"}}}",
+                ",\"path\":{\"type\":\"string\"},\"json\":{\"type\":\"string\",\"description\":\"Inline JSON to query; use path for a file.\"}}}",
             modes = READ_ALL,
         ),
         ToolSpec(
@@ -882,7 +882,7 @@ internal object ToolRegistry {
             displayName = "Encoding or decoding Base64",
             description = "Encode text as Base64 or decode Base64 back. Decoding is strict: an invalid " +
                 "character is reported with its position instead of being skipped.",
-            schema = OBJ + ",\"required\":[\"op\"],\"properties\":{\"op\":{\"type\":\"string\"" +
+            schema = OBJ + ",\"required\":[\"op\"],\"properties\":{\"op\":{\"type\":\"string\",\"description\":\"encode or decode. Required.\"" +
                 ",\"enum\":[\"encode\",\"decode\"]},\"text\":{\"type\":\"string\"}" +
                 ",\"path\":{\"type\":\"string\"}}}",
             modes = READ_ALL,
@@ -919,7 +919,7 @@ internal object ToolRegistry {
             displayName = "Reading code coverage",
             description = "Read the newest JaCoCo XML/CSV or LCOV report for the module: line and branch " +
                 "coverage, worst files and missed lines. Says when no report exists instead of guessing.",
-            schema = OBJ + ",\"properties\":{\"filter\":{\"type\":\"string\"}" +
+            schema = OBJ + ",\"properties\":{\"filter\":{\"type\":\"string\",\"description\":\"Substring match on class or package name.\"}" +
                 ",\"path\":{\"type\":\"string\"}}}",
             modes = READ_ALL,
         ),
@@ -928,7 +928,7 @@ internal object ToolRegistry {
             displayName = "Inspecting an entity schema",
             description = "List the app's stored entities, or describe one entity's fields, types and " +
                 "which fields appear in every record. Reads the real stored records.",
-            schema = OBJ + ",\"properties\":{\"entity\":{\"type\":\"string\"}" +
+            schema = OBJ + ",\"properties\":{\"entity\":{\"type\":\"string\",\"description\":\"Entity name from the app schema.\"}" +
                 ",\"sample\":{\"type\":\"integer\"}}}",
             modes = READ_ALL,
         ),
@@ -981,7 +981,7 @@ internal object ToolRegistry {
                 "section=\"user\" records who the user is and how they want to be helped; " +
                 "section=\"copilot\" records how the assistant should behave. Empty content clears " +
                 "that section. Use it for standing preferences, not for task detail.",
-            schema = OBJ + ",\"properties\":{\"section\":{\"type\":\"string\"}," +
+            schema = OBJ + ",\"properties\":{\"section\":{\"type\":\"string\",\"description\":\"copilot or user.\"}," +
                 "\"content\":{\"type\":\"string\"}},\"required\":[\"section\",\"content\"]}",
             modes = setOf(ChatMode.EDIT, ChatMode.AGENT),
         ),
@@ -999,7 +999,7 @@ internal object ToolRegistry {
             displayName = "Stopping a terminal",
             description = "Stop one of the app's terminal sessions by its id from terminal_list. An id " +
                 "the app did not start is refused; an already-stopped session reports as such.",
-            schema = OBJ + ",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\",\"description\":\"Terminal id from terminal_list.\"}}}",
             modes = EXEC_MODES,
         ),
         ToolSpec(
@@ -1007,7 +1007,7 @@ internal object ToolRegistry {
             displayName = "Checking job status",
             description = "Status of commands this session ran and the last run of each scheduled task: " +
                 "running, completed, failed or cancelled, with timings, exit code and output tail.",
-            schema = OBJ + ",\"properties\":{\"id\":{\"type\":\"string\"}" +
+            schema = OBJ + ",\"properties\":{\"id\":{\"type\":\"string\",\"description\":\"Job id; blank lists the recent jobs.\"}" +
                 ",\"limit\":{\"type\":\"integer\"}}}",
             modes = READ_ALL,
         ),
@@ -1044,7 +1044,7 @@ internal object ToolRegistry {
             displayName = "Resolving conflicts",
             description = "Inspect unresolved merge conflicts, stage a file you have resolved by " +
                 "hand, or abort the merge. It never picks a side for you.",
-            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\"," +
+            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\",\"description\":\"list, stage (needs file) or abort.\"," +
                 "\"enum\":[\"list\",\"stage\",\"abort\"]},\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}," +
                 "\"repo_dir\":{\"type\":\"string\"}}}",
             modes = WRITE_MODES,
@@ -1090,7 +1090,7 @@ internal object ToolRegistry {
             description = "Read the variables captured when a debug session paused. Filter by name " +
                 "to find one among many.",
             schema = OBJ + ",\"properties\":{\"session\":{\"type\":\"string\"}," +
-                "\"name\":{\"type\":\"string\"},\"filter\":{\"type\":\"string\"}}}",
+                "\"name\":{\"type\":\"string\"},\"filter\":{\"type\":\"string\",\"description\":\"Substring match on variable names.\"}}}",
             modes = READ_ALL,
         ),
         ToolSpec(
@@ -1106,7 +1106,7 @@ internal object ToolRegistry {
             displayName = "Managing breakpoints",
             description = "List the breakpoints in the project, or place and remove one at a file " +
                 "and line.",
-            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\"," +
+            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\",\"description\":\"list (default) or toggle; toggle needs file and line.\"," +
                 "\"enum\":[\"list\",\"toggle\"]},\"file\":{\"type\":\"string\"}," +
                 "\"line\":{\"type\":\"integer\"}}}",
             modes = WRITE_MODES,
@@ -1115,7 +1115,7 @@ internal object ToolRegistry {
             name = "debug_step",
             displayName = "Stepping the debugger",
             description = "Step a paused debug session: over, into, out, pause or continue.",
-            schema = OBJ + ",\"required\":[\"action\"],\"properties\":{\"action\":{\"type\":\"string\"," +
+            schema = OBJ + ",\"required\":[\"action\"],\"properties\":{\"action\":{\"type\":\"string\",\"description\":\"over (default), into, out, pause, continue.\"," +
                 "\"enum\":[\"over\",\"into\",\"out\",\"pause\",\"continue\"]}," +
                 "\"session\":{\"type\":\"string\"}}}",
             modes = WRITE_MODES,
@@ -1140,7 +1140,7 @@ internal object ToolRegistry {
                 "reader's licence.",
             schema = OBJ + ",\"required\":[\"sources\",\"dest\"],\"properties\":{" +
                 "\"sources\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}," +
-                "\"dest\":{\"type\":\"string\"},\"overwrite\":{\"type\":\"boolean\"}}}",
+                "\"dest\":{\"type\":\"string\"},\"overwrite\":{\"type\":\"boolean\",\"description\":\"true to replace an existing archive.\"}}}",
             modes = WRITE_MODES,
         ),
         ToolSpec(
@@ -1208,13 +1208,13 @@ internal object ToolRegistry {
                 "observation is reported as unsupported, and the answer is a verdict, not a summary. " +
                 "It records intent, evidence and judgement only: it never executes a step.",
             schema = OBJ + ",\"required\":[\"action\"],\"properties\":{" +
-                "\"action\":{\"type\":\"string\",\"enum\":[\"create\",\"start\",\"complete\",\"fail\",\"show\",\"reflect\",\"delegate\",\"clear\"]}," +
+                "\"action\":{\"type\":\"string\",\"description\":\"create, show, start, complete, fail, reflect, clear.\",\"enum\":[\"create\",\"start\",\"complete\",\"fail\",\"show\",\"reflect\",\"delegate\",\"clear\"]}," +
                 "\"objective\":{\"type\":\"string\"}," +
-                "\"id\":{\"type\":\"string\"}," +
+                "\"id\":{\"type\":\"string\",\"description\":\"Step id inside the active plan.\"}," +
                 "\"evidence\":{\"type\":\"string\"}," +
                 "\"reason\":{\"type\":\"string\"}," +
                 "\"recovery\":{\"type\":\"string\"}," +
-                "\"steps\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{" +
+                "\"steps\":{\"type\":\"array\",\"description\":\"Array of {id, title, dependsOn?, milestone?}.\",\"items\":{\"type\":\"object\",\"properties\":{" +
                 "\"id\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"}," +
                 "\"milestone\":{\"type\":\"string\"}," +
                     "\"role\":{\"type\":\"string\"},\"tool\":{\"type\":\"string\"}," +
@@ -1290,7 +1290,7 @@ internal object ToolRegistry {
                 "password prompt exists yet.",
             schema = OBJ + ",\"required\":[\"archive\"],\"properties\":{" +
                 "\"archive\":{\"type\":\"string\"},\"dest\":{\"type\":\"string\"}," +
-                "\"overwrite\":{\"type\":\"boolean\"}}}",
+                "\"overwrite\":{\"type\":\"boolean\",\"description\":\"true to replace existing files.\"}}}",
             modes = WRITE_MODES,
         ),
         ToolSpec(
@@ -1372,7 +1372,7 @@ internal object ToolRegistry {
             displayName = "Stashing changes",
             description = "Temporarily set aside uncommitted changes, list stashes, or restore them " +
                 "(push, list, pop, apply, drop).",
-            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[" +
+            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\",\"description\":\"push (default), list, pop, apply or drop.\",\"enum\":[" +
                 "\"push\",\"list\",\"pop\",\"apply\",\"drop\"]},\"message\":{\"type\":\"string\"}" +
                 ",\"repo_dir\":{\"type\":\"string\"}}}",
             modes = WRITE_MODES,
@@ -1381,7 +1381,7 @@ internal object ToolRegistry {
             name = "git_tag",
             displayName = "Tagging a release",
             description = "List, create, delete or show git tags. Annotated tags take a message.",
-            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[" +
+            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\",\"description\":\"list (default), create, delete or show.\",\"enum\":[" +
                 "\"list\",\"create\",\"delete\",\"show\"]},\"name\":{\"type\":\"string\"}" +
                 ",\"message\":{\"type\":\"string\"},\"repo_dir\":{\"type\":\"string\"}}}",
             modes = WRITE_MODES,

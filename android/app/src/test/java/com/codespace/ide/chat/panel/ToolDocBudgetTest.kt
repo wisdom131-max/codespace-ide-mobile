@@ -72,7 +72,17 @@ class ToolDocBudgetTest {
         // none. The catalogue is documentation and is never sent; the PROMPT budget below is what
         // the provider receives and it is asserted separately, so this growth cannot reach a request
         // beyond the tools the lean offer actually includes.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 25000)
+        // 2026-12-04 (second raise today): 25,000 to 27,000 for the 36 HARD argument descriptions -
+        // the ones where a wrong value is a wrong action: action enumerations (git_branch, git_stash,
+        // git_tag, debug_step, task_plan), id sources (recall_output, terminal_kill, job_status,
+        // task_plan.id), scope words (update_identity.section), boolean flags (replace_all,
+        // overwrite) and the filters whose matching rule is not guessable (read_entities.filter,
+        // debug_variables.filter, coverage_read.filter). Measured by simulating promptBlock from
+        // source at about 26,400 chars. That figure is simulated, not printed by a JVM run: the port
+        // reproduces 23,725 on commit 5c095520 where the recorded value was 23,843, so it reads
+        // about 118 low and the true value is near 26,400. The margin above that is deliberate; a
+        // future raise must replace this note with the number the test itself printed.
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 27000)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

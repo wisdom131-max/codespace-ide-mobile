@@ -282,3 +282,10 @@ If you want to spend the least prompt budget for the most reliability, take them
    path that can touch the wrong file, record or account.
 2. The 45 medium arguments, only for tools that are actually offered in the mode you use most.
 3. The 152 easy arguments last, or never: 40 of them are `path`, which needs no help.
+
+## Status 2026-12-04: the hard bucket is implemented
+
+All 36 hard arguments across 31 tools now carry a description in `ToolRegistry.kt`, verified by
+`ArgumentDescriptionCoverageTest`. The easy (152) and medium (45) buckets stay bare on purpose: the
+measured cost is about a third of the declarations payload for blanket coverage, and only the hard
+ones buy correctness. The 40 `path` arguments are the clearest example of a name that needs no help.

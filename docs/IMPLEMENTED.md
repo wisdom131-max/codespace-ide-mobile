@@ -1743,12 +1743,16 @@ for four tools - but the percentage should be recomputed against 30 before it is
 
 ### 2026-12-04 - Argument-description cost recomputed on the live offer, and the charge location corrected
 
-The recorded cost table priced argument descriptions against the system prompt. That was the wrong
-artifact. Argument descriptions never reach the prompt text: `ToolRegistry.promptBlock` emits
-`compactArgs` (`name: type`) plus `oneLine(description)`, while the full schema travels only in the
-native declarations, built at `ChatSession.kt:1006` (`parametersJson = it.schema`) and spliced into the
-request body by `OpenAIAdapter.withTools`. With native tools on, the prompt carries
-`AgentToolWire.compactNames`, so it carries no arguments at all.
+The recorded cost table priced argument descriptions against the system prompt, which was the wrong
+denominator. For a flat schema the prompt carries `compactArgs` (`name: type`) and the full schema
+travels only in the native declarations, built at `ChatSession.kt:1006`
+(`parametersJson = it.schema`) and spliced into the request body by `OpenAIAdapter.withTools`; with
+native tools on the prompt carries `AgentToolWire.compactNames`, so it carries no arguments at all.
+
+CORRECTION, same day: that is true only for flat schemas. `compactArgs` returns the schema VERBATIM
+when it contains an `enum`, an `items` array or more than four braces, and 20 of the 31 tools that
+carry the hard arguments fall into that group. Their descriptions are charged twice, in the prompt and
+in the declarations. The declarations figures below are a floor, not the total.
 
 Recomputed from `ToolRegistry.kt` on the live targets (12/21/30), at 57 characters per described
 argument (16 of JSON punctuation plus a 40-character text) and the measured densities of 2.00 / 1.93 /
@@ -1772,3 +1776,47 @@ measurement; the relevance picks are extrapolated at each mode's measured densit
 a tilde. Not verified by running the app: no JDK in this sandbox, so the character arithmetic is
 derived from source, and the payload figures are the sum of the declaration strings the adapters
 build, not a captured request body.
+
+### 2026-12-04 - The 36 hard arguments are described, and the claim that none reach the prompt is corrected
+
+Implemented the targeted set the difficulty split recommended: the 36 hard arguments across 31 tools,
+the ones where a wrong value is a wrong action. No easy or medium argument was described, and the 40
+`path` arguments stay bare because the name plus type is already unambiguous.
+
+What each description answers, taken from the handler rather than guessed:
+
+- **Action enumerations** now name their values: `git_branch` (create, switch, list, merge, delete),
+  `git_stash` (push default, list, pop, apply, drop), `git_tag` (list default, create, delete, show),
+  `git_conflict_resolve` (list, stage needs file, abort), `debug_step` (over default, into, out,
+  pause, continue), `debug_breakpoints` (list or toggle, needs file and line), `task_plan` (create,
+  show, start, complete, fail, reflect, clear), `github_repo.what` (overview, issues, prs, commits,
+  ci, file), `base64_codec.op` (encode or decode), `update_identity.section` (copilot or user).
+- **Ids the model must find elsewhere**: `recall_output.id` (the archive id named in the output line),
+  `terminal_kill.id` (from `terminal_list`), `job_status.id` (blank lists recent jobs),
+  `task_plan.id` (step id inside the active plan).
+- **Filters whose matching rule is not guessable**: `read_entities.filter` (JSON object of
+  field to exact value), `debug_variables.filter` and `coverage_read.filter` (substring match),
+  `json_query.json` (inline JSON; use path for a file).
+- **Booleans declared as text**: `replace_all` on `insert_edit_into_file` and
+  `multi_replace_string_in_file`, `overwrite` on `zip_create` and `zip_extract`. The description says
+  `true`, which `optBoolean` accepts; the schema type is still `string`, which is a defect recorded
+  here rather than fixed silently in this commit.
+- **Scope words and payload shapes**: `update_identity.section`, `service_read.vars` (path and query
+  values as a JSON object), `delegate.steps` ({role, title, tool}), `plan.steps` ({title, detail}),
+  `task_plan.steps` ({id, title, dependsOn, milestone}), `manage_todo_list.todos` (full todo JSON).
+
+Measured effect, by simulating `promptBlock` from source: the Agent catalogue block goes from about
+24,819 to 26,287 characters, so the tripwire in `ToolDocBudgetTest` is raised from 25,000 to 27,000
+with the derivation written next to it. That simulation reproduces 23,725 on commit `5c095520`, where
+the recorded value was 23,843, so it reads about 118 characters low and the true figure is near
+26,400. No JDK runs in this sandbox: the figure is simulated, not printed by a test.
+
+New guard: `ArgumentDescriptionCoverageTest` holds the 36 pairs as a contract, asserts each still
+carries a description of at least 10 characters, and asserts the action enumerations name every value
+they accept. Without it a rebuilt schema could drop a description and the only symptom would be a
+model guessing an action name.
+
+Correction made in the same commit: the earlier entry and `docs/ARGUMENT-DESCRIPTIONS.md` said
+argument descriptions never reach the system prompt. That holds for flat schemas only. `compactArgs`
+passes a schema through verbatim when it has an enum, an items array or more than four braces, and 20
+of these 31 tools do, so their descriptions are charged in the prompt as well as the declarations.
