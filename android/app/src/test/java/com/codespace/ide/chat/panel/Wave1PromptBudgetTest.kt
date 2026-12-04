@@ -31,8 +31,25 @@ class Wave1PromptBudgetTest {
         ToolLoadout.clear()
     }
 
+    /** The TEXT-protocol prompt: full schemas inline. Kept because the definition assertions below
+     *  need to see a tool's definition as text. */
     private fun prompt(mode: ChatMode, request: String): String =
         ChatInstructions.build(mode, true, ToolOffer.plan(mode, request).names, "", "")
+
+    /**
+     * The PRODUCTION prompt, which is the one that must fit the budget.
+     *
+     * 2026-12-04: every budget assertion in this file used [prompt], i.e. `nativeToolWire = false`.
+     * Production never sends that: `ChatSession` sets `nativeToolWire = nativeDeclarations.isNotEmpty()`
+     * and the declarations always contain at least the done tool, so the prompt the provider actually
+     * receives carries the tool NAMES and the schemas travel as native function declarations. Measuring
+     * the text protocol therefore over-charged the budget - it counted full inline schemas that are
+     * never sent - and adding an argument description to a verbatim schema tipped Ask over a cap it
+     * never really crosses. Same class of defect as the fake allowance fixed earlier today: the test's
+     * coupling, not the engine.
+     */
+    private fun productionPrompt(mode: ChatMode, offered: List<String>): String =
+        ChatInstructions.build(mode, true, offered, "", "", nativeToolWire = true)
 
     private fun definitionsOf(prompt: String, name: String): Int =
         Regex("(?m)^- " + Regex.escape(name) + ":").findAll(prompt).count()
@@ -42,8 +59,9 @@ class Wave1PromptBudgetTest {
         val mode = ChatMode.ASK
         ToolLoadout.beginTask(mode)
         val p = prompt(mode, "what does this file do?")
-        println("[wave1] ask baseline=" + p.length)
-        assertTrue("ask prompt is " + p.length, p.length < askCap)
+        val prod = productionPrompt(mode, ToolOffer.plan(mode, "what does this file do?").names)
+        println("[wave1] ask baseline=" + prod.length + " (text protocol " + p.length + ")")
+        assertTrue("ask prompt is " + prod.length, prod.length < askCap)
         groupA.forEach { assertFalse("'" + it + "' must not be advertised before it is loaded",
             definitionsOf(p, it) > 0) }
     }
@@ -57,8 +75,9 @@ class Wave1PromptBudgetTest {
             val loaded = ToolLoadout.load(mode, listOf(name))
             assertTrue(name + " must load in Ask", loaded.accepted.contains(name))
             val p = ChatInstructions.build(mode, true, plan.names, "", "")
-            println("[wave1] ask + " + name + " = " + p.length)
-            assertTrue(name + " pushed Ask past its budget: " + p.length, p.length < askCap)
+            val prod = productionPrompt(mode, plan.names)
+            println("[wave1] ask + " + name + " = " + prod.length + " (text protocol " + p.length + ")")
+            assertTrue(name + " pushed Ask past its budget: " + prod.length, prod.length < askCap)
             assertEquals(name + " must appear exactly once", 1, definitionsOf(p, name))
         }
     }
@@ -71,8 +90,9 @@ class Wave1PromptBudgetTest {
         val loaded = ToolLoadout.load(mode, groupA)
         assertEquals(groupA, loaded.accepted)
         val p = ChatInstructions.build(mode, true, plan.names, "", "")
-        println("[wave1] ask + all three = " + p.length)
-        assertTrue("three loaded tools pushed Ask past its budget: " + p.length, p.length < askCap)
+        val prod = productionPrompt(mode, plan.names)
+        println("[wave1] ask + all three = " + prod.length + " (text protocol " + p.length + ")")
+        assertTrue("three loaded tools pushed Ask past its budget: " + prod.length, prod.length < askCap)
         groupA.forEach { assertEquals(it + " must appear exactly once", 1, definitionsOf(p, it)) }
     }
 
@@ -83,8 +103,9 @@ class Wave1PromptBudgetTest {
         val plan = ToolOffer.plan(mode, "fix the failing import")
         ToolLoadout.load(mode, groupA)
         val p = ChatInstructions.build(mode, true, plan.names, "", "")
-        println("[wave1] agent + all three = " + p.length)
-        assertTrue("agent prompt is " + p.length, p.length < agentCap)
+        val prod = productionPrompt(mode, plan.names)
+        println("[wave1] agent + all three = " + prod.length + " (text protocol " + p.length + ")")
+        assertTrue("agent prompt is " + prod.length, prod.length < agentCap)
         groupA.forEach { assertEquals(it + " must appear exactly once", 1, definitionsOf(p, it)) }
     }
 
@@ -95,8 +116,9 @@ class Wave1PromptBudgetTest {
         val plan = ToolOffer.plan(mode, "update the config")
         ToolLoadout.load(mode, groupA)
         val p = ChatInstructions.build(mode, true, plan.names, "", "")
-        println("[wave1] edit + all three = " + p.length)
-        assertTrue("edit prompt is " + p.length, p.length < agentCap)
+        val prod = productionPrompt(mode, plan.names)
+        println("[wave1] edit + all three = " + prod.length + " (text protocol " + p.length + ")")
+        assertTrue("edit prompt is " + prod.length, prod.length < agentCap)
     }
 
     @Test
@@ -116,7 +138,8 @@ class Wave1PromptBudgetTest {
 
         val second = ChatInstructions.build(mode, true, plan.names, "", "")
         assertEquals("the next continuation must carry it exactly once", 1, definitionsOf(second, "json_query"))
-        assertTrue("and the prompt must still fit: " + second.length, second.length < agentCap)
+        val prodSecond = productionPrompt(mode, plan.names)
+        assertTrue("and the prompt must still fit: " + prodSecond.length, prodSecond.length < agentCap)
         assertTrue("the added definition must be the delta", second.length > first.length)
     }
 
@@ -143,8 +166,9 @@ class Wave1PromptBudgetTest {
         ToolLoadout.beginTask(mode)
         ToolLoadout.load(mode, groupA)
         val p = ChatInstructions.build(mode, true, plan.names, "", "")
-        println("[wave1] all-named + loaded = " + p.length)
-        assertTrue("prompt with all three loaded is " + p.length, p.length < agentCap)
+        val prod = productionPrompt(mode, plan.names)
+        println("[wave1] all-named + loaded = " + prod.length + " (text protocol " + p.length + ")")
+        assertTrue("prompt with all three loaded is " + prod.length, prod.length < agentCap)
         groupA.forEach { assertEquals(it + " exactly once", 1, definitionsOf(p, it)) }
     }
 

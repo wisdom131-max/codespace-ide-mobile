@@ -64,9 +64,14 @@ the request body).
 `compactArgs` is not always flat, though. Its fidelity guard returns the schema VERBATIM when it
 contains an `enum`, an `items` array, or more than four braces, and most tools have five or more
 arguments. Measured on the 31 tools that carry the hard arguments: **20 travel verbatim and 11 are
-flat**. So a described argument on a verbatim tool is charged TWICE, once in the prompt text and once
-in the declarations, and one on a flat tool is charged once. The declarations payload below is
-therefore the floor of the cost, not the whole of it.
+flat**. A verbatim schema would carry its descriptions into the prompt text as well, and one did tip
+the Ask budget in CI on 2026-12-04 - which is how the real defect surfaced: that text-protocol path is
+not what production sends. `ChatSession` passes `nativeToolWire = nativeDeclarations.isNotEmpty()`, and
+the declarations always include the done tool, so with tools on the prompt carries tool NAMES
+(`compactNames`) and every schema travels only as a native declaration. In production a described
+argument is therefore charged ONCE, in the declarations, which is the table below. The text-protocol
+prompt still embeds verbatim schemas, but it is now measured only where it is used: in the tests that
+assert a loaded definition appears exactly once.
 
 A described argument costs 57 characters, not 40: 16 characters of JSON punctuation
 (`,"description":"` and the closing quote) plus the text.

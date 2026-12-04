@@ -1749,10 +1749,14 @@ travels only in the native declarations, built at `ChatSession.kt:1006`
 (`parametersJson = it.schema`) and spliced into the request body by `OpenAIAdapter.withTools`; with
 native tools on the prompt carries `AgentToolWire.compactNames`, so it carries no arguments at all.
 
-CORRECTION, same day: that is true only for flat schemas. `compactArgs` returns the schema VERBATIM
-when it contains an `enum`, an `items` array or more than four braces, and 20 of the 31 tools that
-carry the hard arguments fall into that group. Their descriptions are charged twice, in the prompt and
-in the declarations. The declarations figures below are a floor, not the total.
+CORRECTION, same day, and it cuts the other way: `compactArgs` returns the schema VERBATIM when it
+contains an `enum`, an `items` array or more than four braces, and 20 of the 31 hard tools fall into
+that group - but that only matters on the TEXT-protocol path, which production does not use.
+`ChatSession` passes `nativeToolWire = nativeDeclarations.isNotEmpty()` and the declarations always
+include the done tool, so with tools on the prompt carries tool names and the schemas travel only as
+native declarations. In production a described argument is charged once, in the declarations, and the
+table below is the whole cost. The text-protocol path still embeds verbatim schemas and is now
+measured only where it is used, by the definition-count tests.
 
 Recomputed from `ToolRegistry.kt` on the live targets (12/21/30), at 57 characters per described
 argument (16 of JSON punctuation plus a 40-character text) and the measured densities of 2.00 / 1.93 /
@@ -1820,3 +1824,29 @@ Correction made in the same commit: the earlier entry and `docs/ARGUMENT-DESCRIP
 argument descriptions never reach the system prompt. That holds for flat schemas only. `compactArgs`
 passes a schema through verbatim when it has an enum, an items array or more than four braces, and 20
 of these 31 tools do, so their descriptions are charged in the prompt as well as the declarations.
+
+### 2026-12-04 - Red fix: the prompt-budget tests were measuring a prompt production never sends
+
+`9798b66d` came back red on two cases in `Wave1PromptBudgetTest` (`askFitsTheBudgetWithEachGroupATool
+LoadedOnItsOwn`, `askFitsTheBudgetWithAllThreeLoadedTogether`): the Ask prompt went past its 5,000
+character cap once an argument description was added to a schema that `compactArgs` passes through
+verbatim. The cause was not the description. It was the measurement.
+
+Every budget assertion in that file called `ChatInstructions.build(mode, true, names, "", "")`, which
+defaults `nativeToolWire` to false, i.e. the TEXT protocol with full schemas inline. Production never
+sends that: `ChatSession.kt:1018` passes `nativeToolWire = nativeDeclarations.isNotEmpty()`, and the
+declaration list always contains the done tool whenever tools are on, so the prompt the provider
+receives carries tool NAMES (`AgentToolWire.compactNames`) and the schemas travel as native function
+declarations. The tests were therefore charging the budget for inline schemas no request ever carried.
+
+Fix, in the tests only, no engine change:
+
+- `Wave1PromptBudgetTest` gained `productionPrompt()`, which builds with `nativeToolWire = true`, and
+  every budget assertion now measures that. The definition-count assertions keep the text-protocol
+  prompt, because counting a definition as text is exactly what they are for.
+- `ToolDocBudgetTest.theRealPromptForEachModeFitsItsBudget` measures the same production shape now, so
+  the gate is on the bytes a provider actually receives.
+
+This also corrects the cost model written earlier today: a described argument is charged ONCE, in the
+declarations, not twice. The earlier "20 of 31 travel verbatim" note stays true but only for the text
+protocol, which production does not use.

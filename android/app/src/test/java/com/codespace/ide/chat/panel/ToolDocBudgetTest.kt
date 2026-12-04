@@ -28,7 +28,12 @@ class ToolDocBudgetTest {
     fun theRealPromptForEachModeFitsItsBudget() {
         ChatMode.entries.forEach { mode ->
             val offer = ToolOffer.plan(mode, "")
-            val prompt = ChatInstructions.build(mode, sendTools = true, offered = offer.names, wsBlock = "", mcpDocs = "")
+            // 2026-12-04: measured with nativeToolWire = true, which is what ChatSession sends
+            // whenever tools are on (it passes nativeDeclarations.isNotEmpty(), and the declarations
+            // always include the done tool). The old call measured the text protocol, so this gate
+            // was charging the prompt for inline schemas no provider ever receives.
+            val prompt = ChatInstructions.build(mode, sendTools = true, offered = offer.names,
+                wsBlock = "", mcpDocs = "", nativeToolWire = true)
             println("[comp] " + mode + " offered=" + offer.names.size + "/" + offer.total +
                 " prompt=" + prompt.length)
             val cap = if (mode == ChatMode.ASK) 5000 else 12500
@@ -50,7 +55,7 @@ class ToolDocBudgetTest {
     @Test
     fun theCatalogueItselfIsWatchedButIsNotThePrompt() {
         val catalogue = ToolRegistry.promptBlock(ChatMode.AGENT).length
-        val agentOffer = ChatInstructions.build(ChatMode.AGENT, true, ToolOffer.plan(ChatMode.AGENT, "").names, "", "")
+        val agentOffer = ChatInstructions.build(ChatMode.AGENT, true, ToolOffer.plan(ChatMode.AGENT, "").names, "", "", nativeToolWire = true)
         println("[comp] catalogue=" + catalogue + " agentPrompt=" + agentOffer.length)
         // 2026-11-15: raised from 19,500 to 21,500 for FIVE document and media tools added in
         // Project Two - docx_create, docx_edit, xlsx_write, pptx_create, media_info - measured at
