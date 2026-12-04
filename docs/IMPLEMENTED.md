@@ -1689,3 +1689,29 @@ Added to `docs/TOOL-DESCRIPTION-PRACTICES.md` after reading more source:
 
 Ranking updated with the snapshot test at third place and per-model declaration sets last, since that
 is the most expensive to maintain.
+
+
+### 2026-12-04 - Argument tolerance at the gate (alias names, stringified types)
+
+First item of the reliability ranking in `docs/TOOL-DESCRIPTION-PRACTICES.md`, and the only one that
+costs nothing in the prompt. `ArgumentAliases.kt` normalises every call once inside
+`executeToolInner`, before the plan gate:
+
+- per-tool alias groups: `file_path`/`filePath`/`filename`/`abs_path` to `path`, `oldString` to
+  `old_string`, `cmd` to `command`, `cwd` to `workdir`, `query`/`regex` to `pattern` for the search
+  tools, `table` to `entity`, `uri`/`link` to `url`;
+- the canonical key is filled only when absent or blank, so a correct call is never altered;
+- unknown keys pass through, and the caller's JSONObject is not mutated;
+- stringified booleans and integers are coerced for keys the dispatcher reads with
+  `optBoolean`/`optInt`.
+
+It also closed a defect found while writing it: `insert_edit_into_file` declares `replace_all` as a
+string in its schema but the dispatcher reads it with `optBoolean`, so a model that followed the
+schema had it ignored. The coercion makes the schema harmless; the declaration is still wrong and is
+recorded as such.
+
+Cost: zero prompt characters and zero tokens. Runtime: one small JSON copy per call. Tests:
+`ArgumentAliasesTest`, 14 cases, including that an alias is not applied to a tool that does not
+declare it, that a canonical value is never overwritten, and that a non-numeric string for an integer
+key is left alone rather than thrown on. Not run locally: this sandbox has no JDK, so the first
+verdict is CI.

@@ -359,10 +359,15 @@ You can use multiple tools in sequence. When done, give a final summary.
 
     private suspend fun executeToolInner(
         name: String,
-        args: JSONObject,
+        rawArgs: JSONObject,
         context: Context,
         callId: String? = null,
     ): String {
+        // 2026-12-04: the right intent spelled the wrong way. A model that sends `file_path` where
+        // the tool declares `path`, or "true" where it declares a boolean, is normalised here, once,
+        // for every tool - the same approach Cline and Zed take. It costs nothing in the prompt,
+        // which is why it comes before any argument description. See ArgumentAliases.
+        val args = ArgumentAliases.normalise(name, rawArgs)
         // PROJECT THREE RUNTIME: the plan gets the first and last word on a call, and a failure is
         // offered to the recovery planner once. Both are adapters around the existing gate below,
         // which still owns "may this body run again".

@@ -196,6 +196,7 @@ missing key rather than succeeding. Cline's alias tolerance is a real gap here, 
 The same six items as section 9, with two additions from section 10:
 
 1. Alias tolerance in the argument reader (Cline). Zero prompt cost, verified gap in `AgentTools`.
+   **Implemented 2026-12-04**, see section 12.
 2. Behavioural rules in the tool description (Zed, Cline, Gemini CLI).
 3. **Snapshot test over the declarations** (Gemini CLI). VN Code has a size budget but no test that
    notices when a description's meaning changes; a snapshot makes every text edit reviewable.
@@ -204,3 +205,26 @@ The same six items as section 9, with two additions from section 10:
 6. The model/user description split (VS Code), only where UI copy would differ.
 7. **Per-model declaration sets** (Gemini CLI), only if a second provider is ever offered, since it is
    the most expensive of these to maintain.
+
+## 12. Implemented: argument tolerance at the gate
+
+`ArgumentAliases.kt` normalises every call once, inside `executeToolInner`, before the plan gate:
+
+- per-tool alias groups, so `write_file` accepts `file_path`, `filePath`, `filepath`, `filename`,
+  `file`, `target_path`, `abs_path` and `absolute_path` for `path`; `insert_edit_into_file` accepts
+  `oldString`/`old_text`/`search_text` and `newString`/`new_text`; `run_in_terminal` accepts `cmd`
+  and `cwd`; `grep_search` accepts `query`/`regex` for `pattern`; `read_entities` accepts `table`
+  for `entity`; `web_fetch` accepts `uri`/`link` for `url`;
+- a canonical key is only filled when absent or blank, so a correct call can never be altered;
+- unknown keys pass through and the caller's object is not mutated;
+- stringified booleans and integers are coerced for the keys the dispatcher reads with
+  `optBoolean`/`optInt`.
+
+That last rule closed a real defect rather than a hypothetical one. `insert_edit_into_file` declares
+`replace_all` as a **string** in its schema while the dispatcher reads it with `optBoolean`, so a
+model that followed the schema exactly had its `replace_all` silently ignored. The schema is now
+harmless either way, and the declaration itself is worth correcting separately.
+
+Cost: zero prompt characters and zero tokens, because nothing was added to the system prompt or to
+any tool schema. Runtime cost is one small JSON copy per call. Fourteen tests in
+`ArgumentAliasesTest`.
