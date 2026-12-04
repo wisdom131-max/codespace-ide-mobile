@@ -180,12 +180,18 @@ connector stack, which has its own flow.
 project, and a call with no project open is refused with that reason rather than falling back to a global
 secret.
 
-**L23. Tool Relevance can admit one tool per turn. - STILL VALID (intentional ceiling)**
-Each mode's offer target is exactly one above its core set (ASK 9 core / 10 target, AGENT 24 / 25), so
-relevance has a single free slot. A workflow that needs two request-specific tools - list the archive,
-then extract from it - must load the second through `tool_search`. Found by
-`DynamicToolLoadingIntegrationTest` (2026-11-13). Not raised because 10/16/25 are the lean-mode
-contract `DynamicToolsTest` asserts; changing them is an owner decision about prompt size.
+**L23. Tool Relevance can admit one tool per turn. - RESOLVED 2026-12-03 (owner raised the targets)**
+Originally each mode's offer target sat exactly one above its core set (ASK 9 core / 10 target,
+AGENT 24 / 25), so relevance had a single free slot and a workflow needing two request-specific
+tools - list the archive, then extract from it - had to load the second through `tool_search`.
+
+The owner raised the targets on 2026-12-03 to core + 3 in Ask and core + 6 in Edit and Agent:
+ASK 9 core / 12 target, EDIT 15 / 21, AGENT 24 / 30, asserted by `ToolOfferAllowanceTest`. Relevance
+can now admit three request-specific tools in Ask and six in Edit and Agent, which covers the
+two-tool case this entry described. Verified in code 2026-12-04: `ToolMetaIndex.target` returns
+12/21/30 and `ToolOffer.plan` enforces the ceiling at `ChatSession.kt:987`. The earlier text here,
+and the matching comment in `ToolOffer.kt`, still quoted 10/16/25 and named the wrong test; both are
+corrected.
 
 **L24. `/tools` groups archives and documents together. - STILL VALID (cosmetic)**
 `zip_*` and `read_file` share the `files` category, so the catalogue does not separate archive tools

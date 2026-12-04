@@ -156,13 +156,14 @@ internal object ToolOffer {
         val exposed = ToolRegistry.exposed(mode).map { it.name }
         if (!enabled) return Plan(exposed, null, exposed.size)
         val core = ToolMetaIndex.core(mode).filter { it in exposed }
-        // POST-IMPLEMENTATION (2026-11-13): every mode's target sits exactly one above its core set
-        // (ASK 9 core / target 10, AGENT 24 / 25), so relevance can admit at most ONE
-        // request-specific tool. The consequence is visible in testing - a request to "look inside
-        // the zip" gets zip_extract and not zip_list - but the 10/16/25 targets are the lean-mode
-        // contract (DynamicToolsTest asserts them), so the ceiling is documented as limitation L23
-        // instead of being raised here. tool_search plus load is the supported path to the second
-        // tool, and the synonyms below at least make the ONE slot the right tool.
+        // 2026-12-04: this comment described targets of 10/16/25, one above each core set, and
+        // said the contract was asserted by DynamicToolsTest. Both had gone stale. The owner raised
+        // the targets on 2026-12-03 so relevance can admit more than one request-specific tool, and
+        // the live numbers are core + 3 in Ask and core + 6 in Edit and Agent, asserted by
+        // ToolOfferAllowanceTest: ASK 9 core / 12 target, EDIT 15 / 21, AGENT 24 / 30. Limitation
+        // L23 (a request needing two tools such as zip_extract and zip_list) is therefore resolved
+        // in Edit and Agent and has three slots to work with in Ask. Read the numbers from
+        // ToolMetaIndex.target rather than from this comment.
         val target = ToolMetaIndex.target(mode)
         val picked = LinkedHashSet(core)
         var added = 0

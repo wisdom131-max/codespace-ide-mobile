@@ -1715,3 +1715,28 @@ Cost: zero prompt characters and zero tokens. Runtime: one small JSON copy per c
 declare it, that a canonical value is never overwritten, and that a non-numeric string for an integer
 key is left alone rather than thrown on. Not run locally: this sandbox has no JDK, so the first
 verdict is CI.
+
+### 2026-12-04 - Lean offer targets re-checked: they are 12/21/30, not 10/16/25
+
+A claim made in chat ("the lean offer trims Ask to 10, Edit 16, Agent 25") was checked against the
+code and was stale. Verified this turn:
+
+- `ToolMetaIndex.target` returns **ASK 12, EDIT 21, AGENT 30** (core + 3 in Ask, core + 6 in Edit and
+  Agent), following the owner decision of 2026-12-03.
+- The core sets are `ASK_CORE` 9, `EDIT_CORE` 15, `AGENT_CORE` 24, so relevance gets 3 free slots in
+  Ask and 6 in Edit and Agent rather than the single slot the old numbers allowed.
+- Exposure before the offer: 63 tools in Ask, 100 in Edit, 130 in Agent, out of 136 registered
+  (63 READ_ALL + 34 WRITE_MODES + 30 EXEC_MODES + 3 EDIT/AGENT + 6 NONE = 136).
+- The ceiling is enforced at send time, not just computed: `ChatSession.kt:987` calls
+  `ToolOffer.plan(mode, userText)` and stores `offeredAtSend = offer.names` for the instruction.
+- `ToolOfferAllowanceTest` asserts 12/21/30 with the core arithmetic spelled out, so the contract is
+  tested rather than assumed.
+
+Corrected because they quoted the old numbers: the comment block in `ToolOffer.kt`, and limitation
+L23 in `docs/LIMITATIONS-REGISTER-2026-11-12.md`, which is now marked RESOLVED rather than "still
+valid" - six free slots cover the two-tool case it described. The dated post-implementation report of
+2026-11-13 still says 10/16/25 and is left as the historical record it is.
+
+Consequence for the argument-description cost figures: the +27.2% was measured against a 25-tool
+Agent offer, which is no longer the live ceiling. The absolute cost is unaffected - +907 characters
+for four tools - but the percentage should be recomputed against 30 before it is quoted again.
