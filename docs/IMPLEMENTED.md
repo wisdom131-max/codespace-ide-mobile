@@ -1498,3 +1498,24 @@ every non-zero part. `visibleSections` now applies that floor as a pure, tested 
 numbers and layout are unchanged.
 
 Tests: `ContextRowFloorTest` (5).
+
+
+### 2026-12-04 - Red CI corrected: the limit scenario was pinned to a stale system size
+
+`36e9562`, `2ef1ba1` and `4c149ec4` all went red on one test:
+`FakeLimitEndToEndTest.aTwentyTurnAgentSessionNeverLoops`, which asserts the account's wall fires at
+least once in a twenty-turn burst and never more than four times.
+
+Cause: the test pinned the fake account's allowance at 24,000 chars while deriving the request budget
+from the measured system prompt. The Agent system prompt is now 24,293 chars, so the system alone was
+over the pinned allowance, the engine trimmed itself to fit, no wall was ever reported, and `cards`
+was 0 against an expected 1..4. The failure had nothing to do with looping, which is what the test
+exists to catch.
+
+Fix: the allowance is now `maxOf(24_000, system + 8_000)` and the send is still 1,500 over it, so the
+wall is deterministic and no longer moves when a tool is added or a rule is ported. Measured after the
+fix: 20 transport calls, 2 cards, system 24,293 chars per send - inside the 1..4 bound and no retry
+storm.
+
+Worth recording as a cost fact rather than a test detail: the Agent system prompt alone is 24,293
+chars, about 6,073 tokens, charged on every send.

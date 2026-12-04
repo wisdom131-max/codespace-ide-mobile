@@ -80,10 +80,16 @@ class FakeLimitEndToEndTest {
 
     @Test
     fun aTwentyTurnAgentSessionNeverLoops() = runBlocking {
-        val limit = 24_000
+        val system = systemChars(ChatMode.AGENT)
+        // 2026-12-04: the allowance is derived from the measured system prompt instead of being
+        // pinned at 24,000. The Agent system reached 24,293 chars, so a pinned 24,000 meant the
+        // system ALONE was over the account's minute and the wall could never fire the way this
+        // scenario needs - the test then failed for a reason that had nothing to do with looping.
+        // The account always allows the system plus 8,000, and the send is always 1,500 over that,
+        // so the wall is deterministic and independent of how many tools the registry holds.
+        val limit = maxOf(24_000, system + 8_000)
         val t = MpmTransport(limit)
         val engine = ChatEngineImpl("long", t)
-        val system = systemChars(ChatMode.AGENT)
         var cards = 0
         repeat(20) { i ->
             // 2026-12-03: the scenario must not depend on how many tools the registry happens to
@@ -94,7 +100,7 @@ class FakeLimitEndToEndTest {
             val events = engine.send(
                 "turn " + i + " " + "x".repeat(400),
                 emptyList(),
-                cfg("agent", system).copy(requestCharsBudget = 24_000 - system + 1_500),
+                cfg("agent", system).copy(requestCharsBudget = limit - system + 1_500),
             ).toList()
             val failed = events.filterIsInstance<EngineEvent.Failed>().map { it.error }
             if (failed.any { it is ChatError.PromptTooLarge }) cards++
