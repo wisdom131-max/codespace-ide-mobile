@@ -1619,3 +1619,26 @@ for a `description`. The parse, not a recollection:
 
 The document lists every tool with its exact argument names, types and whether each is required, so the
 remaining work is a checklist rather than a search.
+
+
+### 2026-12-04 - The 233 bare arguments sorted by how hard they are to guess
+
+`docs/ARGUMENTS-BY-DIFFICULTY.md` is the same enumeration as `docs/ARGUMENTS-TODO.md`, bucketed so the
+work can be picked rather than taken whole:
+
+- Easy 152 arguments, including 40 that are just `path`. The name states the thing and a wrong value
+  shows up in the result immediately.
+- Medium 45: the accepted form is a choice (regex vs glob, exact version vs range, which session, a
+  boolean whose default changes behaviour). A guess costs one retry.
+- Hard 36 across 31 tools: the value comes from another tool, is a closed set whose members change
+  behaviour, decides which records or files are touched, must be a JSON string, or has a default that
+  does the opposite of the name.
+
+Difficulty is assigned by argument name, not per row, because 101 distinct names cover all 233 rows and
+the same name means the same thing wherever it appears. The mapping is explicit in the generator, and it
+asserts that every one of the 101 names is classified and that no name sits in two buckets, so a row
+cannot silently fall through.
+
+48 tools are entirely easy, 25 have a medium argument, 31 have at least one hard argument. The suggested
+order is the 36 hard arguments first, then medium only for tools actually offered in the mode in use,
+then easy last or never.
