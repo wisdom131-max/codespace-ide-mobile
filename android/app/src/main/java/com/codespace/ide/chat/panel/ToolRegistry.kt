@@ -614,6 +614,25 @@ internal object ToolRegistry {
         // OWNER REQUEST (2026-12-04): the executor could already run a delegated batch, but the tool
         // was never registered, so no model could reach it. A capability nothing can call is not a
         // capability.
+        // OWNER ITEM (2026-12-04): the retrieval half of the tool-output archive.
+        ToolSpec(
+            name = "recall_output",
+            displayName = "Reading archived tool output",
+            description = "Read the rest of a tool result that was archived to disk. Use the id the " +
+                "archive line gave you, and ask for the next offset when it says there is more.",
+            schema = OBJ + ",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\"}," +
+                "\"offset\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\"}}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
+            name = "session_log",
+            displayName = "Reading a past session",
+            description = "List this project's past sessions, or read one as a narrative: what was " +
+                "said, plus the names of the tools that ran. Leave session blank to list them.",
+            schema = OBJ + ",\"properties\":{\"session\":{\"type\":\"string\"}," +
+                "\"page\":{\"type\":\"integer\"}}}",
+            modes = READ_ALL,
+        ),
         ToolSpec(
             name = "delegate",
             displayName = "Delegating to sub-agents",

@@ -8920,3 +8920,5 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-04 | `github_repo` gains `what=ci`/`runs`: workflow runs over the existing OAuth token, with `renderRuns` | `AgentTools.kt`, `GitHubRepoSupport.kt`, `ToolRegistry.kt` |
 | 2026-12-04 | Red fix: `delegate` given a real arm in the gate dispatcher; catalogue tripwire raised to 23,500 (measured 22,740) | `AgentTools.kt`, `ToolRegistry.kt`, `ToolDocBudgetTest` |
 | 2026-12-04 | Meter denominator: catalogue, else last real measurement, else 8,192 - all but the first flagged assumed | `ContextMeter.kt`, `ContextWindowPanel.kt` |
+| 2026-12-04 | Tool-output archive (>4,000 chars to disk, digest inline, `recall_output` pages it back) applied at the one gate | `ToolOutputArchive.kt`, `AgentTools.kt` |
+| 2026-12-04 | Per-session log: bounded narrative per exchange with tool NAMES only, `session_log` lists or reads it | `SessionLogStore.kt`, `ChatSession.kt` |

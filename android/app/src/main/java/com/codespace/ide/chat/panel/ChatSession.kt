@@ -1704,6 +1704,20 @@ class ChatSession internal constructor(
             val written = com.codespace.ide.chat.checkpoint.CheckpointStore.append(
                 java.io.File(ctx.filesDir, "chat-checkpoints"), conversationId, cp,
             )
+            // OWNER ITEM (2026-12-04): the same turn is also written to this project's session log,
+            // as a narrative of what was said plus the NAMES of the tools that ran. The log never
+            // carries tool output; that lives in the transcript and the archive.
+            runCatching {
+                val root = projectId.takeIf { it.isNotBlank() } ?: "default"
+                com.codespace.ide.chat.history.SessionLogStore.append(
+                    root = java.io.File(ctx.filesDir, "session-log"),
+                    projectId = root,
+                    sessionId = conversationId,
+                    userText = userText,
+                    assistantText = outcome,
+                    tools = taskSteps.toList(),
+                )
+            }
             if (written) {
                 // OWNER REQUEST (2026-12-03): the checkpoint is visible inside this turn's tree, so
                 // the reader sees where the work stands without opening a file. Only what the turn

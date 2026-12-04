@@ -274,7 +274,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "file_stat", "disk_usage", "copy_path",
         "terminal_list", "terminal_kill", "job_status",
         "coverage_read", "entity_schema_read", "memory_search", "search_history",
-        "recall_context", "search_conversation", "update_identity", "delegate", "stop_subagents",
+        "recall_context", "search_conversation", "update_identity", "delegate", "stop_subagents", "recall_output", "session_log",
         // ZIP (2026-11-12): three tools on the one engine the app already ships.
         "zip_create", "zip_extract", "zip_list", "docx_create", "docx_edit", "xlsx_write", "pptx_create", "media_info", "image_convert", "video_frames", "image_ocr", "task_plan",
         // Package Intelligence (owner approval 2026-11-12): read-only inspection, one of them offline.
@@ -443,8 +443,27 @@ You can use multiple tools in sequence. When done, give a final summary.
             outcome.takeIf { it.result == com.codespace.ide.agent.OutcomeVerifier.Result.INCONCLUSIVE }?.note.orEmpty(),
             reconciliation?.takeIf { it.blocksSatisfaction }?.note.orEmpty())
             .filter { it.isNotBlank() && it != validation.reason })
-        if (note.isEmpty()) return produced
-        return produced + "\n\n" + note.joinToString("\n")
+        // OWNER ITEM (2026-12-04): a large result is archived to disk and a digest takes its place in
+        // the prompt. Guarded on a known session, so an unowned call is byte-identical to before.
+        val shipped = archiveIfLarge(name, produced, context)
+        if (note.isEmpty()) return shipped
+        return shipped + "\n\n" + note.joinToString("\n")
+    }
+
+    /**
+     * The archive step, applied at the one gate every tool result already passes through. Failures
+     * are never archived: a failure is short and the model needs it whole to act on it.
+     */
+    private fun archiveIfLarge(name: String, produced: String, context: Context): String {
+        if (produced.length < ToolOutputArchive.THRESHOLD) return produced
+        val sessionId = com.codespace.ide.agent.MemoryScopeState.activeSessionId
+        if (sessionId.isBlank()) return produced
+        val id = ToolOutputArchive.archive(
+            java.io.File(context.applicationContext.filesDir, "tool-output"),
+            sessionId, name, produced,
+        ) ?: return produced
+        return produced.take(ToolOutputArchive.INLINE) + "\n" +
+            ToolOutputArchive.digest(id, produced.length, name)
     }
 
     /**
@@ -766,6 +785,8 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "search_history" -> historySearch(args, context)
                 "recall_context" -> recallContext(args, context)
                 "stop_subagents" -> stopSubagents(args)
+                "recall_output" -> recallOutput(args, context)
+                "session_log" -> sessionLog(args, context)
                 "search_conversation" -> searchConversation(args, context)
                 "update_identity" -> updateIdentity(args, context)
                 "memory_search" -> InsightTools.memorySearch(
@@ -1332,6 +1353,45 @@ You can use multiple tools in sequence. When done, give a final summary.
      * caller: it sets the cooperative flag the batch checks between steps and says exactly what will
      * happen, including when nothing was running.
      */
+    /**
+     * OWNER ITEM (2026-12-04): read the rest of an archived tool result instead of re-running the
+     * command that produced it.
+     */
+    private fun recallOutput(args: org.json.JSONObject, context: android.content.Context): String {
+        val id = args.optString("id").trim()
+        if (id.isBlank()) return "Give the archive id the tool output line named."
+        val ctx = context.applicationContext
+        val sessionId = com.codespace.ide.agent.MemoryScopeState.activeSessionId
+        if (sessionId.isBlank()) return "This chat has no session id yet, so nothing was archived for it."
+        val offset = args.optInt("offset", 0).coerceAtLeast(0)
+        val limit = args.optInt("limit", ToolOutputArchive.PAGE)
+        return ToolOutputArchive.read(
+            java.io.File(ctx.filesDir, "tool-output"), sessionId, id, offset, limit,
+        ) ?: "No archived output with id \"" + id + "\" in this session."
+    }
+
+    /**
+     * OWNER ITEM (2026-12-04): list or read this project's session logs. A blank session lists them,
+     * because "what were we doing last time" is a listing question more often than a reading one.
+     */
+    private fun sessionLog(args: org.json.JSONObject, context: android.content.Context): String {
+        val ctx = context.applicationContext
+        val projectId = activeProjectId(context)
+            ?: return "No project is open, so there are no session logs to read."
+        val root = java.io.File(ctx.filesDir, "session-log")
+        val session = args.optString("session").trim()
+        if (session.isBlank()) {
+            val all = com.codespace.ide.chat.history.SessionLogStore.list(root, projectId)
+            if (all.isEmpty()) return "No saved sessions for this project yet."
+            return all.take(20).joinToString("\n") { (id, first) ->
+                id + " :: " + first.take(120)
+            } + "\nCall again with session=<id> to read one."
+        }
+        return com.codespace.ide.chat.history.SessionLogStore.read(
+            root, projectId, session, args.optInt("page", 1),
+        ) ?: "No saved session named \"" + session + "\" in this project."
+    }
+
     private fun stopSubagents(args: org.json.JSONObject): String {
         val why = args.optString("reason").trim().ifBlank { "the user asked to stop" }
         if (!com.codespace.ide.agent.subagents.DelegationCancel.running) {

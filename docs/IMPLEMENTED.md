@@ -1378,3 +1378,24 @@ also flagged. The panel says "window assumed" when the number was not known, so 
 presented as measured when it is not.
 
 Tests: `ContextDenominatorTest` (4).
+
+
+### 2026-12-04 - Tool-output archive and per-session log
+
+**Archive.** One 4KB tool result costs about 1,003 tokens in every later request, which is the real
+growth in this panel. `ToolOutputArchive` writes a result over 4,000 chars to
+`files/tool-output/<session>/` and puts a digest line in its place: the first 1,500 chars inline plus
+`[archived: N chars from <tool>, id=<id>. Read more with recall_output(id="...")]`. `recall_output`
+pages the rest back, so nothing is destroyed and the command is never re-run to see its output again.
+Applied at the single gate every tool result passes through, and only when a session id is known, so
+an unowned call behaves exactly as before. Failures are never archived: they are short and needed
+whole. `recall_output`, `recall_context` and `session_log` are exempt, because archiving a pointer is
+a loop.
+
+**Session log.** `SessionLogStore` keeps one bounded line per exchange (400 max) under
+`files/session-log/<project>/<session>.log`: the user's words, the outcome, and the NAMES of the tools
+that ran - never their output, which would double the cost this work exists to remove. It is written
+beside the checkpoint at turn end. `session_log` lists this project's sessions or reads one page by
+page, newest page first.
+
+Tests: `ToolOutputArchiveTest` (7), `SessionLogStoreTest` (6), plus the registry guards at 137 tools.
