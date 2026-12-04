@@ -1483,3 +1483,18 @@ copying them into this copilot would add text without adding protection.
 
 Tests: `PortedRulesTest` (6), including a tripwire that the ported block stays under 700 chars because
 every character is charged to every send.
+
+
+### 2026-12-04 - The context-panel audit corrected, and its one real gap fixed
+
+The audit claimed three gaps that were already implemented: the reserve band (`ContextWindowPanel.kt:207-232`),
+its "Reserved for response" legend (`:234`), and the quality warning line (`:146-152`). It also implied
+the per-part share lacked a decimal when `tenthsLabel` has always produced one. The cause is recorded
+in the document: the VS Code source was compared against a memory of the panel instead of the panel's
+own bar and section code.
+
+One finding survived: VS Code hides a prompt part under 0.05% of the window, and this panel listed
+every non-zero part. `visibleSections` now applies that floor as a pure, tested helper. Rows, order,
+numbers and layout are unchanged.
+
+Tests: `ContextRowFloorTest` (5).

@@ -70,27 +70,28 @@ From `ContextWindowPanel.kt`:
 - `contentDescription` carrying the numbers (`:70`).
 - An over-share marker from `SectionBudget` when a part outgrows its allocation.
 
-## The gaps, ranked
+## The gaps, ranked - CORRECTED 2026-12-04
 
-| # | VS Code behaviour | This panel | Evidence | Cost to close |
-|---|---|---|---|---|
-| 1 | Reserve band drawn in the bar, from the selected model's max output, with a "Reserved for response" legend | Nothing drawn. `ContextMeter.Segments.reservedChars` exists and is measured, but the panel never renders it | `chatContextUsageWidget.ts:427-434`, `chatContextUsageDetails.ts:99-108`; `ContextMeter.kt:19` has the field | Small: one more fill segment and a legend inside the existing bar |
-| 2 | Rows grouped by category, window-relative percentage with one decimal, rows under 0.05% hidden | Flat list, prompt-relative percentage, no decimal, no floor | `chatContextUsageDetails.ts:239-286` | Small: grouping over the existing `sections` list |
-| 3 | Warning line when usage is high | Colour only, no sentence | `chatContextUsageDetails.ts:112-115` | Trivial: one Text, shown past the existing threshold |
-| 4 | Session cost | No cost source exists in this app, so nothing to render | `chatContextUsageDetails.ts:71-77` | Not applicable |
-| 5 | Icon `aria-label` with the percentage | Present | `chatContextUsageWidget.ts:187` | Done |
+The first version of this table was wrong on three of its five rows, and the reason matters: I
+compared the VS Code source against my memory of this panel instead of reading the panel's bar and
+section code. Re-read before claiming. What is actually true:
 
-Gap 1 is the substantive one: it answers "how much room is left for the answer", which the current
-panel cannot answer at all, and the number is already measured.
+| # | VS Code behaviour | This panel, verified in `ContextWindowPanel.kt` | Verdict |
+|---|---|---|---|
+| 1 | Reserve band drawn in the bar from the selected model's max output, with a legend | Band drawn at `:207-232`, width from the real reserve fraction, with the legend "Reserved for response" at `:234` | ALREADY PRESENT |
+| 2 | Warning line when usage is high | "Quality may decline as limit nears." at `percent >= 75`, escalating to "Almost full - compact soon" at `>= 90` (`:146-152`) | ALREADY PRESENT |
+| 3 | Rows relative to the window with one decimal | `tenthsLabel(section.tokens, window)` gives exactly that (`:310-314`) | ALREADY PRESENT |
+| 4 | Parts under 0.05% of the window are hidden | Every non-zero part was listed | REAL GAP - now fixed |
+| 5 | Session cost | No cost source exists in this app | Not applicable |
+
+So the audit's only genuine finding was the visibility floor. It is now implemented as
+`visibleSections(sections, window)`, a pure helper so the rule is asserted rather than eyeballed:
+a part at 0.05% of the window (50 tokens in 100,000) is listed, one token under it is not, and an
+unknown window hides nothing. The rows, their order, their numbers and the layout are unchanged.
+
+Tests: `ContextRowFloorTest` (5).
 
 ## What I would add, and what I would not
 
-Add, all inside the existing layout and without moving or restyling a component:
-
-1. The reserve segment on the existing bar plus its legend, from the selected model's output limit.
-2. The warning sentence, shown only past the existing warning threshold.
-3. The 0.1% floor and one decimal on the existing rows.
-
-Not add: session cost (no billing data), and any change to the panel's structure, order or tokens.
-
-Status: audit only. No panel code was changed for this document.
+Nothing further. The band, the legend, the warning and the decimal were already there, and the floor
+was the only missing behaviour. Session cost stays out because there is no billing data to show.

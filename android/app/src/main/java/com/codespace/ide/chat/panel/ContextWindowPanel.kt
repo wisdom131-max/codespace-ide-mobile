@@ -241,7 +241,11 @@ internal fun ContextWindowPanel(
                 fontSize = ChatTokens.FONT_MICRO.sp,
             )
 
-            val sections = report?.sections.orEmpty().filter { it.tokens > 0 }
+            // OWNER AUDIT (2026-12-04, corrected): VS Code hides a part that is under 0.05% of the
+            // window so the list does not fill with rows that all read 0.0%. This panel listed every
+            // non-zero part. The rest of the audit's claims were wrong - the reserve band, its legend,
+            // the quality warning and the one-decimal window share were all already here.
+            val sections = visibleSections(report?.sections.orEmpty(), window)
             if (sections.isNotEmpty()) {
                 Spacer(Modifier.height(ChatTokens.GAP.dp))
                 sections.forEach { section ->
@@ -312,3 +316,10 @@ private fun tenthsLabel(tokens: Int, window: Int): String {
     val tenths = tokens * 1000 / window
     return (tenths / 10).toString() + "." + (tenths % 10) + "%"
 }
+
+/**
+ * The rows worth drawing: a part that rounds to 0.0% of the window is left out, which is what
+ * VS Code's 0.05% floor does. Pure, so the rule can be asserted without a Compose host.
+ */
+internal fun visibleSections(sections: List<ContextMeter.Section>, window: Int): List<ContextMeter.Section> =
+    sections.filter { it.tokens > 0 && (window <= 0 || it.tokens.toLong() * 2000L >= window.toLong()) }
