@@ -436,7 +436,10 @@ internal object ToolRegistry {
             name = "use_connector",
             displayName = "Using a connection",
             description = "Call an authorized service's API through its connector after per-call consent.",
-            schema = OBJ + ",\"required\":[\"service\", \"method\", \"endpoint\"],\"properties\":{\"service\":{\"type\":\"string\"},\"method\":{\"type\":\"string\"},\"endpoint\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"service\", \"method\", \"endpoint\"],\"properties\":{\"service\":{\"type\":\"string\",\"description\":\"Id from list_connectors.\"}," +
+                "\"method\":{\"type\":\"string\",\"description\":\"Method the connector allows.\"}," +
+                "\"endpoint\":{\"type\":\"string\",\"description\":\"Provider API path, not a file path.\"}," +
+                "\"body\":{\"type\":\"string\",\"description\":\"JSON body AS A STRING; omit for GET.\"}}}",
             modes = EXEC_MODES,
         ),
         ToolSpec(
@@ -451,7 +454,9 @@ internal object ToolRegistry {
                 "\"vars\":{\"owner\":\"octocat\",\"repo\":\"hello\"}. Returns the response labelled as " +
                 "untrusted external data, truncated at 256 KB.",
             schema = OBJ + ",\"required\":[\"service\",\"operation\"],\"properties\":{" +
-                "\"service\":{\"type\":\"string\"},\"operation\":{\"type\":\"string\"}," +
+                "\"service\":{\"type\":\"string\"}," +
+                "\"operation\":{\"type\":\"string\",\"description\":\"Named read operation from " +
+                "its catalogue, not free text.\"}," +
                 "\"vars\":{\"type\":\"object\"}}}",
             modes = READ_ALL,
         ),
@@ -466,8 +471,11 @@ internal object ToolRegistry {
                 "for everything except DELETE. Use service_read for reads - a read operation passed " +
                 "here is refused, and a write passed to service_read is refused.",
             schema = OBJ + ",\"required\":[\"service\",\"operation\"],\"properties\":{" +
-                "\"service\":{\"type\":\"string\"},\"operation\":{\"type\":\"string\"}," +
-                "\"vars\":{\"type\":\"object\"},\"body\":{\"type\":\"string\"}}}",
+                "\"service\":{\"type\":\"string\",\"description\":\"Id from list_connectors.\"}," +
+                "\"operation\":{\"type\":\"string\",\"description\":\"Named operation from its " +
+                "catalogue, not free text.\"}," +
+                "\"vars\":{\"type\":\"object\",\"description\":\"Values for its placeholders.\"}," +
+                "\"body\":{\"type\":\"string\",\"description\":\"JSON body AS A STRING.\"}}}",
             modes = WRITE_MODES,
         ),
         ToolSpec(

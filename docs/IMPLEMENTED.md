@@ -1587,3 +1587,19 @@ the way the report predicted.
 
 Headroom under the 25,000 tripwire is now 518 chars, about four more arguments. The next batch must
 either trim an over-long description or raise the tripwire deliberately again.
+
+
+### 2026-12-04 - Connector tools described, and the tripwire did its job
+
+Third batch: `use_connector`, `service_write` and `service_read`. The three questions a model gets
+wrong there are which id to pass (it must come from `list_connectors`), that `endpoint` is a provider
+API path and not a project file path, and that `operation` is a NAME from the service's catalogue
+rather than free text.
+
+The first attempt took the catalogue to 25,248 chars and the 25,000 tripwire failed the build. That is
+the tripwire working as designed, so the descriptions were compacted rather than the limit raised a
+second time in one session: catalogue now 24,937, Agent prompt unchanged at 9,558, because none of the
+three is in the Agent lean offer.
+
+Headroom is 63 chars. The next batch must trim an existing description first - the limit is now a real
+constraint rather than a formality, which is what it is for.
