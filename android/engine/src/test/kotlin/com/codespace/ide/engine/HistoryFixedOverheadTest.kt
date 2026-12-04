@@ -77,11 +77,16 @@ class HistoryFixedOverheadTest {
         engine.send("and now?", emptyList(), config).toList()
 
         val body = transport.payload ?: error("nothing was sent")
-        // The oldest turn must be gone: 36,000 chars of history cannot fit beside a 4,000-char prompt
-        // in a 12,000-char request.
+        // Assert on the WHOLE message, not a prefix. The first cut of this test looked for "turn 1 aaa"
+        // and failed for the right reason: a turn that leaves the window is summarised, and the
+        // summary quotes its opening words, so a prefix match proves nothing about what was sent.
+        // A 1,500-character body can only appear on the wire if that message itself was sent.
+        val oldest = "turn 1 " + "a".repeat(1_500)
+        val newest = "turn 12 " + "a".repeat(1_500)
+        // 36,000 chars of history cannot fit beside an 8,000-char prompt in a 12,000-char request.
         assertFalse("the oldest turn must not survive a budget the prompt has already spent",
-            body.contains("turn 1 aaa"))
-        assertTrue("the newest turn must still travel", body.contains("turn 12 aaa"))
+            body.contains(oldest))
+        assertTrue("the newest turn must still travel", body.contains(newest))
     }
 
     @Test
