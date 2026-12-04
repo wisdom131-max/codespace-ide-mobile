@@ -617,9 +617,8 @@ internal object ToolRegistry {
         ToolSpec(
             name = "delegate",
             displayName = "Delegating to sub-agents",
-            description = "Hand a set of steps to sub-agents. Each step names the tool it needs, and " +
-                "the batch runs inside the tools THIS mode already permits, never more. Use it for " +
-                "independent pieces of one task; a step that writes runs on its own.",
+            description = "Hand steps to sub-agents. Each step names its tool, and the batch runs " +
+                "inside the tools this mode already permits, never more.",
             schema = OBJ + ",\"required\":[\"steps\"],\"properties\":{\"steps\":{\"type\":\"array\"," +
                 "\"items\":{\"type\":\"object\",\"properties\":{" +
                 "\"title\":{\"type\":\"string\"},\"tool\":{\"type\":\"string\"}," +
@@ -631,9 +630,8 @@ internal object ToolRegistry {
         ToolSpec(
             name = "stop_subagents",
             displayName = "Stopping sub-agents",
-            description = "Stop the delegated batch that is running. A step already in flight " +
-                "finishes so nothing is left half-written; no further step starts. Says plainly " +
-                "when nothing was running.",
+            description = "Stop the running delegated batch. A step in flight finishes; no further " +
+                "step starts. Says plainly when nothing was running.",
             schema = OBJ + ",\"properties\":{\"reason\":{\"type\":\"string\"}}}",
             modes = setOf(ChatMode.EDIT, ChatMode.AGENT),
         ),

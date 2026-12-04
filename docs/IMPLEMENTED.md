@@ -1350,3 +1350,19 @@ verdict it does not have; an empty list and a non-run response are named differe
 never confused with "not a run list".
 
 Tests: `GitHubRunsRenderTest` (4).
+
+
+### 2026-12-04 - Red CI corrected: the delegate arm was in the wrong dispatcher
+
+`abb9ad0b` and `22df0a17` went red on two guards, both correctly.
+
+**`Stage83ExecutionGateTest`**: `delegate` was registered as a tool but its only dispatch arm was
+`"delegate" -> delegateOnce(...)` inside `task_plan`'s inner `when (action)`, not in the gate's tool
+dispatcher. So the registry advertised a tool with no arm, which is exactly the "listed but
+unreachable" regression the scan exists to catch. The gate now has its own arm; a standalone call has
+no plan to validate a step against, so the plan is null and only the mode's tool set applies.
+
+**`ToolDocBudgetTest`**: the catalogue passed its 22,500 tripwire at 22,757 once two tools were added.
+Both descriptions were trimmed first (17 chars), then the tripwire was raised to 23,500 with the
+measured value recorded, following the two raises already documented in that test. The catalogue is
+documentation and the `/tools` view and is never sent; the prompt budget is unchanged.

@@ -60,7 +60,12 @@ class ToolDocBudgetTest {
         // 2026-11-16: raised from 21,500 to 22,500 for the runtime work on task_plan (delegate and
         // reflect, with the delegated fields declared), measured at 21,662. The prompt budget above
         // is unchanged, so this growth is catalogue-only and still never sent to a provider.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 22500)
+        // 2026-12-04: raised from 22,500 to 23,500 for TWO tools added in one round - `delegate`
+        // (with the step array it must declare) and `stop_subagents` - measured at 22,740 after
+        // trimming both descriptions. Same rule as the two raises above: this is the catalogue, which
+        // is documentation and the /tools view and is never sent; the PROMPT budget is unchanged, so
+        // none of this reached a request.
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 23500)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

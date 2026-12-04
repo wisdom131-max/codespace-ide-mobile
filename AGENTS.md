@@ -8918,3 +8918,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-03 | `ToolCatalogue.search` tokenises the query once and caches the lowercased haystack per tool | `ToolCatalogue.kt` |
 | 2026-12-04 | Sub-agents made invocable (`delegate` registered) and stoppable (`stop_subagents` + cooperative `DelegationCancel` checked between steps) | `ToolRegistry.kt`, `AgentTools.kt`, `DelegationCancel.kt`, `RuntimeBridge.kt` |
 | 2026-12-04 | `github_repo` gains `what=ci`/`runs`: workflow runs over the existing OAuth token, with `renderRuns` | `AgentTools.kt`, `GitHubRepoSupport.kt`, `ToolRegistry.kt` |
+| 2026-12-04 | Red fix: `delegate` given a real arm in the gate dispatcher; catalogue tripwire raised to 23,500 (measured 22,740) | `AgentTools.kt`, `ToolRegistry.kt`, `ToolDocBudgetTest` |

@@ -612,6 +612,12 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "video_frames" -> videoFrames(args, context)
                 "image_ocr" -> imageOcr(args, context)
                 "task_plan" -> taskPlan(args, context)
+                // OWNER REQUEST (2026-12-04): standalone delegation. `delegate` was only an action
+                // INSIDE task_plan, so registering it as its own tool left it advertised with no arm
+                // in this dispatcher, which Stage83ExecutionGateTest caught. A standalone call has no
+                // plan to validate a step against, so the plan is null and only the mode's tool set
+                // applies.
+                "delegate" -> delegateOnce(args, null, context)
                 // VS Code parity aliases: same implementation, their tool name.
                 "create_file" -> createFile(args.getString("path"), args.getString("content"), context)
                 "insert_edit_into_file" -> replaceStringInFile(
