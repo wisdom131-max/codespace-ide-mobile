@@ -78,6 +78,38 @@ internal object GitHubRepoSupport {
         return sb.toString().trim()
     }
 
+    /**
+     * OWNER REQUEST (2026-12-04): "GitHub OAuth". The device-flow token already existed and already
+     * drove git push and the repo reader; what was missing was any way to see CI through it, so the
+     * agent had to ask the user to check a run. This renders the workflow-run list, newest first.
+     */
+    fun renderRuns(json: String): String {
+        val root = runCatching { org.json.JSONObject(json) }.getOrNull()
+            ?: return "GitHub returned something that is not a run list."
+        val arr = root.optJSONArray("workflow_runs")
+            ?: return "GitHub returned something that is not a run list" +
+                root.optString("message").take(120).let { if (it.isBlank()) "." else ": " + it }
+        if (arr.length() == 0) return "No workflow runs found."
+        val sb = StringBuilder()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val name = o.optString("name").ifBlank { "workflow" }
+            val branch = o.optString("head_branch")
+            val sha = o.optString("head_sha").take(7)
+            val status = o.optString("status")
+            val conclusion = o.optString("conclusion").ifBlank { "-" }
+            val verdict = if (status == "completed") conclusion else status
+            sb.append(name.take(40))
+                .append(" · ").append(sha)
+            if (branch.isNotBlank()) sb.append(" · ").append(branch.take(30))
+            sb.append(" · ").append(verdict)
+            val id = o.optLong("id", 0L)
+            if (id > 0) sb.append(" · run ").append(id)
+            sb.append('\n')
+        }
+        return sb.toString().trim()
+    }
+
     fun renderFile(path: String, body: String): String {
         if (body.isBlank()) return path + " is empty."
         return path + " (" + body.length + " chars):\n" + body.take(4000)

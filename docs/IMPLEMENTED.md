@@ -1335,3 +1335,18 @@ Permissions are unchanged: the batch still runs inside `ToolRegistry.exposedName
 sub-agent can never reach a tool the mode does not expose, whatever it asks for.
 
 Tests: `DelegationCancelTest` (4), `ToolRegistryTest` (18), `ToolSchemaIntegrityTest` (7).
+
+
+### 2026-12-04 - GitHub: CI runs through the token that already existed
+
+GitHub sign-in was never missing: `SecureTokenStore.githubToken` holds the device-flow OAuth token,
+and git push, the Source Control panel and `github_repo` all read it. What was missing was any view of
+CI through it, so the agent had to ask the owner to check a run by hand.
+
+`github_repo` now accepts `what=ci` (alias `runs`), reading `/repos/<owner>/<name>/actions/runs` over
+the same REST path as the other reads, and `GitHubRepoSupport.renderRuns` renders name, short sha,
+branch, verdict and run id. A run that has not finished shows its status (`in_progress`) rather than a
+verdict it does not have; an empty list and a non-run response are named differently, so "no runs" is
+never confused with "not a run list".
+
+Tests: `GitHubRunsRenderTest` (4).

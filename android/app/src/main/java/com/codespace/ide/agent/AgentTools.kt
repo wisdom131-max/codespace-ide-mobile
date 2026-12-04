@@ -2148,11 +2148,14 @@ You can use multiple tools in sequence. When done, give a final summary.
             "issues" -> "/repos/$repo/issues?state=" + state.ifBlank { "open" } + "&per_page=20"
             "prs" -> "/repos/$repo/pulls?state=" + state.ifBlank { "open" } + "&per_page=20"
             "commits" -> "/repos/$repo/commits?per_page=15"
+            // OWNER REQUEST (2026-12-04): CI through the token Source Control already holds.
+            "ci", "runs" -> "/repos/$repo/actions/runs?per_page=10"
             "file" -> {
                 if (pathArg.isBlank()) return "what=file needs a path."
                 "/repos/$repo/contents/" + pathArg.trimStart('/')
             }
-            else -> return "Unknown what='" + wanted + "'. Use overview, issues, prs, file, or commits."
+            else -> return "Unknown what='" + wanted +
+                "'. Use overview, issues, prs, file, commits, or ci."
         }
         return try {
             val response = githubGet(requestPath, token)
@@ -2164,6 +2167,7 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "issues" -> GitHubRepoSupport.renderItems(response.second, "issues")
                 "prs" -> GitHubRepoSupport.renderItems(response.second, "pull requests")
                 "commits" -> renderCommits(response.second)
+                "ci", "runs" -> GitHubRepoSupport.renderRuns(response.second)
                 else -> {
                     val obj = JSONObject(response.second)
                     val encoded = obj.optString("content").replace("\n", "")

@@ -607,7 +607,7 @@ internal object ToolRegistry {
         ToolSpec(
             name = "github_repo",
             displayName = "Reading a GitHub repository",
-            description = "Overview, issues, pull requests, commits or a file, read over REST with the token the Source Control panel stored. Defaults to this project's origin remote.",
+            description = "Overview, issues, pull requests, commits, CI runs or a file, read over REST with the token the Source Control panel stored. Defaults to this project's origin remote.",
             schema = OBJ + ",\"properties\":{\"repo\":{\"type\":\"string\"}, \"what\":{\"type\":\"string\"}, \"path\":{\"type\":\"string\"}, \"state\":{\"type\":\"string\"}}}",
             modes = EXEC_MODES,
         ),
