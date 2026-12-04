@@ -54,6 +54,24 @@ object ContextMeter {
      */
     private val bySession = java.util.concurrent.ConcurrentHashMap<String, Report>()
 
+    /**
+     * OWNER ITEM (2026-12-04): the denominator when the catalogue has no row for this model.
+     *
+     * The panel used to borrow the last report's window, which is circular: the report was measured
+     * against that same borrowed number, so a wrong window kept confirming itself. Three cases, in
+     * order of confidence: a catalogue window is known; a real measurement exists and is reused but
+     * flagged as assumed; otherwise a documented conservative default is used and flagged.
+     */
+    const val ASSUMED_WINDOW = 8_192
+
+    data class Denominator(val tokens: Int, val assumed: Boolean)
+
+    fun denominator(catalogueTokens: Int?, lastReportTokens: Int?): Denominator = when {
+        catalogueTokens != null && catalogueTokens > 0 -> Denominator(catalogueTokens, false)
+        lastReportTokens != null && lastReportTokens > 0 -> Denominator(lastReportTokens, true)
+        else -> Denominator(ASSUMED_WINDOW, true)
+    }
+
     fun record(segments: Segments, windowTokens: Int, charsPerToken: Int = 4): Report {
         val r = measure(segments, windowTokens, charsPerToken)
         latest = r

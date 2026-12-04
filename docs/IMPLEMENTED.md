@@ -1366,3 +1366,15 @@ no plan to validate a step against, so the plan is null and only the mode's tool
 Both descriptions were trimmed first (17 chars), then the tripwire was raised to 23,500 with the
 measured value recorded, following the two raises already documented in that test. The catalogue is
 documentation and the `/tools` view and is never sent; the prompt budget is unchanged.
+
+
+### 2026-12-04 - The meter denominator stops confirming itself
+
+`ContextWindowPanel` borrowed the last report's window when the catalogue had no row for the model,
+which is circular: that report had been measured against the same borrowed number, so a wrong window
+kept validating itself. `ContextMeter.denominator` now answers in order of confidence - a catalogue
+window, then a real measurement flagged `assumed`, then the documented `ASSUMED_WINDOW` of 8,192,
+also flagged. The panel says "window assumed" when the number was not known, so the reading is never
+presented as measured when it is not.
+
+Tests: `ContextDenominatorTest` (4).

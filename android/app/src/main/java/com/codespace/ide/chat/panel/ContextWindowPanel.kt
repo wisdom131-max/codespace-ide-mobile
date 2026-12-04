@@ -75,7 +75,10 @@ internal fun ContextWindowPanel(
                 ),
         ) {
             // The two halves of the VS Code model, computed once here.
-            val window = (modelWindowTokens ?: report?.windowTokens ?: 0).coerceAtLeast(0)
+            // OWNER ITEM (2026-12-04): an unknown window is a labelled assumption, not a borrowed
+            // number that confirms itself.
+            val denominator = ContextMeter.denominator(modelWindowTokens, report?.windowTokens)
+            val window = denominator.tokens.coerceAtLeast(0)
             val measured = report?.usedTokens ?: 0
             val used = usage?.totalTokens ?: measured
             val percent = if (window <= 0) 0 else (used * 100.0 / window).roundToInt().coerceIn(0, 100)
@@ -91,7 +94,7 @@ internal fun ContextWindowPanel(
                     " prompt + " + ContextMeter.format(usage.completionTokens) + " reply)"
                 report != null -> "measured estimate - this provider reported no usage"
                 else -> ""
-            }
+            } + if (denominator.assumed) " · window assumed" else ""
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
