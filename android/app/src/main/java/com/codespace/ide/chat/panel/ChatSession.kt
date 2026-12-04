@@ -33,7 +33,37 @@ data class ChatPanelUiState(
     val streamStartedMs: Long = 0L,
     val firstDeltaMs: Long = 0L,
     val lastUserText: String = "",
+    /**
+     * DEVICE REPORT (2026-12-04): the thinking tree is read from disk keyed by the row count, so a
+     * step written at the END of a turn - a checkpoint - changed no row and the tree never reloaded
+     * to show it. This counts tree writes instead, so the reader sees the node the moment it exists.
+     */
+    val treeRevision: Int = 0,
 )
+
+/**
+ * What a finished turn says about itself, in one line.
+ *
+ * DEVICE REPORT (2026-12-04): every checkpoint read "state=completed (UNKNOWN)". An unrecognised
+ * finish reason is the enum's own UNKNOWN and was printed as if it were information; a verdict
+ * nobody can act on is not a verdict, so only a real one is named.
+ */
+internal fun checkpointStateText(outcome: String, finish: String): String =
+    if (finish.isBlank() || finish.equals("UNKNOWN", true)) outcome else outcome + " (" + finish + ")"
+
+/**
+ * The node's body: the state and what blocked it. Deliberately NOT the goal, which the turn's own
+ * request already states and which the digest repeated - the duplication was half of why the old
+ * card read as a wall of text rather than a step.
+ */
+internal fun checkpointTreeDetail(state: String, blockers: List<String>): String = buildList {
+    if (state.isNotBlank()) add("state=" + state.take(120))
+    if (blockers.isNotEmpty()) add("blocked=" + blockers.joinToString("; ").take(160))
+}.joinToString(" · ")
+
+/** Idempotent per turn: re-writing the same turn's checkpoint updates its node, never adds one. */
+internal fun checkpointNodeId(conversationId: String, turnId: String): String =
+    "cp/" + conversationId + "/" + turnId
 
 /** Minimal provider/model/key selection (WP7 Settings replaces this UI). */
 /**
@@ -1670,6 +1700,15 @@ class ChatSession internal constructor(
     private var currentGoal: String = ""
 
     /**
+     * DEVICE REPORT (2026-12-04): the checkpoint of a finished turn was drawn as its own grey
+     * card under the reply, so the same information appeared twice - once in the tree, once as a
+     * loose box. It now goes INTO the turn's tree, which means it has to be stored under the turn
+     * id the tree already grouped that turn's steps by. Set whenever a step is appended; blank
+     * means the turn ran no tools, and the checkpoint then gets a turn of its own.
+     */
+    private var lastTreeTurnId: String = ""
+
+    /**
      * The request currently in flight, so a double tap cannot spend it twice.
      *
      * Deliberately not a history of everything sent: a history would refuse a deliberate re-ask
@@ -1698,7 +1737,11 @@ class ChatSession internal constructor(
                 turnId = "t" + System.currentTimeMillis(),
                 createdAtMs = System.currentTimeMillis(),
                 goal = userText,
-                state = if (finish.isBlank()) outcome else outcome + " (" + finish + ")",
+                // DEVICE REPORT (2026-12-04): every card read "state=completed (UNKNOWN)", because
+                // an unrecognised finish reason is the enum's own UNKNOWN and was printed as if it
+                // were information. A verdict nobody could read is not a verdict: only a real one
+                // is named.
+                state = checkpointStateText(outcome, finish),
                 blockers = blockers,
             )
             val written = com.codespace.ide.chat.checkpoint.CheckpointStore.append(
@@ -1722,16 +1765,29 @@ class ChatSession internal constructor(
                 // OWNER REQUEST (2026-12-03): the checkpoint is visible inside this turn's tree, so
                 // the reader sees where the work stands without opening a file. Only what the turn
                 // actually recorded is shown; judgement fields stay out rather than being invented.
-                val detail = buildList {
-                    if (cp.goal.isNotBlank()) add("Goal: " + cp.goal.take(160))
-                    if (cp.blockers.isNotEmpty()) add("Blocked: " + cp.blockers.joinToString("; ").take(160))
-                }
-                ui.value = ui.value.copy(
-                    rows = ui.value.rows + com.codespace.ide.chat.ui.ChatRowModel.Checkpoint(
-                        digest = cp.digest(),
+                //
+                // DEVICE REPORT (2026-12-04): it was implemented as a transcript ROW, which is the
+                // grey box the owner kept asking to be rid of, and it repeated the goal the digest
+                // already names. It is now a node in the turn's own tree: same turn id as that
+                // turn's steps, so it lands inside the section that turn already owns. A turn that
+                // ran no tools has no section yet, and gets one for the checkpoint alone.
+                val detail = checkpointTreeDetail(cp.state, cp.blockers)
+                val turnId = lastTreeTurnId.ifBlank { cp.turnId }
+                com.codespace.ide.chat.ThinkingTreeStore.append(
+                    ctx, projectId, conversationId,
+                    com.codespace.ide.chat.ThinkingTreeStore.Step(
+                        nodeId = checkpointNodeId(conversationId, cp.turnId),
+                        turnId = turnId,
+                        label = "Checkpoint",
                         detail = detail,
+                        ok = blockers.isEmpty(),
+                        state = if (blockers.isEmpty()) "DONE" else "FAILED",
+                        atMs = System.currentTimeMillis(),
                     ),
                 )
+                // The tree is read from disk, not from the rows, so a write at the end of a turn
+                // needs its own signal or the node is invisible until something else changes.
+                ui.value = ui.value.copy(treeRevision = ui.value.treeRevision + 1)
             }
         }
     }
@@ -2554,11 +2610,12 @@ class ChatSession internal constructor(
                 // same node instead of a new one. Bounded and idempotent inside the store.
                 appContext?.let { ctx ->
                     runCatching {
+                        lastTreeTurnId = "t" + toolRound
                         com.codespace.ide.chat.ThinkingTreeStore.append(
                             ctx, projectId, conversationId,
                             com.codespace.ide.chat.ThinkingTreeStore.Step(
                                 nodeId = treeNodeId,
-                                turnId = "t" + toolRound,
+                                turnId = lastTreeTurnId,
                                 label = AgentToolWire.stepLabel(call),
                                 detail = treeDetail,
                                 ok = true,

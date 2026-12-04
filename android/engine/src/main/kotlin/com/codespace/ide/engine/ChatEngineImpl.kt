@@ -122,6 +122,14 @@ class ChatEngineImpl(
     internal fun learnedBudgetChars(config: EngineConfig): Int =
         learnedLimitChars[limitKey(config)] ?: 0
 
+    /**
+     * What the request spends BEFORE the conversation: the system instruction and the tool
+     * declarations. Measured the same way the context meter measures it (the declaration's own
+     * serialized length), so the panel and the fit cannot disagree about the same request.
+     */
+    internal fun fixedRequestChars(config: EngineConfig): Int =
+        config.systemInstruction.length + config.toolDeclarations.sumOf { it.toString().length }
+
     fun transcript(): List<ChatMessage> = state.snapshot()
 
     /**
@@ -208,8 +216,17 @@ class ChatEngineImpl(
         // result, errors included. The failed turn now stays in the window as an explicit marker.
         val eligible = HistoryWindow.withFailedTurnMarkers(state.snapshot())
         val mode = HistoryMode.parse(config.historyMode)
-        // Fit to a LEARNED limit when we have one; systemChars 0 because the prompt rides outside
-        // the window and the 85% headroom is the allowance for it.
+        // Fit to a LEARNED limit when we have one.
+        //
+        // DEVICE REPORT (2026-12-04): "switching providers makes the copilot forget everything" and
+        // "tokens quickly rate limited" are the same defect seen from two ends. This passed
+        // systemChars = 0, on the theory that the 85% headroom was the allowance for the prompt.
+        // It is not an allowance, it is a guess: the instruction and the tool declarations are a
+        // KNOWN size, and on a small-window model they are most of the window. So the history was
+        // fitted into a budget that the prompt had already spent, the request went out at the edge
+        // of the model's window, the provider answered "busy"/429, and when the learned limit
+        // shrank the whole conversation was dropped - the model then answered as if the chat had
+        // just started. The fixed part is now subtracted by its real size.
         val budgetChars = if (config.requestCharsBudget > 0) config.requestCharsBudget
                           else learnedBudgetChars(config)
         // STAGE B (owner authorization 2026-12-03): the deterministic splice runs BEFORE the budget.
@@ -218,7 +235,8 @@ class ChatEngineImpl(
         // bound. What leaves is still summarised by the ledger below, so nothing is lost silently.
         val splice = ContextSplice.plan(eligible)
         val windowed = splice.messages
-        val fit = HistoryBudget.fit(windowed, mode, systemChars = 0, budgetChars = budgetChars)
+        val fixedChars = fixedRequestChars(config)
+        val fit = HistoryBudget.fit(windowed, mode, systemChars = fixedChars, budgetChars = budgetChars)
         // PROJECT NINE 9.42 (catalog 91 WIRED): every turn files a readable trace at the one point
         // where the answer exists. "Why did it forget what I said" was previously unanswerable
         // after the fact, because nothing kept the fit outcome once the turn ended.
@@ -289,8 +307,8 @@ class ChatEngineImpl(
         // with is re-fitted once against what is left of the budget. One pass only - repeatedly
         // shrinking a conversation to fit its own summary is the loop that never converges.
         val refit = if (auxText.isEmpty()) fit else HistoryBudget.fit(
-            eligible, mode, systemChars = auxText.length,
-            budgetChars = (budgetChars - auxText.length).coerceAtLeast(1),
+            eligible, mode, systemChars = fixedChars + auxText.length,
+            budgetChars = budgetChars.coerceAtLeast(1),
         )
         val head = ArrayList<ChatMessage>()
         if (summaryText.isNotEmpty()) {

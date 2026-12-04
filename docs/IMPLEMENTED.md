@@ -1850,3 +1850,51 @@ Fix, in the tests only, no engine change:
 This also corrects the cost model written earlier today: a described argument is charged ONCE, in the
 declarations, not twice. The earlier "20 of 31 travel verbatim" note stays true but only for the text
 protocol, which production does not use.
+
+### 2026-12-04 - From the owner's screen recording: the checkpoint box, the forgotten conversation, the 429 loop
+
+Evidence: the owner's `Screen_Recording_20261204_102235.mp4` (Drive, 5m15s, 720x1600). Read two
+ways, because neither alone was enough: the AAC track is the copilot's own speech (its replies read
+aloud), and 39 frames were OCR'd. What the recording shows, in its own words:
+
+- every finished turn drew a card: `Checkpoint · goal=...; state=completed (UNKNOWN)` and under it
+  `Goal: ...`, outside the thinking tree;
+- after switching to a smaller model the same turn retried at 4s, 27s, 35s, 15s, 10s, each attempt
+  leaving another card and another `Rate limited` panel, and the answers stopped referring to the
+  conversation;
+- one provider rejected the request outright: `Bad input: Error: oneOf at '/' not met`.
+
+Two defects are fixed here. The third is recorded below with what is known and what is not.
+
+**1. The checkpoint is a tree node, not a grey box.** `writeTurnCheckpoint` appended a
+`ChatRowModel.Checkpoint` row, which is exactly the box the owner has asked to be rid of twice, and
+it repeated the goal that its own digest already named. It now appends a `ThinkingTreeStore` node
+under the turn id that turn's steps already use, so it lands inside the section that turn owns; a
+turn that ran no tools gets a section for the checkpoint alone. Three details came out of this:
+
+- `state=completed (UNKNOWN)`: an unrecognised finish reason is the enum's own `UNKNOWN` and was
+  printed as information. `checkpointStateText` now names only a real verdict.
+- The node body is `state=... · blocked=...`, never the goal again (`checkpointTreeDetail`).
+- The tree is read from disk keyed by the row count, so a write at the end of a turn changed no row
+  and the node was invisible until something else changed. `ChatPanelUiState.treeRevision` counts
+  tree writes and the panel's `remember` key includes it.
+
+**2. The history is fitted after the prompt is paid for, not as if it were free.** `ChatEngineImpl`
+passed `systemChars = 0` to `HistoryBudget.fit` with the comment that the 85% headroom was the
+allowance for the system instruction and tool declarations. It is not an allowance, it is a guess,
+and the prompt is a KNOWN size. On a small-window model the prompt is most of the window, so the
+history filled the rest, the request went out at the edge, the provider answered 429 - and once a
+limit was learned the whole conversation was dropped, which is the "switching providers makes the
+copilot forget everything" report. `fixedRequestChars` now subtracts the instruction plus the
+declarations, measured the same way `ContextMeter` measures them.
+
+**Recorded, not fixed: the 429 retry loop.** The recording shows the same turn retried six times
+with waits of 4 to 35 seconds, each attempt a full request. That is the amplifier behind "tokens
+quickly rate limited": a refused request costs a whole send and produces another card. What the
+provider's `retry-after` is honoured against, and how many attempts one turn may make, is the next
+piece of work; it is not changed here.
+
+Evidence class: the defects are established from source plus the recording; the fixes are
+unit-tested and CI-verified; none is device-verified. The `oneOf at '/' not met` rejection is a
+provider-side schema complaint that has not been reproduced against the request this app builds, so
+it stays open rather than being called solved.

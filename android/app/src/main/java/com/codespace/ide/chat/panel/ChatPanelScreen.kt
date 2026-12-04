@@ -396,7 +396,9 @@ private fun ChatBody(
                 // VS CODE'S CONVERSATION PROGRESS (owner decision 2026-11-24): the section is fed by
                 // the steps the engine persisted for THIS conversation, grouped into turns, plus the
                 // activity happening right now, which the collapsed header names while running.
-                val storedSteps = remember(state.rows.size, activeId) {
+                // DEVICE REPORT (2026-12-04): the key includes the tree revision, so a node written
+                // at the end of a turn (a checkpoint) appears without waiting for a row to change.
+                val storedSteps = remember(state.rows.size, state.treeRevision, activeId) {
                     runCatching {
                         com.codespace.ide.chat.ThinkingTreeStore.load(localCtx, projectId, activeId)
                             .map {
