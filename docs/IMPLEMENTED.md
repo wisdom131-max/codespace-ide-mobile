@@ -1314,3 +1314,24 @@ optimisation: search measured 87-199us before, and `ToolCatalogue.search` has no
 caller, so nothing user-visible changes.
 
 Tests: `ThinkingPlacementTest` (9), `ToolCatalogueTest` (20).
+
+
+### 2026-12-04 - Sub-agents: invocable, stoppable, still capped by the mode
+
+Two things were already there and unreachable, which is the same as absent:
+
+1. `delegate` was dispatched in `AgentTools` but never registered in `ToolRegistry`, so no model could
+   ever call it. It is now a real spec, EDIT and AGENT only, with the step shape the executor reads.
+2. `DelegationScheduler` had a CANCELLED state and a `cancel` function with **no caller at all**, so a
+   delegated batch could not be stopped by anyone.
+
+`DelegationCancel` is the cooperative flag: `RuntimeBridge.delegate` sets it at the start, checks it
+between steps, and cancels the board with the reason when it is set; a `finally` clears it however the
+batch ends. Cooperative on purpose: a step already inside `execute` finishes, because killing a write
+half-way is worse than finishing it. `stop_subagents` is the caller, and it says plainly when nothing
+was running.
+
+Permissions are unchanged: the batch still runs inside `ToolRegistry.exposedNames(mode)`, so a
+sub-agent can never reach a tool the mode does not expose, whatever it asks for.
+
+Tests: `DelegationCancelTest` (4), `ToolRegistryTest` (18), `ToolSchemaIntegrityTest` (7).

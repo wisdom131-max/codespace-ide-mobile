@@ -611,6 +611,32 @@ internal object ToolRegistry {
             schema = OBJ + ",\"properties\":{\"repo\":{\"type\":\"string\"}, \"what\":{\"type\":\"string\"}, \"path\":{\"type\":\"string\"}, \"state\":{\"type\":\"string\"}}}",
             modes = EXEC_MODES,
         ),
+        // OWNER REQUEST (2026-12-04): the executor could already run a delegated batch, but the tool
+        // was never registered, so no model could reach it. A capability nothing can call is not a
+        // capability.
+        ToolSpec(
+            name = "delegate",
+            displayName = "Delegating to sub-agents",
+            description = "Hand a set of steps to sub-agents. Each step names the tool it needs, and " +
+                "the batch runs inside the tools THIS mode already permits, never more. Use it for " +
+                "independent pieces of one task; a step that writes runs on its own.",
+            schema = OBJ + ",\"required\":[\"steps\"],\"properties\":{\"steps\":{\"type\":\"array\"," +
+                "\"items\":{\"type\":\"object\",\"properties\":{" +
+                "\"title\":{\"type\":\"string\"},\"tool\":{\"type\":\"string\"}," +
+                "\"args\":{\"type\":\"object\"},\"role\":{\"type\":\"string\"}," +
+                "\"step\":{\"type\":\"string\"},\"reads\":{\"type\":\"array\"}," +
+                "\"writes\":{\"type\":\"array\"}},\"required\":[\"title\",\"tool\"]}}}}",
+            modes = setOf(ChatMode.EDIT, ChatMode.AGENT),
+        ),
+        ToolSpec(
+            name = "stop_subagents",
+            displayName = "Stopping sub-agents",
+            description = "Stop the delegated batch that is running. A step already in flight " +
+                "finishes so nothing is left half-written; no further step starts. Says plainly " +
+                "when nothing was running.",
+            schema = OBJ + ",\"properties\":{\"reason\":{\"type\":\"string\"}}}",
+            modes = setOf(ChatMode.EDIT, ChatMode.AGENT),
+        ),
 
         // --- Terminal selection and the blocking question gate ---
         ToolSpec(

@@ -256,7 +256,19 @@ internal object RuntimeBridge {
         // one wave go together (bounded); a task that writes runs alone, after the readers. Every
         // task still goes through `execute`, which is the real dispatch path, so mode, approval, MCP
         // and role checks are untouched by running two things at once.
+        com.codespace.ide.agent.subagents.DelegationCancel.begin()
+        try {
         while (spins++ < DelegationScheduler.MAX_TASKS + 2) {
+            // OWNER REQUEST (2026-12-04): stoppable. Checked BETWEEN steps, never inside one: a
+            // write already in flight finishes, because killing it half-way is worse than finishing.
+            if (com.codespace.ide.agent.subagents.DelegationCancel.isStopped()) {
+                current = DelegationScheduler.cancel(
+                    current,
+                    "Stopped: " + com.codespace.ide.agent.subagents.DelegationCancel.stopReason(),
+                    now(),
+                )
+                break
+            }
             val wave = DelegationScheduler.wave(current)
             if (wave.isEmpty()) break
             val steps = wave.map { task ->
@@ -315,6 +327,10 @@ internal object RuntimeBridge {
             refusals.add(task.title + ": " + (task.note.ifBlank { "never became runnable" }))
         }
         return Delegated(current, results, refusals)
+        } finally {
+            // However the batch ends - finished, stopped, or thrown - a later batch must start clean.
+            com.codespace.ide.agent.subagents.DelegationCancel.end()
+        }
     }
 
     /** Tool names a role may reach, given what this session already permits. */

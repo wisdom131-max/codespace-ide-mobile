@@ -8916,3 +8916,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-03 | MCP presets: filesystem and git servers with the project root pre-filled, added through `addServerChecked` | `McpPresets.kt`, `McpServersSection.kt` |
 | 2026-12-03 | Per-turn tree collapse: each tree keys its open state on its own turn id, finished turns start closed | `ChatRowModel.kt`, `ThinkingPlacement.kt`, `ThinkingTreeSection.kt`, `ChatListRenderer.kt` |
 | 2026-12-03 | `ToolCatalogue.search` tokenises the query once and caches the lowercased haystack per tool | `ToolCatalogue.kt` |
+| 2026-12-04 | Sub-agents made invocable (`delegate` registered) and stoppable (`stop_subagents` + cooperative `DelegationCancel` checked between steps) | `ToolRegistry.kt`, `AgentTools.kt`, `DelegationCancel.kt`, `RuntimeBridge.kt` |

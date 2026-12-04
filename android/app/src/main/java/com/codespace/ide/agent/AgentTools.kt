@@ -274,7 +274,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "file_stat", "disk_usage", "copy_path",
         "terminal_list", "terminal_kill", "job_status",
         "coverage_read", "entity_schema_read", "memory_search", "search_history",
-        "recall_context", "search_conversation", "update_identity",
+        "recall_context", "search_conversation", "update_identity", "delegate", "stop_subagents",
         // ZIP (2026-11-12): three tools on the one engine the app already ships.
         "zip_create", "zip_extract", "zip_list", "docx_create", "docx_edit", "xlsx_write", "pptx_create", "media_info", "image_convert", "video_frames", "image_ocr", "task_plan",
         // Package Intelligence (owner approval 2026-11-12): read-only inspection, one of them offline.
@@ -759,6 +759,7 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // past the scope read_memory would show.
                 "search_history" -> historySearch(args, context)
                 "recall_context" -> recallContext(args, context)
+                "stop_subagents" -> stopSubagents(args)
                 "search_conversation" -> searchConversation(args, context)
                 "update_identity" -> updateIdentity(args, context)
                 "memory_search" -> InsightTools.memorySearch(
@@ -1317,6 +1318,21 @@ You can use multiple tools in sequence. When done, give a final summary.
             "Saved the " + section + " identity section (" + now.length + " characters). " +
                 "It is read into every later prompt."
         }
+    }
+
+    /**
+     * OWNER REQUEST (2026-12-04): stoppable sub-agents. The scheduler already had a CANCELLED state
+     * and a `cancel` function with no caller, so nothing could stop a delegated batch. This is the
+     * caller: it sets the cooperative flag the batch checks between steps and says exactly what will
+     * happen, including when nothing was running.
+     */
+    private fun stopSubagents(args: org.json.JSONObject): String {
+        val why = args.optString("reason").trim().ifBlank { "the user asked to stop" }
+        if (!com.codespace.ide.agent.subagents.DelegationCancel.running) {
+            return "No delegated batch is running, so nothing was stopped."
+        }
+        com.codespace.ide.agent.subagents.DelegationCancel.requestStop(why)
+        return "Stop requested (" + why + "). A step already running finishes; no further step starts."
     }
 
     private fun recallContext(args: org.json.JSONObject, context: android.content.Context): String {

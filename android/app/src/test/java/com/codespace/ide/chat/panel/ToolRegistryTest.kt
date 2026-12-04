@@ -73,8 +73,8 @@ class ToolRegistryTest {
         // 2026-11-12: 120 = 118 (git_log/git_checkpoint/git_restore/git_conflict_resolve added
         // earlier) + service_read/service_write (P3 Item 32).
         // + the seven debug tools.
-        assertEquals("every registered tool is listed exactly once", 133, ToolRegistry.names().size)
-        assertEquals("no duplicate ids", 133, ToolRegistry.names().toSet().size)
+        assertEquals("every registered tool is listed exactly once", 135, ToolRegistry.names().size)
+        assertEquals("no duplicate ids", 135, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -212,6 +212,8 @@ class ToolRegistryTest {
             "recall_context" to (emptyList<String>() to listOf("query", "limit")),
             "search_conversation" to (listOf("query") to listOf("limit")),
             "update_identity" to (listOf("section", "content") to emptyList<String>()),
+            "delegate" to (listOf("steps") to emptyList<String>()),
+            "stop_subagents" to (emptyList<String>() to listOf("reason")),
             "read_memory" to (emptyList<String>() to emptyList<String>()),
             "list_tasks" to (emptyList<String>() to emptyList<String>()),
             "read_entities" to (listOf("entity") to listOf("filter")),
