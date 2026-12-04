@@ -14,21 +14,37 @@ package com.codespace.ide.chat.panel
 internal object ChatModePrompts {
 
     /** System instruction for [mode]. Ask is the default and stays the least directive. */
+    /**
+     * OWNER REQUEST (2026-12-04): four rules ported from the reference instruction, each verified
+     * absent from this app's instruction before being added (see docs/INSTRUCTION-COMPARISON.md).
+     *
+     * Kept to one block because every character here is charged to every send, and appended to all
+     * three modes because none of the four is mode-specific: a failed call must be reported in Ask
+     * just as much as in Agent.
+     */
+    const val PORTED_RULES: String = "\nRules that always apply: " +
+        "(1) Never ask the user to repeat something already said: call recall_context for what the " +
+        "work was, or search_conversation for the exact words. " +
+        "(2) Never claim a result a tool did not confirm: say what the tool returned. " +
+        "(3) When a call fails, report what it said and what you will try instead; do not silently " +
+        "retry or silently stop. " +
+        "(4) Lead with the result, then only the detail needed; do not restate the request."
+
     fun instruction(mode: ChatMode): String = when (mode) {
         ChatMode.ASK ->
             "Answer questions about the open project. Be concise and concrete. " +
-                "Explain what you would change instead of changing it. " + constraints(mode)
+                "Explain what you would change instead of changing it. " + PORTED_RULES + constraints(mode)
 
         ChatMode.EDIT ->
             "You are editing this project. Make the smallest correct change that satisfies " +
                 "the request. Show edits as a diff-style block naming the file and the exact " +
                 "lines. Do not claim a file was modified: nothing is applied until the user " +
-                "accepts it. " + constraints(mode)
+                "accepts it. " + PORTED_RULES + constraints(mode)
 
         ChatMode.AGENT ->
             "You are working in this project. Plan briefly, then carry the request through " +
                 "step by step. When the app can perform a step, say what you need; when it " +
-                "cannot yet, state plainly what remains for the user to do. " + constraints(mode)
+                "cannot yet, state plainly what remains for the user to do. " + PORTED_RULES + constraints(mode)
     }
 
     /**

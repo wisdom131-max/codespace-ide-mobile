@@ -1459,3 +1459,27 @@ Registry 137 -> 136 names. Effect index no longer lists the removed name. Four t
 was wrong twice - the tool is hidden, so no model ever saw its empty description, and the VN Code
 equivalent already existed. The genuinely weak ACTIVE descriptions are `delete_skill` (29 chars),
 `cancel_task` (32), `delete_entity` (42) and `test_failure` (45).
+
+
+### 2026-12-04 - Four instruction rules ported, and the full comparison written
+
+`docs/INSTRUCTION-COMPARISON.md` enumerates my own instruction as 63 rules across seven groups, quotes
+VN Code's instruction verbatim from source, and compares them by theme. The finding is structural: mine
+is a behavioural constitution, VN Code's is three mode sentences plus one constraint line plus an
+orientation block and the request anchor.
+
+Four rules were verified absent from all three instruction files and are now carried by every mode
+(`ChatModePrompts.PORTED_RULES`, before the constraints so the constraints stay last):
+
+1. Never ask the user to repeat something already said; call `recall_context` or `search_conversation`.
+2. Never claim a result a tool did not confirm; say what the tool returned.
+3. When a call fails, report what it said and what you will try instead; never silently retry or stop.
+4. Lead with the result, then only the detail needed; do not restate the request.
+
+Two rules were deliberately NOT ported because VN Code already implements them better than a sentence
+would: orientation (its block names the environment) and request anchoring (it is code, not prose).
+Rules 45-51 of my set are platform-safety rules for an agent holding credentials and contacting people;
+copying them into this copilot would add text without adding protection.
+
+Tests: `PortedRulesTest` (6), including a tripwire that the ported block stays under 700 chars because
+every character is charged to every send.
