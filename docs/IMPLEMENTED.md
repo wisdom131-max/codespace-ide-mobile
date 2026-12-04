@@ -1416,3 +1416,21 @@ share; the rows, their order and their numbers are unchanged. `overShareLine` pr
 verdict for a log or a report.
 
 Tests: `SectionBudgetTest` (7).
+
+
+### 2026-12-04 - The two audit deliverables
+
+`docs/CONTEXT-PANEL-AUDIT.md`: VS Code's context widget read from the vendored source with file:line
+citations, compared against `ContextWindowPanel.kt`. Five differences found, three worth closing - the
+reserve band (`outputBufferPercentage` from the selected model's max output, drawn as a second segment
+with a "Reserved for response" legend), the "Quality may decline as limit nears" line, and the 0.1%
+floor with one decimal on the per-part rows. Session cost has no source in this app and is not a gap.
+
+`docs/TOOL-DESCRIPTORS.md`: every `ToolSpec` parsed and measured. 125 of 137 names are literal specs;
+average description 153 chars; 8 say when to use it; 35 state what it returns; 302 arguments declared
+and 2 described; 114 tools explain none of their arguments; `run_vscode_command` has an empty
+description. Two earlier measurements in that document were wrong and are recorded as corrected rather
+than quietly dropped. The ported instruction list names four rules verified absent from the three
+files that compose the instruction, three verified present (so not ported), and two marked UNVERIFIED.
+
+Neither document changed code. Both are audits, and both say so.

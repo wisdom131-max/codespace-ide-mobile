@@ -8923,3 +8923,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-04 | Tool-output archive (>4,000 chars to disk, digest inline, `recall_output` pages it back) applied at the one gate | `ToolOutputArchive.kt`, `AgentTools.kt` |
 | 2026-12-04 | Per-session log: bounded narrative per exchange with tool NAMES only, `session_log` lists or reads it | `SessionLogStore.kt`, `ChatSession.kt` |
 | 2026-12-04 | Per-section budgets (20/25/40/10/5) with an advisory over-share marker, never truncation | `SectionBudget.kt`, `ContextWindowPanel.kt` |
+| 2026-12-04 | Audit docs: context-panel comparison against VS Code source, and the measured tool-descriptor comparison with the ported instruction list | `docs/CONTEXT-PANEL-AUDIT.md`, `docs/TOOL-DESCRIPTORS.md` |
