@@ -1973,3 +1973,35 @@ inherit is the provider's own accounting, which counts tokens per key per minute
 so one Agent send at roughly 6,500 characters of tool declarations plus the instruction and the
 workspace block can consume a whole minute's allowance on a small free tier, and the next send, in
 any session, is refused. The lever is therefore the size of a send, not the session.
+
+### 2026-12-04 (evening) - Why the copilot answered "30, 12 and 21", and what the prompt now says
+
+The owner asked the copilot how many tools it had loaded and was told 30, 12 and 21 - the offer
+TARGETS, not the tools it was given. The mechanism, from code:
+
+- `ChatInstructions.toolsetLine` was emitted only when something was withheld (`visible >= total`
+  returned early), so on a full offer the prompt said nothing at all about its own tool count.
+- Everything else the copilot can read that mentions 12/21/30 is a design note: `ToolMetaIndex
+  .target`, the offer comments, `docs/ARGUMENT-DESCRIPTIONS.md`, `docs/IMPLEMENTED.md`, and the
+  `AGENTS.md` changelog rows. Those are the only place those three numbers appear together.
+- So the question "how many do you have" had no authoritative answer in the prompt, and the design
+  targets were the nearest thing to one. The model was not miscounting: it was quoting documentation.
+
+- Fix: the line is now ALWAYS emitted when tools are on, states the exact offered count, and names
+  itself as the answer - "If the owner asks how many tools you have, answer from this line, not from
+  project notes." Cost: ~200 characters (~50 tokens) on every send that carries tools, and nothing
+  on the voice path, which sends no tools. Asserted by `ToolsetLineTest` (4 cases: the stated number
+  equals the offer in all three modes, the stated number is never above the target, the line names
+  itself, and no line is claimed when no tools are sent).
+- `FactsPromptBudgetTest` asserted `< askCap` where the cap is inclusive by construction (`fitMemory`
+  takes at most `room`, so a prompt can land exactly on it). One line of extra base text was enough
+  to hit the boundary, so the two Ask assertions are now `<=`. That is an off-by-one corrected, not
+  a budget relaxed: the tool-definition assertions in the same file are untouched.
+
+Grey boxes, current state, stated plainly: the checkpoint is a node in the turn's tree (6c22d50c).
+The tree still takes only `NoticeKind.WORK_STEP` (`liveThinkingSteps`), by design - VS Code's rule
+that a thinking part shows work and nothing else. What remains outside it is app and engine
+verdicts: attachment refusals, "Could not save this conversation", "That message is already being
+sent", "Picking up where you left off", and the truncation line. Folding those into a collapsed
+section would hide real failures, so the remaining decision is the owner's: keep verdicts visible as
+their own line, or move them into the tree with a failure marker.
