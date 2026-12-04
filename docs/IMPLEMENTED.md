@@ -1740,3 +1740,35 @@ valid" - six free slots cover the two-tool case it described. The dated post-imp
 Consequence for the argument-description cost figures: the +27.2% was measured against a 25-tool
 Agent offer, which is no longer the live ceiling. The absolute cost is unaffected - +907 characters
 for four tools - but the percentage should be recomputed against 30 before it is quoted again.
+
+### 2026-12-04 - Argument-description cost recomputed on the live offer, and the charge location corrected
+
+The recorded cost table priced argument descriptions against the system prompt. That was the wrong
+artifact. Argument descriptions never reach the prompt text: `ToolRegistry.promptBlock` emits
+`compactArgs` (`name: type`) plus `oneLine(description)`, while the full schema travels only in the
+native declarations, built at `ChatSession.kt:1006` (`parametersJson = it.schema`) and spliced into the
+request body by `OpenAIAdapter.withTools`. With native tools on, the prompt carries
+`AgentToolWire.compactNames`, so it carries no arguments at all.
+
+Recomputed from `ToolRegistry.kt` on the live targets (12/21/30), at 57 characters per described
+argument (16 of JSON punctuation plus a 40-character text) and the measured densities of 2.00 / 1.93 /
+1.56 arguments per visible tool:
+
+| Mode | Declarations payload | Every argument described | Bare arguments only |
+|---|---|---|---|
+| Ask, 12 | ~3,445 chars | +1,173 chars (+293 tokens), +34.0% | +1,170, +34.0% |
+| Edit, 21 | ~7,028 chars | +2,494 chars (+624 tokens), +35.5% | +2,198, +31.3% |
+| Agent, 30 | ~10,675 chars | +3,544 chars (+886 tokens), +33.2% | +2,695, +25.2% |
+
+Three errors compounded in the old table: it used the prompt as the denominator instead of the
+declarations payload, priced each argument at 40 characters instead of 57, and used the 2.35
+arguments-per-tool average over all 129 visible tools instead of the offered set. The tool-count
+change from 25 to 30 is the smallest of the four effects, so the cost did not stay the same: it is
+about a third of the declarations payload in every mode.
+
+Method and figures are in `docs/ARGUMENT-DESCRIPTIONS.md`; the stale figures in
+`docs/TOOL-DESCRIPTION-PRACTICES.md` now point at the recomputation. The core sets are exact in this
+measurement; the relevance picks are extrapolated at each mode's measured density and are marked with
+a tilde. Not verified by running the app: no JDK in this sandbox, so the character arithmetic is
+derived from source, and the payload figures are the sum of the declaration strings the adapters
+build, not a captured request body.

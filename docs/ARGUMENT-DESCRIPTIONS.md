@@ -52,22 +52,41 @@ description field is not decoration; it is the only place a precondition can liv
 ## What it costs
 
 Every argument description is charged twice in different ways: once in the catalogue, which is
-documentation and is never sent, and once per send in the schema of each tool the lean offer actually
+documentation and is never sent, and once per send in the tool declaration the lean offer actually
 includes. Only the second one is money.
 
-At 40 characters per argument description, using the measured average of 2.35 arguments per visible
-tool:
+**Recomputed 2026-12-04 from `ToolRegistry.kt`, and the earlier table was wrong about where the
+charge lands.** Argument descriptions do not appear in the system prompt at all: `promptBlock` sends
+`compactArgs`, which is `name: type` and nothing else, plus `oneLine(description)` for the tool. The
+full schema travels only in the native declarations (`ChatSession.kt:1006` sets
+`parametersJson = it.schema`, and `OpenAIAdapter.withTools` splices it into the request body). So the
+denominator is the declarations payload, not the prompt, and a described argument costs 57 characters,
+not 40: 16 characters of JSON punctuation (`,"description":"` and the closing quote) plus the text.
 
-| Offer size | Added chars per send | Added tokens | Against the measured 8,651-char Agent prompt |
+Measured densities, from the registry rather than assumed: 2.00 arguments per visible tool in Agent,
+1.93 in Edit, 1.56 in Ask. The earlier table assumed 2.35, which is the average over all 129 visible
+tools and not over the offered ones.
+
+| Mode (live target) | Declarations payload | Describe every argument | Describe only bare arguments |
 |---|---|---|---|
-| 10 tools (Ask lean offer) | ~940 | ~235 | +10.9% |
-| 16 tools (Edit lean offer) | ~1,503 | ~375 | +17.4% |
-| 25 tools (Agent lean offer) | ~2,349 | ~587 | +27.2% |
+| Ask, 12 tools | ~3,445 chars | +1,173 chars (+293 tokens), +34.0% | +1,170 chars, +34.0% |
+| Edit, 21 tools | ~7,028 chars | +2,494 chars (+624 tokens), +35.5% | +2,198 chars, +31.3% |
+| Agent, 30 tools | ~10,675 chars | +3,544 chars (+886 tokens), +33.2% | +2,695 chars, +25.2% |
+
+The core sets are exact in this measurement (Ask 9, Edit 15, Agent 24, from `ToolMetaIndex`); the
+relevance picks are extrapolated at each mode's measured density, which is why the payload figures
+carry a tilde and the character deltas do not.
 
 Describing all 303 visible arguments costs 12,120 characters in the catalogue, which is never sent,
 and the per-send figure above, which is.
 
-That +27% is the whole argument against blanket coverage. It buys correctness only where the model
+**Why the earlier numbers were smaller.** Three separate errors compounded: the charge was modelled
+against the prompt instead of the declarations, each argument was priced at 40 characters instead of
+57, and the density was 2.35 instead of 2.00. The tool-count change is the smallest effect of the
+three, so the cost is roughly a third of the declarations payload in every mode, not the tenth to a
+quarter the old table implied.
+
+That share is the whole argument against blanket coverage. It buys correctness only where the model
 would otherwise guess wrong, and for many arguments (`path`, `query`) the name plus type is already
 unambiguous.
 

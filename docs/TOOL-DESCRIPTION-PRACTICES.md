@@ -134,8 +134,11 @@ which is affordable for 68 tools and is not affordable for 136.
 2. **Behavioural rules in the tool description**, as Zed and Cline write them: what a refusal means,
    what not to retry, what a successful-looking response actually is.
 3. **Per-argument descriptions on hard arguments only.** Every implementation above describes all
-   arguments, but none of them has measured the cost. The measurement here is +10.9% on a 10-tool
-   offer and +27.2% on the 25-tool Agent offer, which is why the 36 hard arguments come first.
+   arguments, but none of them has measured the cost. The measurement here was +10.9% on a 10-tool
+   offer and +27.2% on the 25-tool Agent offer. Both were recomputed on 2026-12-04 and were too low:
+   the charge lands in the native declarations, not the prompt, at 57 characters per argument, so the
+   live figures are +34.0% Ask (12 tools), +35.5% Edit (21) and +33.2% Agent (30). See
+   `docs/ARGUMENT-DESCRIPTIONS.md`. That share is why the 36 hard arguments come first.
 4. **A worked example for the three format-bound tools**: `apply_patch`, `multi_replace_string_in_file`,
    `schedule_task`. Continue shows the cheapest form: one prefix line and one literal call.
 5. **The model/user description split**, only where UI copy would differ from prompt copy.
