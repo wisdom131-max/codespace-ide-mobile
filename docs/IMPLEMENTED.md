@@ -2005,3 +2005,28 @@ verdicts: attachment refusals, "Could not save this conversation", "That message
 sent", "Picking up where you left off", and the truncation line. Folding those into a collapsed
 section would hide real failures, so the remaining decision is the owner's: keep verdicts visible as
 their own line, or move them into the tree with a failure marker.
+
+### 2026-12-04 (night) - Red build 61dd6be9: the Ask floor had no room left for memory
+
+The build that carried the toolset-count fix went red on one test:
+`FactsPromptBudgetTest.memoryNeverEvictsAToolDefinition`, at line 102 (`with.length > without.length`).
+Read from the job log: "4270 tests completed, 1 failed", that assertion only.
+
+Cause, and it is not the new line's fault alone: Ask's FIXED text (mode rules, the tool protocol,
+the connector and failure paragraphs, and now the always-on tool set line) had grown to within a few
+dozen characters of the 5,000 cap. `ChatInstructions` computes `room = capFor(mode) - base - reminder
+- blocks` and `fitMemory` returns "" when that room is negative or zero. So every remembered fact was
+being dropped from every Ask prompt, and no test noticed, because a prompt with no memory is still a
+legal prompt and the total-only assertions still passed.
+
+- `PromptBudget.ASK_FLOOR` 5,000 -> 5,600 and `ChatInstructions.ASK_CAP` 5,000 -> 5,600, with the rule
+  stated where it belongs: the floor must leave room for something other than the fixed prompt.
+  Cost on a real provider: none below the binding point. The floor only applies when
+  `0.12 * window * 4 < 5,600`, i.e. windows under ~11.7k tokens; everything above is capped by the
+  ceiling instead.
+- `FactsPromptBudgetTest.askLeavesRoomForMemoryBelowTheCap` is the new regression: it asserts at least
+  400 characters of room for memory and puts the measured length in the failure message, so the next
+  run states the real slack instead of leaving it to be guessed.
+- The three tests that pinned the literal 5,000 (`FactsPromptBudgetTest`, `Wave1PromptBudgetTest`,
+  `ToolDocBudgetTest`) now pin 5,600 and say why.
+- Verified: `d6ebff05`, run `47385404007`, success.
