@@ -1399,3 +1399,20 @@ beside the checkpoint at turn end. `session_log` lists this project's sessions o
 page, newest page first.
 
 Tests: `ToolOutputArchiveTest` (7), `SessionLogStoreTest` (6), plus the registry guards at 137 tools.
+
+
+### 2026-12-04 - Per-section budgets, the last roadmap item
+
+One cap answers "is the window full". It cannot answer "which part filled it", and it lets a single
+runaway section starve the others: a 20KB tool result can push out the instructions that say what the
+model may do. `SectionBudget` allocates the window up front - instructions 20%, tools 25%, history
+40%, tool results 10%, reserved 5% - with rounding drift given to `reserved` so no measured section is
+quietly handed extra room.
+
+The allocation is advisory by design. A section over its share is named, never truncated: dropping the
+instructions or the newest message to satisfy an allocation would be worse than being over. The
+context panel's existing rows gain only a "· over share" marker when a part has outgrown its own
+share; the rows, their order and their numbers are unchanged. `overShareLine` produces the same
+verdict for a log or a report.
+
+Tests: `SectionBudgetTest` (7).

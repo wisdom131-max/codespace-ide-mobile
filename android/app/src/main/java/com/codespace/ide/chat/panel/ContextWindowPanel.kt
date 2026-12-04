@@ -28,6 +28,7 @@ import androidx.compose.ui.window.Dialog
 import com.codespace.ide.chat.ui.ChatColors
 import com.codespace.ide.chat.ui.ChatTokens
 import com.codespace.ide.engine.ContextMeter
+import com.codespace.ide.engine.SectionBudget
 import kotlin.math.roundToInt
 
 /**
@@ -249,7 +250,14 @@ internal fun ContextWindowPanel(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            section.label,
+                            // OWNER ITEM (2026-12-04): a part that has outgrown its own share is
+                            // named here, so "which part is eating the window" is answered by the row
+                            // itself. The row, its order and its numbers are unchanged; only the
+                            // over-share case gains a marker.
+                            if (SectionBudget.overShare(
+                                    section.label, section.tokens, SectionBudget.sharesFor(window),
+                                )
+                            ) section.label + " · over share" else section.label,
                             color = colors.textSecondary,
                             fontSize = ChatTokens.FONT_SMALL.sp,
                         )
