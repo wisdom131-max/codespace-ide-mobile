@@ -70,7 +70,11 @@ class PortedRulesTest {
     @Test
     fun theModesThatCanWriteSaveWithoutBeingAsked() {
         for (mode in listOf(ChatMode.EDIT, ChatMode.AGENT)) {
-            assertTrue(mode.name, ChatModePrompts.instruction(mode).contains("Save as you go"))
+            val text = ChatModePrompts.instruction(mode)
+            assertTrue(mode.name, text.contains("Save as you go"))
+            // The rule must name the mechanism: a capability that is available but not described in
+            // the instruction is treated as unimplemented.
+            assertTrue(mode.name, text.contains("save_memory"))
         }
         // Ask is read-only: a save rule there would contradict its own constraint line, and Ask's
         // prompt sits on the tightest budget, so the rule is deliberately not charged to it.

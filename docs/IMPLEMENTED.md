@@ -1945,10 +1945,13 @@ instruction gap, not a storage gap.
 
 - Fix: `ChatModePrompts.SAVE_RULE` adds rule (5) - "Save as you go: record a decision, a finished
   step or a fact that will matter later, without waiting to be asked" - to EDIT and AGENT, asserted
-  by `PortedRulesTest.theModesThatCanWriteSaveWithoutBeingAsked`. Ask deliberately does NOT get it:
+  by `PortedRulesTest.theModesThatCanWriteSaveWithoutBeingAsked`. The rule NAMES its mechanism
+  (`save_memory`, which writes to `FactsStore.memoryDir` - the same store `FactRetrieval` reads and
+  `ChatSession.memoryBlockFor` injects) and names the fallback for when the tool was not offered,
+  because a save instruction without either would buy a `tool_search` round trip. Ask deliberately does NOT get it:
   its own constraint line says "propose changes, never apply them", so a save rule there would
-  contradict the mode, and Ask's prompt sits on the tightest budget of the three. Cost: 118 chars,
-  so ~30 tokens on every Edit and Agent send and nothing on Ask. The first cut put it in all three
+  contradict the mode, and Ask's prompt sits on the tightest budget of the three. Cost: 143 chars,
+  so ~36 tokens on every Edit and Agent send and nothing on Ask. The first cut put it in all three
   modes, which pushed the Ask prompt over its 5,000-character floor and failed
   `FactsPromptBudgetTest`; that test was right and the rule was scoped rather than the test moved.
 

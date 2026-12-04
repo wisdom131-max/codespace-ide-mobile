@@ -40,8 +40,19 @@ internal object ChatModePrompts {
      * never apply them"), so a save rule there would contradict the mode - and Ask's prompt sits on
      * the tightest budget of the three, which is the one place 120 extra characters are not free.
      */
-    const val SAVE_RULE: String = " (5) Save as you go: record a decision, a finished step or a fact " +
-        "that will matter later, without waiting to be asked."
+    /**
+     * The rule NAMES its mechanism, which is the owner's standing requirement: a capability that is
+     * available but not described in the instruction is treated as unimplemented. `save_memory`
+     * writes to `FactsStore.memoryDir`, the same store `FactRetrieval` reads and `ChatSession
+     * .memoryBlockFor` injects, so a fact saved this turn is in the next prompt.
+     *
+     * It also names the fallback, because `save_memory` is not in the core set: it is offered only
+     * when the request mentions remembering. Telling the model to save without saying what to do
+     * when the tool is absent would buy a `tool_search` round trip (a whole second request, which is
+     * exactly the quota cost this report is about) or a silent skip.
+     */
+    const val SAVE_RULE: String = " (5) Save as you go: record a decision or fact with save_memory " +
+        "when it is listed; otherwise state it in one line, without waiting to be asked."
 
     fun instruction(mode: ChatMode): String = when (mode) {
         ChatMode.ASK ->
