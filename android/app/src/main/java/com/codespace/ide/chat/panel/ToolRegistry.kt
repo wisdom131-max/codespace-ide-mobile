@@ -270,7 +270,8 @@ internal object ToolRegistry {
             name = "delete_memory",
             displayName = "Deleting a memory",
             description = "Delete one saved memory by key. There is no undo, so say what is being removed.",
-            schema = OBJ + ",\"required\":[\"key\"],\"properties\":{\"key\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"key\"],\"properties\":{\"key\":{\"type\":\"string\",\"description\":\"Exact key as read_memory " +
+                "showed it. Deleting is permanent; read first if unsure.\"}}}",
             modes = EXEC_MODES,
         ),
 
@@ -361,7 +362,9 @@ internal object ToolRegistry {
             name = "apply_patch",
             displayName = "Applying a patch",
             description = "Apply a unified diff to one file. Strict: every context line must match or nothing is changed.",
-            schema = OBJ + ",\"required\":[\"path\", \"patch\"],\"properties\":{\"path\":{\"type\":\"string\"}, \"patch\":{\"type\":\"string\"}}}" ,
+            schema = OBJ + ",\"required\":[\"path\", \"patch\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Project-relative path to an existing file.\"}," +
+                " \"patch\":{\"type\":\"string\",\"description\":\"Unified diff with @@ hunks. A " +
+                "patch with no hunk is refused and nothing is written.\"}}}" ,
             modes = WRITE_MODES,
         ),
         ToolSpec(
@@ -483,7 +486,9 @@ internal object ToolRegistry {
             name = "create_entity",
             displayName = "Creating a record",
             description = "Create a record in an app entity from a JSON object.",
-            schema = OBJ + ",\"required\":[\"entity\", \"data\"],\"properties\":{\"entity\":{\"type\":\"string\"},\"data\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"entity\", \"data\"],\"properties\":{\"entity\":{\"type\":\"string\",\"description\":\"Entity name, a single name with no paths.\"}," +
+                "\"data\":{\"type\":\"string\",\"description\":\"A JSON object AS A STRING, field " +
+                "names matching the entity.\"}}}",
             modes = EXEC_MODES,
         ),
         ToolSpec(
@@ -499,7 +504,11 @@ internal object ToolRegistry {
             name = "update_entity",
             displayName = "Updating records",
             description = "Update records matching a filter with the given fields.",
-            schema = OBJ + ",\"required\":[\"entity\", \"filter\", \"data\"],\"properties\":{\"entity\":{\"type\":\"string\"},\"filter\":{\"type\":\"string\"},\"data\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"entity\", \"filter\", \"data\"],\"properties\":{\"entity\":{\"type\":\"string\",\"description\":\"Entity name, no paths.\"}," +
+                "\"filter\":{\"type\":\"string\",\"description\":\"JSON object of field/value pairs; " +
+                "a record is updated only when ALL match exactly.\"}," +
+                "\"data\":{\"type\":\"string\",\"description\":\"JSON object AS A STRING of the " +
+                "fields to change. Fields not named are left alone.\"}}}",
             modes = EXEC_MODES,
         ),
         ToolSpec(
@@ -521,7 +530,11 @@ internal object ToolRegistry {
             name = "schedule_task",
             displayName = "Scheduling a task",
             description = "Schedule a recurring command with cron syntax in the current project.",
-            schema = OBJ + ",\"required\":[\"name\", \"cron\", \"command\"],\"properties\":{\"name\":{\"type\":\"string\"},\"cron\":{\"type\":\"string\"},\"command\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"name\", \"cron\", \"command\"],\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"Task name. cancel_task takes exactly this name.\"}," +
+                "\"cron\":{\"type\":\"string\",\"description\":\"Five-field cron expression, e.g. " +
+                "0 9 * * 1-5 for 09:00 on weekdays.\"}," +
+                "\"command\":{\"type\":\"string\",\"description\":\"Shell command run in the project " +
+                "that is open now, not wherever the user is later.\"}}}",
             modes = EXEC_MODES,
         ),
         ToolSpec(
@@ -1320,8 +1333,10 @@ internal object ToolRegistry {
             displayName = "Moving a file",
             description = "Move or rename a file or directory. Refuses to overwrite an existing " +
                 "destination unless overwrite is true.",
-            schema = OBJ + ",\"required\":[\"from\",\"to\"],\"properties\":{\"from\":{\"type\":\"string\"}" +
-                ",\"to\":{\"type\":\"string\"},\"overwrite\":{\"type\":\"boolean\"}}}",
+            schema = OBJ + ",\"required\":[\"from\",\"to\"],\"properties\":{\"from\":{\"type\":\"string\",\"description\":\"Project-relative source path.\"}" +
+                ",\"to\":{\"type\":\"string\",\"description\":\"Project-relative destination path.\"}" +
+                ",\"overwrite\":{\"type\":\"boolean\",\"description\":\"False refuses when the " +
+                "destination exists.\"}}}",
             modes = WRITE_MODES,
         ),
         ToolSpec(

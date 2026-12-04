@@ -8932,3 +8932,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-04 | Red fix: `FakeLimitEndToEndTest` allowance derived from the measured system prompt (24,293 chars) instead of a stale 24,000 pin | `FakeLimitEndToEndTest` |
 | 2026-12-04 | Four weak descriptions rewritten from their executors (delete_skill, cancel_task, delete_entity, test_failure) with their arguments described; catalogue 23,379 of 23,500 | `ToolRegistry.kt` |
 | 2026-12-04 | Argument descriptions for the four highest-risk tools; catalogue tripwire raised to 25,000 (measured 23,843); Agent prompt 8,651 -> 9,558 (+10.5%) | `ToolRegistry.kt`, `ToolDocBudgetTest` |
+| 2026-12-04 | Six more mutating tools described (delete_memory, move_path, schedule_task, create_entity, update_entity, apply_patch); catalogue 24,482, Agent prompt unchanged at 9,558 | `ToolRegistry.kt` |

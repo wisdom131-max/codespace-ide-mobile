@@ -1564,3 +1564,26 @@ tools the lean offer actually includes.
 Measured cost of the descriptions that DO reach a send: +907 chars on the Agent prompt (8,651 ->
 9,558), about +10.5%, for four tools. That is the targeted trade the report argued for, not the +27%
 blanket figure.
+
+
+### 2026-12-04 - Six more mutating tools described; the per-send cost is zero for these
+
+Second batch of targeted argument descriptions, each read from its executor first:
+
+- `delete_memory`: `key` is the exact key `read_memory` showed, and deleting is permanent.
+- `move_path`: both paths project-relative, and `overwrite` defaults to false, so an existing
+  destination is refused rather than replaced.
+- `schedule_task`: `cron` is five fields with a worked example, `command` runs in the project open at
+  schedule time (not wherever the user is later), and `name` is what `cancel_task` takes.
+- `create_entity` / `update_entity`: `data` is a JSON object AS A STRING, which is the shape a model
+  gets wrong first; `update_entity.filter` carries the same exact-match rule `delete_entity` does.
+- `apply_patch`: a unified diff with @@ hunks, and a patch with no hunk is refused with nothing
+  written.
+
+Measured: catalogue 23,843 -> 24,482 chars, Agent prompt unchanged at 9,558. That second number is
+the interesting one: none of these six tools is in the Agent lean offer, so their descriptions cost
+nothing per send and only the catalogue grew. The targeted approach is paying for itself in exactly
+the way the report predicted.
+
+Headroom under the 25,000 tripwire is now 518 chars, about four more arguments. The next batch must
+either trim an over-long description or raise the tripwire deliberately again.
