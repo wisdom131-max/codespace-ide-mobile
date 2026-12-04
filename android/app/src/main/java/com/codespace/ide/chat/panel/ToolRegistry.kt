@@ -57,8 +57,13 @@ internal object ToolRegistry {
             displayName = "Running a command",
             description = "Run a shell command inside the Ubuntu session. Returns the combined " +
                 "output text; it does not report an exit code. Changes nothing outside the project.",
-            schema = OBJ + ",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\"}," +
-                "\"workdir\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"command\"],\"properties\":{" +
+                // OWNER ITEM (2026-12-04): it runs inside the Ubuntu session, not on the Android
+                // host, and it reports no exit code - both facts change how a model reads a result.
+                "\"command\":{\"type\":\"string\",\"description\":\"Shell command run in the " +
+                "Ubuntu session, not on the Android host.\"}," +
+                "\"workdir\":{\"type\":\"string\",\"description\":\"Guest-side working " +
+                "directory, e.g. /root/project. Omit to use the session's current directory.\"}}}",
             modes = EXEC_MODES,
         ),
         ToolSpec(
@@ -74,8 +79,14 @@ internal object ToolRegistry {
             displayName = "Writing a file",
             description = "Write a file. In Edit mode the write is STAGED for review and nothing " +
                 "touches disk until the user applies it; in Agent mode it writes behind the approval gate.",
-            schema = OBJ + ",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\"}," +
-                "\"content\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"path\",\"content\"],\"properties\":{" +
+                // OWNER ITEM (2026-12-04): the two questions a model gets wrong here are whether
+                // content replaces the whole file and whether a missing file is created.
+                "\"path\":{\"type\":\"string\",\"description\":\"Project-relative path. " +
+                "Missing parent folders are created.\"}," +
+                "\"content\":{\"type\":\"string\",\"description\":\"The file's ENTIRE new " +
+                "contents. This replaces the file, it does not append; use replace_string_in_file " +
+                "for a partial change.\"}}}",
             modes = WRITE_MODES,
         ),
         // VS Code parity (verified against microsoft/vscode-copilot-chat
@@ -90,8 +101,16 @@ internal object ToolRegistry {
             description = "Replace ONE exact string in an existing file. old_string must match " +
                 "exactly one place, or set replace_all. Cheaper and safer than rewriting a whole file.",
             schema = OBJ + ",\"required\":[\"path\",\"old_string\",\"new_string\"],\"properties\":{" +
-                "\"path\":{\"type\":\"string\"},\"old_string\":{\"type\":\"string\"}," +
-                "\"new_string\":{\"type\":\"string\"},\"replace_all\":{\"type\":\"boolean\"}}}",
+                // OWNER ITEM (2026-12-04): the failure mode here is old_string matching zero or many
+                // places, so both the requirement and the escape hatch are stated.
+                "\"path\":{\"type\":\"string\",\"description\":\"Project-relative path to an " +
+                "existing file.\"}," +
+                "\"old_string\":{\"type\":\"string\",\"description\":\"Text to find, including " +
+                "its indentation. Must match exactly ONE place unless replace_all is true.\"}," +
+                "\"new_string\":{\"type\":\"string\",\"description\":\"Replacement text. " +
+                "Empty string deletes the match.\"}," +
+                "\"replace_all\":{\"type\":\"boolean\",\"description\":\"True replaces every " +
+                "match instead of requiring a single one.\"}}}",
             modes = WRITE_MODES,
         ),
         ToolSpec(
@@ -141,7 +160,9 @@ internal object ToolRegistry {
             name = "git_commit_push",
             displayName = "Committing and pushing",
             description = "Stage the files you name, commit with this message, then push. Staging, the commit and the push are each confirmed separately, and a push to main or master needs a second confirmation. Never stages the whole tree.",
-            schema = OBJ + ",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"},\"paths\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Repository-relative paths to stage. Omit to stage the tracked files that actually changed.\"},\"repo_dir\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"The commit message. You write it; " +
+                "it is not generated from the diff.\"},\"paths\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Repository-relative paths to stage. Omit to stage the tracked files that actually changed.\"},\"repo_dir\":{\"type\":\"string\",\"description\":\"Repository root. Omit to use the open " +
+                "project.\"}}}",
             modes = EXEC_MODES,
         ),
         ToolSpec(

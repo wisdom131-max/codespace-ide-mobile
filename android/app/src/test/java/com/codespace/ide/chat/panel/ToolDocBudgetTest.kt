@@ -65,7 +65,14 @@ class ToolDocBudgetTest {
         // trimming both descriptions. Same rule as the two raises above: this is the catalogue, which
         // is documentation and the /tools view and is never sent; the PROMPT budget is unchanged, so
         // none of this reached a request.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 23500)
+        // 2026-12-04: raised from 23,500 to 25,000 for ARGUMENT descriptions, measured at 23,843.
+        // This is the deliberate raise the previous entry said the next batch would need: four
+        // high-risk tools (write_file, replace_string_in_file, git_commit_push, run_command) now
+        // explain the arguments a model gets wrong, which is the fix for 115 tools that explained
+        // none. The catalogue is documentation and is never sent; the PROMPT budget below is what
+        // the provider receives and it is asserted separately, so this growth cannot reach a request
+        // beyond the tools the lean offer actually includes.
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 25000)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

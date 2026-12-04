@@ -1539,3 +1539,28 @@ Each was read from its executor first, so the description states what the code a
 Catalogue size after: 23,379 chars, 121 under the 23,500 tripwire. That headroom is now the binding
 constraint on description work: the next batch must either trim elsewhere or raise the tripwire
 deliberately. Recorded here so the next session does not discover it by going red.
+
+
+### 2026-12-04 - The highest-risk arguments described, and the tripwire raised deliberately
+
+`docs/ARGUMENT-DESCRIPTIONS.md` recommended targeted descriptions over blanket coverage, on the
+arguments where a wrong value costs a round trip. Four tools got them:
+
+- `write_file`: `content` is the ENTIRE new file and replaces rather than appends; `path` says missing
+  parent folders are created.
+- `replace_string_in_file`: `old_string` must match exactly one place unless `replace_all`; empty
+  `new_string` deletes the match; `replace_all` is the escape hatch.
+- `git_commit_push`: `message` is written by the model, not generated from the diff; `repo_dir`
+  defaults to the open project.
+- `run_command`: the command runs in the Ubuntu session, not the Android host; `workdir` is a
+  guest-side path.
+
+Catalogue 23,379 -> 23,843 chars, past the 23,500 tripwire, so it was raised to 25,000 with the
+measurement recorded in the test - the deliberate raise the previous entry said this batch would need.
+The PROMPT budget is asserted separately and is what the provider receives: measured 9,558 chars for
+Agent after this change, against the 12,500 cap, so the growth that reaches a request is bounded by the
+tools the lean offer actually includes.
+
+Measured cost of the descriptions that DO reach a send: +907 chars on the Agent prompt (8,651 ->
+9,558), about +10.5%, for four tools. That is the targeted trade the report argued for, not the +27%
+blanket figure.
