@@ -43,9 +43,18 @@ internal object ChatInstructions {
      */
     fun toolsetLine(sendTools: Boolean, visible: Int, total: Int): String {
         if (!sendTools) return ""
-        if (visible >= total) return ""
-        return "\nTool set for this task: " + visible + " of " + total +
-            " mode-allowed tools are described below. The rest exist and can be loaded.\n"
+        val line = if (visible >= total)
+            "\nTool set for this task: all " + visible + " mode-allowed tools are described below."
+        else
+            "\nTool set for this task: " + visible + " of " + total +
+                " mode-allowed tools are described below. The rest exist and can be loaded."
+        // OWNER REPORT (2026-12-04): asked how many tools it had loaded, the copilot answered with
+        // the design targets (30, 12, 21) instead of its own list. Nothing in the prompt said its
+        // count out loud - the line only appeared when something was withheld - while the project
+        // notes it can read do state the targets. The line is now always emitted, states the exact
+        // number, and names itself as the answer to that question.
+        return line + " If the owner asks how many tools you have, answer from this line, " +
+            "not from project notes.\n"
     }
 
     /**

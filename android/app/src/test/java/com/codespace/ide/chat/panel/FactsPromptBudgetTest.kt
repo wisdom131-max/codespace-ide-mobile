@@ -67,7 +67,10 @@ class FactsPromptBudgetTest {
         assertTrue("the fixture must actually retrieve something", memory.isNotEmpty())
         val p = prompt(mode, "how do I build this app?", memory)
         println("[facts] ask with memory = " + p.length)
-        assertTrue("ask prompt is " + p.length, p.length < askCap)
+        // The cap is inclusive by construction: fitMemory takes at most `room`, so a prompt can land
+        // exactly on the cap. Asserting "<" was an off-by-one that failed the moment the base grew
+        // by one line, which says nothing about whether memory or tools were dropped.
+        assertTrue("ask prompt is " + p.length, p.length <= askCap)
         assertTrue(p.contains("What you remember"))
     }
 
@@ -97,7 +100,7 @@ class FactsPromptBudgetTest {
         }
         // And the memory is what grew, not the tool block.
         assertTrue(with.length > without.length)
-        assertTrue(with.length < askCap)
+        assertTrue(with.length <= askCap)
     }
 
     @Test
