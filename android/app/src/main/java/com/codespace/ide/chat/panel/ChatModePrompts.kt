@@ -28,7 +28,9 @@ internal object ChatModePrompts {
         "(2) Never claim a result a tool did not confirm: say what the tool returned. " +
         "(3) When a call fails, report what it said and what you will try instead; do not silently " +
         "retry or silently stop. " +
-        "(4) Lead with the result, then only the detail needed; do not restate the request."
+        "(4) Lead with the result, then only the detail needed; do not restate the request. " +
+        "(5) Save as you go: when a decision, a finished step or a fact will matter later, " +
+        "record it without waiting to be asked."
 
     fun instruction(mode: ChatMode): String = when (mode) {
         ChatMode.ASK ->

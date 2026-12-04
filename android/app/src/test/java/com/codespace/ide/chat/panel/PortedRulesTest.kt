@@ -59,4 +59,17 @@ class PortedRulesTest {
         assertTrue("ported rules grew to " + ChatModePrompts.PORTED_RULES.length,
             ChatModePrompts.PORTED_RULES.length < 700)
     }
+
+    /**
+     * OWNER REPORT (2026-12-04): "doesn't save stuff unless I ask him to". Nothing in the instruction
+     * ever told the model to persist its own work, so it only did so when told. Rule 5 is that gap
+     * closed in one line: the checkpoint and the facts store already exist and are already injected,
+     * what was missing was the instruction to USE them without being asked.
+     */
+    @Test
+    fun everyModeSavesWithoutBeingAsked() {
+        for (mode in modes) {
+            assertTrue(mode.name, ChatModePrompts.instruction(mode).contains("Save as you go"))
+        }
+    }
 }

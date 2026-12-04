@@ -1901,3 +1901,68 @@ Evidence class: the defects are established from source plus the recording; the 
 unit-tested and CI-verified; none is device-verified. The `oneOf at '/' not met` rejection is a
 provider-side schema complaint that has not been reproduced against the request this app builds, so
 it stays open rather than being called solved.
+
+### 2026-12-04 (later) - What the copilot is actually given: tools, instructions, memory, and where the rate limit comes from
+
+The owner asked five questions that were answered by reading the code, not by asking the model, plus
+one fix. The questions and the answers, each with the file that decides it.
+
+**How many tools are loaded, per mode.** Nothing is "loaded on start". At each send `ToolOffer.plan`
+picks an offer and the offer is what is advertised; the rest stay reachable through `tool_search`.
+Measured from `ToolRegistry.kt` (136 specs, 6 of them `modes = NONE` and never exposed) and
+`ToolMeta.kt`:
+
+| mode | mode-allowed | core (always offered) | cap (core + relevance slots) |
+|---|---|---|---|
+| Ask | 63 | 9 | 12 |
+| Edit | 100 | 15 | 21 |
+| Agent | 130 | 24 | 30 |
+
+So the copilot's own answer, "30 in Agent", was right and so was the owner's "24": 24 is the core
+set and 30 is the ceiling once relevance fills the six spare slots. The declaration payload those
+core sets cost, measured as description + schema per tool: Ask 1,593 chars (~398 tokens), Edit 3,497
+(~874), Agent 6,536 (~1,634). A full Agent offer of 30 is larger again, by whatever the six extra
+tools weigh.
+
+**Does it read the instructions at all.** It is given them: `ChatSession` composes one instruction
+per send (`buildInstruction` -> `ChatInstructions.build`) and hands it to `EngineConfig
+.systemInstruction`, and every adapter puts it in the provider's own system slot - `OpenAIAdapter`
+as a system message, `AnthropicAdapter` as the top-level `system` field, `GeminiAdapter` as
+`systemInstruction`. What the instruction contains is three mode sentences, four ported rules, one
+constraint line, the orientation block, the request anchor, the tool protocol, the toolset line, the
+connector paragraph, the failure paragraph, the workspace block, then the plan/checkpoint/identity
+blocks. The facts block is the only part that can be silently dropped: `ChatInstructions.build`
+gives memory `capFor(mode) - base - reminder - blocks`, and a base at the cap leaves no room. On
+Agent the base sits well under the 12,500 cap, so this is a boundary case rather than the everyday
+cause of anything.
+
+**Does it save anything on its own.** Partly. `MemoryExtraction` runs off every user message of 12+
+characters and promotes a statement shaped like a preference, decision, rule or project fact into the
+facts store - so what the OWNER says is captured automatically. What the COPILOT does is not: its
+own progress reaches disk only through the per-turn checkpoint and only if it writes one, and nothing
+in the instruction told it to. That is the "doesn't save stuff unless I ask" report, and it was an
+instruction gap, not a storage gap.
+
+- Fix: `ChatModePrompts.PORTED_RULES` gains rule (5) - "Save as you go: when a decision, a finished
+  step or a fact will matter later, record it without waiting to be asked" - in all three modes,
+  asserted by `PortedRulesTest.everyModeSavesWithoutBeingAsked`. Cost: the block goes 444 -> 565
+  chars, so ~30 tokens on every send. The tripwire stays at 700.
+
+**Is the splice related to forgetting.** Yes, in a bounded way. `ContextSplice.plan` keeps the last
+10 messages and drops older ones from the wire; what leaves is summarised by the ledger at
+`ConversationSummary.MAX_LINE_CHARS` (240) per dropped message and re-injected at the head, and the
+newest checkpoint digest rides every prompt as "WHERE THIS WORK STANDS". So an instruction the owner
+gave eleven messages ago survives only as a 240-character line, and only if the summary renders it.
+The message count is the trigger by design (the same number Base44 uses), so this is a known
+trade-off rather than a defect; what it does not do is keep a standing rule verbatim.
+
+**Why the rate limit arrives so fast, and why it follows into a new session.** Two facts, both
+verifiable in code. First, `ProviderRetry` is consulted for what to TELL the owner only - nothing is
+re-sent automatically, so a refused request costs exactly one request, and the six attempts in the
+owner's recording were the Retry control. Second, a new session inherits nothing from the app: the
+learned limit lives in `ChatEngineImpl.learnedLimitChars`, a per-engine map keyed by base URL and
+model, and it is only set when a provider says the prompt was too large. What a new session does
+inherit is the provider's own accounting, which counts tokens per key per minute, not per session -
+so one Agent send at roughly 6,500 characters of tool declarations plus the instruction and the
+workspace block can consume a whole minute's allowance on a small free tier, and the next send, in
+any session, is refused. The lever is therefore the size of a send, not the session.
