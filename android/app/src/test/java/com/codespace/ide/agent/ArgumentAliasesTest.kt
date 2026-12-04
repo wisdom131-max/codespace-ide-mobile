@@ -124,7 +124,13 @@ class ArgumentAliasesTest {
     fun `every key survives normalisation`() {
         val original = args("file_path" to "a.txt", "content" to "x", "extra" to 1, "flag" to false)
         val out = ArgumentAliases.normalise("write_file", original)
-        assertTrue(original.length() == out.length())
-        assertTrue(out.length() == 4)
+        val keys = original.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            assertTrue("key $key was dropped", out.has(key))
+        }
+        // The alias adds exactly one canonical key and removes nothing.
+        assertTrue(out.has("path"))
+        assertTrue(out.length() == original.length() + 1)
     }
 }
