@@ -36,7 +36,7 @@ class ToolDocBudgetTest {
                 wsBlock = "", mcpDocs = "", nativeToolWire = true)
             println("[comp] " + mode + " offered=" + offer.names.size + "/" + offer.total +
                 " prompt=" + prompt.length)
-            val cap = if (mode == ChatMode.ASK) 5000 else 12500
+            val cap = if (mode == ChatMode.ASK) 5600 else 12500
             assertTrue(mode.label + " prompt must stay under " + cap + " chars: " + prompt.length,
                 prompt.length < cap)
             // A prompt that quietly grew to the whole catalogue is the exact defect this guards.

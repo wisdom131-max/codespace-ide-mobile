@@ -17,7 +17,7 @@ import org.junit.Test
 class Wave1PromptBudgetTest {
 
     private val groupA = listOf("json_query", "csv_parse", "base64_codec")
-    private val askCap = 5000
+    private val askCap = 5600 // PromptBudget.ASK_FLOOR
     private val agentCap = 12500
 
     @Before

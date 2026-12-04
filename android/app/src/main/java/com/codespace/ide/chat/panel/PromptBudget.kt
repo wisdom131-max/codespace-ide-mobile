@@ -28,7 +28,17 @@ internal object PromptBudget {
 
     private const val ASK_FRACTION = 0.12
     private const val AGENT_FRACTION = 0.25
-    private const val ASK_FLOOR = 5_000
+    /**
+     * DEVICE REPORT (2026-12-04): the floor must leave room for something other than the fixed
+     * prompt. Ask's fixed text (mode rules, the tool protocol, the connector and failure paragraphs)
+     * grew to within a few dozen characters of 5,000, so `fitMemory` was handed a negative room and
+     * returned "" - the remembered facts were silently dropped from every Ask prompt while the tests
+     * that only measured the total still passed. 5,600 is the fixed prompt plus ~450 for memory.
+     *
+     * This costs nothing on a real provider: the floor only binds below a ~11.7k-token window
+     * (0.12 * window * 4 >= 5,600), and every window at or above that is capped by the ceiling.
+     */
+    private const val ASK_FLOOR = 5_600
     private const val ASK_CEILING = 8_000
     private const val AGENT_FLOOR = 12_500
     private const val AGENT_CEILING = 24_000

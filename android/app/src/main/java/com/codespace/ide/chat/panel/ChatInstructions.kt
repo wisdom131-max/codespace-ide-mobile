@@ -21,7 +21,7 @@ package com.codespace.ide.chat.panel
 internal object ChatInstructions {
 
     /** The measured caps the budget tests assert. Ask is tight; everything else is generous. */
-    const val ASK_CAP = 5000
+    const val ASK_CAP = 5600 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
     const val AGENT_CAP = 12500
 
     fun capFor(mode: ChatMode): Int =

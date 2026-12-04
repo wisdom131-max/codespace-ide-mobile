@@ -21,7 +21,10 @@ import org.junit.Test
  */
 class FactsPromptBudgetTest {
 
-    private val askCap = 5000
+    private val askCap = 5600 // PromptBudget.ASK_FLOOR: fixed prompt plus room for memory
+
+    /** Below this the memory block is not a block: it is a truncated fragment or nothing. */
+    private val MIN_MEMORY_ROOM = 400
     private val agentCap = 12500
 
     @Before
@@ -101,6 +104,25 @@ class FactsPromptBudgetTest {
         // And the memory is what grew, not the tool block.
         assertTrue(with.length > without.length)
         assertTrue(with.length <= askCap)
+    }
+
+    /**
+     * The regression that made 2026-12-04's build red: the fixed prompt grew past the cap, so
+     * `fitMemory` got a negative room and dropped every fact. The total-only assertions above all
+     * passed while that happened, because a prompt with no memory is still a legal prompt.
+     *
+     * This one asserts the ROOM, and its message carries the measured length so the next run says
+     * how much slack is really left instead of making it a guess.
+     */
+    @Test
+    fun askLeavesRoomForMemoryBelowTheCap() {
+        val mode = ChatMode.ASK
+        ToolLoadout.beginTask(mode)
+        val without = prompt(mode, "build the app", "")
+        val room = askCap - without.length
+        assertTrue("ask fixed prompt is " + without.length + " chars, leaving " + room +
+            " for memory; at least " + MIN_MEMORY_ROOM + " is required or facts are dropped",
+            room >= MIN_MEMORY_ROOM)
     }
 
     @Test
