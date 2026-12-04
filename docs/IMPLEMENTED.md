@@ -1888,11 +1888,14 @@ limit was learned the whole conversation was dropped, which is the "switching pr
 copilot forget everything" report. `fixedRequestChars` now subtracts the instruction plus the
 declarations, measured the same way `ContextMeter` measures them.
 
-**Recorded, not fixed: the 429 retry loop.** The recording shows the same turn retried six times
-with waits of 4 to 35 seconds, each attempt a full request. That is the amplifier behind "tokens
-quickly rate limited": a refused request costs a whole send and produces another card. What the
-provider's `retry-after` is honoured against, and how many attempts one turn may make, is the next
-piece of work; it is not changed here.
+**Recorded, not fixed: what a 429 costs.** The recording shows the same turn attempted six times,
+the provider's own wait climbing 4s, 27s, 35s, 15s, 10s, each attempt a full request and another
+card. Checked before writing this down: the only AUTOMATIC retry in the code is the opt-in key
+failover for auth and credits rejections (`RETRY_SCHEDULED`, guarded by `failoverOptIn`), so those
+attempts came from the Retry control, not from a loop the app ran by itself. The amplifier is
+therefore that a refused request costs a whole send and leaves a card; there is no cheap retry and no
+budget spent by the refusals themselves. Whether Retry should reuse the exact refused payload instead
+of re-asking the turn is the next piece of work and is not changed here.
 
 Evidence class: the defects are established from source plus the recording; the fixes are
 unit-tested and CI-verified; none is device-verified. The `oneOf at '/' not met` rejection is a
