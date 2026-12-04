@@ -8934,3 +8934,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-04 | Argument descriptions for the four highest-risk tools; catalogue tripwire raised to 25,000 (measured 23,843); Agent prompt 8,651 -> 9,558 (+10.5%) | `ToolRegistry.kt`, `ToolDocBudgetTest` |
 | 2026-12-04 | Six more mutating tools described (delete_memory, move_path, schedule_task, create_entity, update_entity, apply_patch); catalogue 24,482, Agent prompt unchanged at 9,558 | `ToolRegistry.kt` |
 | 2026-12-04 | Connector tools described; first attempt breached the 25,000 tripwire at 25,248 and was compacted to 24,937 rather than raising the limit again | `ToolRegistry.kt` |
+| 2026-12-04 | `docs/ARGUMENTS-TODO.md`: all 104 tools with bare arguments and their 233 arguments enumerated by parsing every spec; 6 hidden no-schema specs identified | `docs/ARGUMENTS-TODO.md` |
