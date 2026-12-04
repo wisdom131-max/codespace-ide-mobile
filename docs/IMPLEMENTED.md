@@ -1519,3 +1519,23 @@ storm.
 
 Worth recording as a cost fact rather than a test detail: the Agent system prompt alone is 24,293
 chars, about 6,073 tokens, charged on every send.
+
+
+### 2026-12-04 - The four weak descriptions rewritten, with their arguments
+
+Each was read from its executor first, so the description states what the code actually does:
+
+- `delete_skill` (29 -> 175 chars): names it as permanent with no undo, and says it returns
+  "Deleted skill <name>" or that no skill has that name. `name` now says it is the exact name
+  `list_skills` showed.
+- `cancel_task` (32 -> 205): a cancel REMOVES the task rather than pausing it, which the old text did
+  not distinguish. `name` says it is the exact name `list_tasks` showed.
+- `delete_entity` (42 -> 232): the filter is exact-match per key with no partial or wildcard matching,
+  and the call returns how many records went. That is the part a model gets wrong and deletes more
+  than it meant to.
+- `test_failure` (45 -> 210): says where the data comes from, what it returns, and that "no run
+  recorded" is said plainly rather than looking like a pass.
+
+Catalogue size after: 23,379 chars, 121 under the 23,500 tripwire. That headroom is now the binding
+constraint on description work: the next batch must either trim elsewhere or raise the tripwire
+deliberately. Recorded here so the next session does not discover it by going red.

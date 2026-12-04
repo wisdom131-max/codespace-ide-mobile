@@ -484,8 +484,14 @@ internal object ToolRegistry {
         ToolSpec(
             name = "delete_entity",
             displayName = "Deleting records",
-            description = "Delete records matching a filter. No undo.",
-            schema = OBJ + ",\"required\":[\"entity\", \"filter\"],\"properties\":{\"entity\":{\"type\":\"string\"},\"filter\":{\"type\":\"string\"}}}",
+            // OWNER ITEM (2026-12-04): was 42 chars and did not say how the filter works or what
+            // comes back, which is how a model deletes more than it meant to.
+            description = "Delete records whose fields match every key in filter. Exact match per " +
+                "key, no partial or wildcard matching, no undo. Returns how many records were deleted.",
+            schema = OBJ + ",\"required\":[\"entity\", \"filter\"],\"properties\":{" +
+                "\"entity\":{\"type\":\"string\",\"description\":\"Entity name, a single name with no paths.\"}," +
+                "\"filter\":{\"type\":\"string\",\"description\":\"JSON object of field/value pairs. " +
+                "A record is deleted only when ALL of them match exactly.\"}}}",
             modes = EXEC_MODES,
         ),
 
@@ -507,8 +513,11 @@ internal object ToolRegistry {
         ToolSpec(
             name = "cancel_task",
             displayName = "Cancelling a scheduled task",
-            description = "Cancel a scheduled task by name.",
-            schema = OBJ + ",\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"}}}",
+            // OWNER ITEM (2026-12-04): was 32 chars. A cancel is not a pause: the task is removed.
+            description = "Cancel a scheduled task by name and stop its future runs. The task is " +
+                "removed, not paused. Returns 'Cancelled task: <name>', or says no task has that name.",
+            schema = OBJ + ",\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"," +
+                "\"description\":\"Exact task name as list_tasks showed it.\"}}}",
             modes = EXEC_MODES,
         ),
 
@@ -542,7 +551,11 @@ internal object ToolRegistry {
         ToolSpec(
             name = "test_failure",
             displayName = "Reading test failures",
-            description = "Failures and messages from the last test run.",
+            // OWNER ITEM (2026-12-04): was 45 chars. This is the entry point to a debugging loop,
+            // so it says where the data comes from and what it returns when nothing has run.
+            description = "Read the failures and messages from the last recorded test run: counts " +
+                "first, then each failing test id with its state. Says plainly when no run has been " +
+                "recorded, instead of looking like a pass.",
             schema = OBJ + ",\"properties\":{}}",
             modes = READ_ALL,
         ),
@@ -792,8 +805,12 @@ internal object ToolRegistry {
         ToolSpec(
             name = "delete_skill",
             displayName = "Deleting a skill",
-            description = "Delete a saved skill by name.",
-            schema = OBJ + ",\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"}}}",
+            // OWNER ITEM (2026-12-04): was 29 chars. Says what it destroys, that there is no undo,
+            // and what it returns, because a model must not call it to "check" a skill.
+            description = "Delete a saved skill file by name. Permanent: the file is removed, there " +
+                "is no undo. Returns 'Deleted skill <name>', or says no skill has that name.",
+            schema = OBJ + ",\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"," +
+                "\"description\":\"Exact skill name as list_skills showed it.\"}}}",
             modes = WRITE_MODES,
         ),
         // --- Wave 1 Group A (owner approval 2026-11-11): data in, answer out ---
