@@ -1642,3 +1642,30 @@ cannot silently fall through.
 48 tools are entirely easy, 25 have a medium argument, 31 have at least one hard argument. The suggested
 order is the 36 hard arguments first, then medium only for tools actually offered in the mode in use,
 then easy last or never.
+
+
+### 2026-12-04 - Tool documentation compared against VS Code, Copilot, Continue, Cline, Zed and MCP
+
+`docs/TOOL-DESCRIPTION-PRACTICES.md` records what each implementation actually does, read from source
+on the day rather than recalled:
+
+- VS Code core splits `userDescription` from a required `modelDescription` and decides availability
+  with a `when: ContextKeyExpression` (`languageModelToolsService.ts:52-62`), which is the same idea as
+  VN Code's `modes` but expressed as a predicate.
+- Copilot describes every argument inline in `inputSchema`, stating the value and then the condition
+  for using it ("Only use this if the file is too large to read at once"), and groups tools with
+  `tags`.
+- Continue adds `systemMessageDescription` with a literal `exampleArgs` call, the cheapest worked
+  example of the six.
+- Cline writes corrective argument text ("never emit a range as its own array element") and tolerates
+  wrong argument names (`file_path` normalised to `path`), plus `retryable`/`maxRetries`/`timeoutMs`.
+- Zed puts behavioural rules in the tool doc comment ("Do NOT retry reading the same file without line
+  numbers"), documentation written from observed mistakes.
+- MCP's floor is name, description, `inputSchema` with per-property descriptions, and untrusted
+  annotations.
+
+Measured on my own 68 tools: 57 of 57 sampled arguments described, 315 chars average description
+against VN Code's 153, 9 of 12 stating when to use, 3 of 12 stating return values.
+
+The ranked recommendation puts alias tolerance first because it costs no prompt characters and removes
+a whole class of failed call, then behavioural rules, then descriptions on hard arguments only.

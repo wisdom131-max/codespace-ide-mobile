@@ -8936,3 +8936,4 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-04 | Connector tools described; first attempt breached the 25,000 tripwire at 25,248 and was compacted to 24,937 rather than raising the limit again | `ToolRegistry.kt` |
 | 2026-12-04 | `docs/ARGUMENTS-TODO.md`: all 104 tools with bare arguments and their 233 arguments enumerated by parsing every spec; 6 hidden no-schema specs identified | `docs/ARGUMENTS-TODO.md` |
 | 2026-12-04 | `docs/ARGUMENTS-BY-DIFFICULTY.md`: 233 arguments bucketed easy 152 / medium 45 / hard 36 by an explicit name mapping that asserts full coverage; 31 tools carry a hard argument | `docs/ARGUMENTS-BY-DIFFICULTY.md` |
+| 2026-12-04 | `docs/TOOL-DESCRIPTION-PRACTICES.md`: VS Code, Copilot, Continue, Cline, Zed and MCP tool-documentation practices read from source, compared with VN Code's ToolSpec and my own 68 tools | `docs/TOOL-DESCRIPTION-PRACTICES.md` |
