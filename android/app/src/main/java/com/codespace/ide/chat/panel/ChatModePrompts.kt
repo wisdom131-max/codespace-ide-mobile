@@ -28,9 +28,20 @@ internal object ChatModePrompts {
         "(2) Never claim a result a tool did not confirm: say what the tool returned. " +
         "(3) When a call fails, report what it said and what you will try instead; do not silently " +
         "retry or silently stop. " +
-        "(4) Lead with the result, then only the detail needed; do not restate the request. " +
-        "(5) Save as you go: when a decision, a finished step or a fact will matter later, " +
-        "record it without waiting to be asked."
+        "(4) Lead with the result, then only the detail needed; do not restate the request."
+
+    /**
+     * OWNER REPORT (2026-12-04): "doesn't save stuff unless I ask him to". Nothing in the instruction
+     * ever told the model to persist its own work, so it only did when told. The checkpoint and the
+     * facts store already exist and are already injected; what was missing was the instruction to
+     * use them unprompted.
+     *
+     * EDIT and AGENT only, on purpose. Ask is read-only by its own constraint line ("propose changes,
+     * never apply them"), so a save rule there would contradict the mode - and Ask's prompt sits on
+     * the tightest budget of the three, which is the one place 120 extra characters are not free.
+     */
+    const val SAVE_RULE: String = " (5) Save as you go: record a decision, a finished step or a fact " +
+        "that will matter later, without waiting to be asked."
 
     fun instruction(mode: ChatMode): String = when (mode) {
         ChatMode.ASK ->
@@ -41,12 +52,13 @@ internal object ChatModePrompts {
             "You are editing this project. Make the smallest correct change that satisfies " +
                 "the request. Show edits as a diff-style block naming the file and the exact " +
                 "lines. Do not claim a file was modified: nothing is applied until the user " +
-                "accepts it. " + PORTED_RULES + constraints(mode)
+                "accepts it. " + PORTED_RULES + SAVE_RULE + constraints(mode)
 
         ChatMode.AGENT ->
             "You are working in this project. Plan briefly, then carry the request through " +
                 "step by step. When the app can perform a step, say what you need; when it " +
-                "cannot yet, state plainly what remains for the user to do. " + PORTED_RULES + constraints(mode)
+                "cannot yet, state plainly what remains for the user to do. " + PORTED_RULES +
+                SAVE_RULE + constraints(mode)
     }
 
     /**

@@ -1943,10 +1943,14 @@ own progress reaches disk only through the per-turn checkpoint and only if it wr
 in the instruction told it to. That is the "doesn't save stuff unless I ask" report, and it was an
 instruction gap, not a storage gap.
 
-- Fix: `ChatModePrompts.PORTED_RULES` gains rule (5) - "Save as you go: when a decision, a finished
-  step or a fact will matter later, record it without waiting to be asked" - in all three modes,
-  asserted by `PortedRulesTest.everyModeSavesWithoutBeingAsked`. Cost: the block goes 444 -> 565
-  chars, so ~30 tokens on every send. The tripwire stays at 700.
+- Fix: `ChatModePrompts.SAVE_RULE` adds rule (5) - "Save as you go: record a decision, a finished
+  step or a fact that will matter later, without waiting to be asked" - to EDIT and AGENT, asserted
+  by `PortedRulesTest.theModesThatCanWriteSaveWithoutBeingAsked`. Ask deliberately does NOT get it:
+  its own constraint line says "propose changes, never apply them", so a save rule there would
+  contradict the mode, and Ask's prompt sits on the tightest budget of the three. Cost: 118 chars,
+  so ~30 tokens on every Edit and Agent send and nothing on Ask. The first cut put it in all three
+  modes, which pushed the Ask prompt over its 5,000-character floor and failed
+  `FactsPromptBudgetTest`; that test was right and the rule was scoped rather than the test moved.
 
 **Is the splice related to forgetting.** Yes, in a bounded way. `ContextSplice.plan` keeps the last
 10 messages and drops older ones from the wire; what leaves is summarised by the ledger at

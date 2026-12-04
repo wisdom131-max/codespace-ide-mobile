@@ -1,5 +1,6 @@
 package com.codespace.ide.chat.panel
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,9 +68,13 @@ class PortedRulesTest {
      * what was missing was the instruction to USE them without being asked.
      */
     @Test
-    fun everyModeSavesWithoutBeingAsked() {
-        for (mode in modes) {
+    fun theModesThatCanWriteSaveWithoutBeingAsked() {
+        for (mode in listOf(ChatMode.EDIT, ChatMode.AGENT)) {
             assertTrue(mode.name, ChatModePrompts.instruction(mode).contains("Save as you go"))
         }
+        // Ask is read-only: a save rule there would contradict its own constraint line, and Ask's
+        // prompt sits on the tightest budget, so the rule is deliberately not charged to it.
+        assertFalse(ChatMode.ASK.name,
+            ChatModePrompts.instruction(ChatMode.ASK).contains("Save as you go"))
     }
 }
