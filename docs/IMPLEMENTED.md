@@ -1669,3 +1669,23 @@ against VN Code's 153, 9 of 12 stating when to use, 3 of 12 stating return value
 
 The ranked recommendation puts alias tolerance first because it costs no prompt characters and removes
 a whole class of failed call, then behavioural rules, then descriptions on hard arguments only.
+
+
+### 2026-12-04 - Second pass on the comparison: the manifest, Gemini CLI, Aider, and VN Code's own gate
+
+Added to `docs/TOOL-DESCRIPTION-PRACTICES.md` after reading more source:
+
+- VS Code's contribution manifest makes `modelDescription` required and documents `when` as gating
+  enablement only: "a tool may still be invoked by another extension even when its `when` condition is
+  false". VN Code's `modes` behaves identically, because `executeTool` checks approval and never
+  consults `modes`, so nobody should treat `modes` as an authorization boundary.
+- Gemini CLI keeps a declaration set per model family, interpolates runtime constants into the
+  description so a stated limit cannot drift, and snapshot-tests the declarations. The snapshot is the
+  strongest guard in the comparison because the documentation text is itself under test.
+- Aider has no tool schemas at all, which is the useful counterexample: schemas are a choice with a
+  price on both sides.
+- Verified rather than assumed: `args` is `org.json.JSONObject` and reads use `getString`/`optString`
+  with no alias fallback, so a model emitting `file_path` for `write_file` fails on a missing key.
+
+Ranking updated with the snapshot test at third place and per-model declaration sets last, since that
+is the most expensive to maintain.

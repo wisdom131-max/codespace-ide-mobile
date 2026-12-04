@@ -145,3 +145,62 @@ which is affordable for 68 tools and is not affordable for 136.
 What I would not copy: blanket per-argument description at +27%, and the prompt-tsx layering, which
 exists to compose prompt fragments at runtime and would be a rewrite of `ToolRegistry`, not a change to
 it.
+
+## 10. More sources, and what they change
+
+### VS Code's own manifest says what `when` is for
+
+`src/vs/workbench/contrib/chat/common/tools/languageModelToolsContribution.ts` declares the
+contribution point. `modelDescription` is a **required** property (line 70:
+`required: ['name', 'displayName', 'modelDescription']`), `userDescription` is optional, and `when` is
+documented as: "Condition which must be true for this tool to be enabled. Note that a tool may still be
+invoked by another extension even when its `when` condition is false."
+
+So the predicate controls offering, not invocation, and Microsoft says so explicitly. VN Code's `modes`
+behaves the same way: `executeTool` checks approval and records the action
+(`AgentTools.kt:319-345`) without consulting `modes`, so a call that arrives anyway still runs. Same
+design, same caveat. Worth knowing before anyone treats `modes` as an authorization boundary.
+
+### Gemini CLI: per-model declarations, constants in the description, and the text under test
+
+`packages/core/src/tools/definitions/model-family-sets/gemini-3.ts` is a declaration set for one model
+family, with `default-legacy.ts` beside it, so the same tool can be described differently per model.
+The `read_file` description is written as an instruction rather than a summary:
+
+> Reads and returns the content of a specified file. To maintain context efficiency, you MUST use
+> 'start_line' and 'end_line' for targeted, surgical reads ... the tool will automatically truncate
+> output exceeding ${DEFAULT_MAX_LINES_TEXT_FILE} lines, ${MAX_LINE_LENGTH_TEXT_FILE} characters per
+> line, or ${MAX_FILE_SIZE_MB}MB in size; however, triggering these limits is considered
+> token-inefficient.
+
+Two techniques there that nobody else on this list uses: runtime constants interpolated into the
+description, so the stated limit cannot drift from the code, and a **snapshot test** over the
+declarations (`coreToolsModelSnapshots.test.ts`), so any change to tool text is a reviewable diff. That
+is the strongest guard in this comparison, because the documentation itself is under test.
+
+### Aider: no schemas at all
+
+`aider/coders/editblock_prompts.py` is a prompt-format coder. There are no tool schemas; the model is
+told to emit SEARCH/REPLACE blocks and the format rules live in the system prompt. Named here because
+it shows schemas are a choice with a price on both sides: no argument validation and no per-argument
+documentation, but also no schema tokens, and no possibility of a schema disagreeing with the parser.
+
+### Verified on VN Code, not assumed
+
+`args` is `org.json.JSONObject` (`AgentTools.kt:320`) and every read is `getString` or `optString` with
+no alias fallback. A model that emits `file_path` where `write_file` wants `path` therefore fails on a
+missing key rather than succeeding. Cline's alias tolerance is a real gap here, not a hypothetical one.
+
+## 11. The ranking, updated
+
+The same six items as section 9, with two additions from section 10:
+
+1. Alias tolerance in the argument reader (Cline). Zero prompt cost, verified gap in `AgentTools`.
+2. Behavioural rules in the tool description (Zed, Cline, Gemini CLI).
+3. **Snapshot test over the declarations** (Gemini CLI). VN Code has a size budget but no test that
+   notices when a description's meaning changes; a snapshot makes every text edit reviewable.
+4. Per-argument descriptions on hard arguments only, for the measured reason.
+5. A worked example for the three format-bound tools (Continue's `exampleArgs`).
+6. The model/user description split (VS Code), only where UI copy would differ.
+7. **Per-model declaration sets** (Gemini CLI), only if a second provider is ever offered, since it is
+   the most expensive of these to maintain.
