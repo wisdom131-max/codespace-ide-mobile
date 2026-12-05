@@ -1,0 +1,164 @@
+package com.codespace.ide.chat.panel
+
+import com.codespace.ide.engine.ProviderStreamNormaliser
+import com.codespace.ide.engine.StreamEvent
+import com.codespace.ide.engine.StreamProvider
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * OWNER REPORT (2026-12-05): "I think the copilot aren't allowed or are blocked from using tools -
+ * run a simulation testing everything together to see the problems."
+ *
+ * This is that simulation, in one place, over the real components and in the order a turn actually
+ * runs: the offer decides what may be advertised, the prompt and the native declarations carry it,
+ * the provider's payload is normalised, the reply is rendered as the markup the panel parses, and the
+ * gate decides whether the call runs. No Android Context is involved, so it is a JVM test and it
+ * runs on every push.
+ *
+ * A failure here names the stage and the tool, which is the whole point: "it is blocked" becomes
+ * "stage X refused tool Y in mode Z, because ...".
+ */
+class CopilotToolSimulationTest {
+
+    private val modes = listOf(ChatMode.ASK, ChatMode.EDIT, ChatMode.AGENT)
+    private val request = "fix the failing test in HistoryBudget and run the build"
+
+    @After
+    fun cleanUp() {
+        ToolLoadout.clear()
+    }
+
+    private fun offer(mode: ChatMode): List<String> {
+        ToolLoadout.clear()
+        ToolLoadout.beginTask(mode)
+        return ToolOffer.plan(mode, request).names
+    }
+
+    /** Mirrors `ChatEngineImpl.nativeCallMarkup`, which is private by design. */
+    private fun nativeMarkup(name: String, argsJson: String): String =
+        "\n<tool_call>{\"name\":\"" + name + "\",\"arguments\":" + argsJson + "}</tool_call>\n"
+
+    // ── Stage 1: the offer ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun stage1TheOfferIsInsideTheTargetAndContainsEveryCore() {
+        for (mode in modes) {
+            val offered = offer(mode)
+            val target = ToolMetaIndex.target(mode)
+            assertTrue(mode.name + " offered " + offered.size + " over target " + target,
+                offered.size <= target)
+            for (core in ToolMetaIndex.core(mode)) {
+                assertTrue(mode.name + " offer dropped the core tool " + core, core in offered)
+            }
+            assertEquals(mode.name + " offer has duplicates", offered.size, offered.toSet().size)
+        }
+    }
+
+    // ── Stage 2: registration and permission ──────────────────────────────────────────────────
+
+    @Test
+    fun stage2EveryOfferedToolIsRegisteredAndAllowedInItsMode() {
+        for (mode in modes) {
+            for (name in offer(mode)) {
+                assertTrue(mode.name + ": " + name + " is offered but not registered",
+                    ToolRegistry.spec(name) != null)
+                assertTrue(mode.name + ": " + name + " is offered but the registry forbids it",
+                    ToolRegistry.allows(mode, name))
+            }
+        }
+    }
+
+    // ── Stage 3: the prompt declares exactly what the gate will run ───────────────────────────
+
+    @Test
+    fun stage3ThePromptDeclaresExactlyTheOfferedTools() {
+        for (mode in modes) {
+            val offered = offer(mode)
+            val prompt = ChatInstructions.build(mode, true, offered, "", "", emptySet(), "")
+            val declared = Regex("(?m)^- ([a-z0-9_]+):").findAll(prompt).map { it.groupValues[1] }.toSet()
+            assertEquals(mode.name + ": the prompt declares a different set than the offer",
+                offered.toSet(), declared)
+        }
+    }
+
+    // ── Stage 4: a provider payload becomes a runnable call ───────────────────────────────────
+
+    @Test
+    fun stage4ANativeOpenAiCallSurvivesTheWholeChain() {
+        // The payload shape OpenAI sends for a complete tool call in one chunk.
+        val chunk = "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\"," +
+            "\"type\":\"function\",\"function\":{\"name\":\"read_file\"," +
+            "\"arguments\":\"{\\\"path\\\":\\\"app/build.gradle.kts\\\"}\"}}]}}]}"
+        val events = ProviderStreamNormaliser(StreamProvider.OPENAI).feed(chunk)
+        val completed = events.filterIsInstance<StreamEvent.ToolCallCompleted>()
+        assertEquals("the provider's tool call was not normalised", 1, completed.size)
+        val call = completed.first().call
+        assertEquals("read_file", call.name)
+
+        // The engine renders that call as markup; the panel parses that markup back.
+        val reply = nativeMarkup(call.name, call.argumentsJson)
+        ToolLoadout.clear()
+        ToolLoadout.beginTask(ChatMode.AGENT)
+        val decision = AgentToolWire.decide(ChatMode.AGENT, reply, round = 1, toolsOffered = true)
+        assertTrue("the native call was not run: " + decision,
+            decision is ToolDecision.Run)
+        val run = decision as ToolDecision.Run
+        assertEquals(1, run.calls.size)
+        assertEquals("read_file", run.calls.first().name)
+        assertTrue("arguments were lost on the way",
+            run.calls.first().argumentsJson.contains("app/build.gradle.kts"))
+    }
+
+    @Test
+    fun stage4bEveryOfferedToolSurvivesTheGateInTheModesThatRunTools() {
+        for (mode in listOf(ChatMode.EDIT, ChatMode.AGENT)) {
+            for (name in offer(mode)) {
+                ToolLoadout.clear()
+                ToolLoadout.beginTask(mode)
+                val decision = AgentToolWire.decide(mode, nativeMarkup(name, "{}"), round = 1, toolsOffered = true)
+                assertTrue(mode.name + ": the gate refused " + name + " -> " + decision,
+                    decision is ToolDecision.Run)
+            }
+        }
+    }
+
+    @Test
+    fun stage4cAskRefusesForAStatedReasonRatherThanSilently() {
+        // Not a defect: Ask is read-only by the owner's own constraint line. What matters is that
+        // the refusal says so, instead of the call disappearing.
+        ToolLoadout.clear()
+        ToolLoadout.beginTask(ChatMode.ASK)
+        val decision = AgentToolWire.decide(ChatMode.ASK, nativeMarkup("write_file", "{}"), round = 1, toolsOffered = true)
+        assertTrue("Ask must refuse a write with a reason, was " + decision,
+            decision is ToolDecision.Refused)
+        assertTrue((decision as ToolDecision.Refused).reason.isNotBlank())
+    }
+
+    // ── Stage 5: the result comes back as a continuing instruction ────────────────────────────
+
+    @Test
+    fun stage5TheToolResultIsCarriedBackIntoTheConversation() {
+        val call = ParsedToolCall("read_file", "{\"path\":\"a.kt\"}")
+        val message = AgentToolWire.resultMessage(call, "line 1\nline 2")
+        assertTrue(message.contains("read_file"))
+        assertTrue("the result text was lost", message.contains("line 2"))
+        assertTrue("the model is not told to continue", message.contains("Continue the task"))
+    }
+
+    // ── Stage 6: nothing is offered that the prompt cannot describe ───────────────────────────
+
+    @Test
+    fun stage6NoOfferedToolIsMissingFromTheRegistryDescription() {
+        for (mode in modes) {
+            for (name in offer(mode)) {
+                val spec = ToolRegistry.spec(name)
+                assertTrue(mode.name + ": " + name + " has no description",
+                    spec != null && spec.description.isNotBlank())
+                assertTrue(mode.name + ": " + name + " has no schema", spec != null && spec.schema.isNotBlank())
+            }
+        }
+    }
+}
