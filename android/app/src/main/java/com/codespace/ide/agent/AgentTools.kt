@@ -275,6 +275,9 @@ You can use multiple tools in sequence. When done, give a final summary.
         "terminal_list", "terminal_kill", "job_status",
         "coverage_read", "entity_schema_read", "memory_search", "search_history",
         "recall_context", "search_conversation", "update_identity", "delegate", "stop_subagents", "recall_output", "session_log",
+        // 2026-12-05: the two additions this stage made. Both are advertised in every mode, so both
+        // must be in this list or the registry promises a name the executor does not accept.
+        "tool_health", "mcp_read_resource",
         // ZIP (2026-11-12): three tools on the one engine the app already ships.
         "zip_create", "zip_extract", "zip_list", "docx_create", "docx_edit", "xlsx_write", "pptx_create", "media_info", "image_convert", "video_frames", "image_ocr", "task_plan",
         // Package Intelligence (owner approval 2026-11-12): read-only inspection, one of them offline.
