@@ -486,6 +486,13 @@ You can use multiple tools in sequence. When done, give a final summary.
         original: String,
         context: Context,
     ): String {
+        // GAP (2026-12-05): one line, so the failure is counted where it happens rather than
+        // reconstructed later from a transcript nobody kept. Redacted inside the store.
+        com.codespace.ide.agent.ToolFailureStats.record(
+            context, name,
+            com.codespace.ide.agent.ToolFailurePolicy.classify(original).kind.name,
+            original,
+        )
         val destructive = com.codespace.ide.chat.panel.ToolRegistry.spec(name)?.let {
             com.codespace.ide.chat.panel.ToolMetaIndex.metaFor(it).destructive
         } ?: true
@@ -792,6 +799,9 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "stop_subagents" -> stopSubagents(args)
                 "recall_output" -> recallOutput(args, context)
                 "session_log" -> sessionLog(args, context)
+                "tool_health" -> com.codespace.ide.agent.ToolFailureStats.report(
+                    context, args.optInt("limit", 8),
+                )
                 "search_conversation" -> searchConversation(args, context)
                 "update_identity" -> updateIdentity(args, context)
                 "memory_search" -> InsightTools.memorySearch(

@@ -39,6 +39,10 @@ internal object ToolMetaIndex {
     /** Explicit metadata for the tools where a name alone is not enough. */
     private val EXPLICIT: Map<String, ToolMeta> = mapOf(
         "read_file" to ToolMeta(ToolCategory.FILES, listOf("read", "open", "view", "show", "cat", "inspect")),
+        "tool_health" to ToolMeta(
+            ToolCategory.AGENT,
+            listOf("failure", "failures", "failing", "error", "errors", "health", "retry", "diagnostics"),
+        ),
         "read_multiple_files" to ToolMeta(ToolCategory.FILES, listOf("read", "several", "batch", "files")),
         "list_files" to ToolMeta(ToolCategory.FILES, listOf("list", "files", "folder", "directory")),
         "list_dir" to ToolMeta(ToolCategory.FILES, listOf("list", "directory", "ls", "folder")),

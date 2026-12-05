@@ -974,6 +974,20 @@ internal object ToolRegistry {
                 ",\"limit\":{\"type\":\"integer\"}},\"required\":[\"query\"]}",
             modes = READ_ALL,
         ),
+        // GAP (2026-12-05): failures were classified one at a time and never counted, so "which tool
+        // keeps failing, and is it the description or the tool?" had no evidence behind it. Read-only:
+        // it reports local counters and changes nothing.
+        ToolSpec(
+            name = "tool_health",
+            displayName = "Checking tool health",
+            description = "Report which tools have failed on this device, how often, and the failure " +
+                "kind, most frequent first. Use it before rewriting a tool's description or blaming " +
+                "the model for repeated failures. Reads local counters only; it runs nothing.",
+            // No `required` key at all: an empty array reads as "declares requirements", and the
+            // registry contract is that a tool with nothing required says nothing about requiring.
+            schema = OBJ + ",\"properties\":{\"limit\":{\"type\":\"integer\"}}}",
+            modes = READ_ALL,
+        ),
         ToolSpec(
             name = "update_identity",
             displayName = "Updating identity",
