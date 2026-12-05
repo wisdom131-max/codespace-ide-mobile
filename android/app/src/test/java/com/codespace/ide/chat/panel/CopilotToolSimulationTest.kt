@@ -215,6 +215,55 @@ class CopilotToolSimulationTest {
         }
     }
 
+    // ── Stage 8: the same chain for the other two provider dialects ────────────────────────────
+
+    /**
+     * GAP (2026-12-05): the engine-to-gate hop was proven for OpenAI only. Gemini sends
+     * `functionCall` parts and Anthropic sends `tool_use` blocks with streamed `input_json_delta`,
+     * and either could break on the way to the markup the panel parses without any OpenAI test
+     * noticing. These are the two payload shapes, taken from the normaliser's own branches.
+     */
+    @Test
+    fun stage8GeminiCallSurvivesTheWholeChain() {
+        val payload = "{\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":" +
+            "{\"name\":\"read_file\",\"args\":{\"path\":\"a.kt\"}}}]}}]}"
+        val events = ProviderStreamNormaliser(StreamProvider.GEMINI).feed(payload)
+        val call = events.filterIsInstance<StreamEvent.ToolCallCompleted>().firstOrNull()
+        assertTrue("Gemini's functionCall was not normalised", call != null)
+        assertTrue("Gemini's call was reported incomplete", call!!.call.complete)
+        assertEquals("read_file", call.call.name)
+
+        ToolLoadout.clear()
+        ToolLoadout.beginTask(ChatMode.AGENT)
+        val decision = AgentToolWire.decide(
+            ChatMode.AGENT, nativeMarkup(call.call.name, call.call.argumentsJson), round = 1, toolsOffered = true,
+        )
+        assertTrue("Gemini's call was refused by the gate: " + decision, decision is ToolDecision.Run)
+    }
+
+    @Test
+    fun stage8bAnthropicCallSurvivesTheWholeChain() {
+        val start = "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":" +
+            "{\"type\":\"tool_use\",\"id\":\"tu_1\",\"name\":\"read_file\",\"input\":{}}}"
+        val delta = "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":" +
+            "{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\\\"a.kt\\\"}\"}}"
+        val stop = "{\"type\":\"content_block_stop\",\"index\":0}"
+        val n = ProviderStreamNormaliser(StreamProvider.ANTHROPIC)
+        val events = n.feed(start) + n.feed(delta) + n.feed(stop)
+        val call = events.filterIsInstance<StreamEvent.ToolCallCompleted>().firstOrNull()
+        assertTrue("Anthropic's tool_use block was not normalised", call != null)
+        assertTrue("Anthropic's call was reported incomplete", call!!.call.complete)
+        assertEquals("read_file", call.call.name)
+        assertTrue("the arguments were lost", call.call.argumentsJson.contains("a.kt"))
+
+        ToolLoadout.clear()
+        ToolLoadout.beginTask(ChatMode.AGENT)
+        val decision = AgentToolWire.decide(
+            ChatMode.AGENT, nativeMarkup(call.call.name, call.call.argumentsJson), round = 1, toolsOffered = true,
+        )
+        assertTrue("Anthropic's call was refused by the gate: " + decision, decision is ToolDecision.Run)
+    }
+
     // ── Stage 5: the result comes back as a continuing instruction ────────────────────────────
 
     @Test
