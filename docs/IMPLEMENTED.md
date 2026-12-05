@@ -2030,3 +2030,32 @@ legal prompt and the total-only assertions still passed.
 - The three tests that pinned the literal 5,000 (`FactsPromptBudgetTest`, `Wave1PromptBudgetTest`,
   `ToolDocBudgetTest`) now pin 5,600 and say why.
 - Verified: `d6ebff05`, run `47385404007`, success.
+
+### 2026-12-05 - "What of agent mode and edit modes, and also the grey box"
+
+**Agent and Edit had the same defect Ask had, and the workspace block is what triggers it there.**
+`ChatInstructions.build` gave memory `capFor(mode) - base - reminder - blocks` and nothing else, so
+memory was the ONLY elastic part of the prompt: any growth anywhere else silently deleted every
+remembered fact. In Ask that growth was the always-on tool set line (build 61dd6be9). In Edit and
+Agent the growth is the workspace block, which is capped only by a quarter of the payload budget and
+by `WorkspaceContext.MAX_CHARS`, and which no test ever passed in non-empty.
+
+- Fix: the workspace block now yields to memory. `build` assembles the prompt WITHOUT it, computes
+  `spare`, keeps `MEMORY_RESERVE` (600 chars) for facts, and only then gives the workspace block the
+  rest - cutting it with an explicit "[... workspace context truncated to leave room for memory]"
+  marker, the same shape `WorkspaceContext.fit` already uses. A remembered fact is curated and cannot
+  be re-derived; the workspace block is derived and already says when it was cut, so it is the right
+  thing to lose.
+- `FactsPromptBudgetTest.aLargeWorkspaceBlockNeverDeletesMemoryInAnyMode` runs all three modes with a
+  120-entry workspace block and requires the facts to survive, the total to stay under the cap, and
+  the cut to be announced.
+
+**The grey box.** A work note was drawn TWICE: once as its own card, and once inside the turn's tree
+section (`ThinkingPlacement` anchors the run of work notes to that turn, and `liveThinkingSteps` feeds
+the live header). The tree is the permanent record the owner asked for, so the card is the copy that
+goes: `ChatRowGuard.isDrawnAsCard` is false for `WORK_STEP`, and `ChatListRenderer` asks it.
+
+What still draws a card, deliberately: app notices ("Could not save this conversation", "That message
+is already being sent", attachment refusals) and engine verdicts (the truncation line). Hiding a
+failure inside a collapsed section to satisfy a layout rule would be the wrong trade, so those keep
+one line each; they are verdicts, not done work.
