@@ -1870,25 +1870,25 @@ class ChatSession internal constructor(
         val root = java.io.File(ctx.filesDir, "chat-turns")
         val snapshots = com.codespace.ide.chat.snapshot.TurnSnapshotStore.load(root, conversationId, 20)
         if (snapshots.isEmpty()) return
-        val tree = com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
-        val stepsByTurn = tree.filter { !it.turnId.isNullOrBlank() }
-            .groupBy { it.turnId ?: "" }
-            .mapValues { entry -> entry.value.map { it.label } }
-        val charsByTurn = messages.filter { it.role == "assistant" && it.turnId.isNotBlank() }
-            .groupBy { it.turnId }
-            .mapValues { entry -> entry.value.sumOf { it.text.length } }
+        // The grouping itself is pure and unit-tested (TurnBoundary.groupRestoredTurns): a turn id read
+        // from the wrong column, or a note counted as an answer, would quietly change every verdict.
+        val restored = com.codespace.ide.chat.snapshot.TurnBoundary.groupRestoredTurns(
+            messages = messages,
+            steps = com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
+                .map { it.turnId to it.label },
+        )
         val digests = com.codespace.ide.chat.checkpoint.CheckpointStore
             .load(java.io.File(ctx.filesDir, "chat-checkpoints"), conversationId, 200)
             .map { it.digest() }
         var reported = false
         for (snapshot in snapshots) {
-            val labels = stepsByTurn[snapshot.turnId].orEmpty()
+            val turn = restored[snapshot.turnId] ?: com.codespace.ide.chat.snapshot.RestoredTurn()
             val notes = com.codespace.ide.chat.snapshot.TurnBoundary.checkRestoredTurn(
                 snapshot = snapshot,
-                restoredToolLabels = labels,
-                restoredOutcomeChars = charsByTurn[snapshot.turnId] ?: 0,
+                restoredToolLabels = turn.toolLabels,
+                restoredOutcomeChars = turn.outcomeChars,
                 checkpointDigests = digests,
-                restoredStepCount = labels.count { it != "Checkpoint" && it != SNAPSHOT_CHECK_LABEL },
+                restoredStepCount = turn.workSteps,
             )
             if (notes.isEmpty()) continue
             com.codespace.ide.chat.ThinkingTreeStore.append(

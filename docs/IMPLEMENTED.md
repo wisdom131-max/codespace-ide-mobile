@@ -2312,3 +2312,26 @@ Evidence level: unit-tested (`TurnSnapshotTest`, 18 cases) and locally run (4,36
 failures). The restore wiring itself needs an Android `Context`, so it is not unit-tested and not
 device-tested: what is proven is the comparison, not that the node is drawn. File-level revert to a
 turn boundary is still not implemented and is not implied by this.
+
+### 2026-12-05 - The restore grouping is now testable, and tested
+
+The restore check had one part that could be silently wrong and was not covered by any test: the
+grouping that decides which steps and which answer belong to which turn. It lived inline in
+`ChatSession`, which needs an Android `Context`, so nothing could reach it.
+
+It is now `TurnBoundary.groupRestoredTurns` (pure, Context-free) with five cases:
+
+- only a real assistant reply counts as an answer; a user row or a note is never counted, because
+  counting one would mask a lost reply;
+- several assistant messages of one turn are summed, not overwritten;
+- a legacy row with no turn id is attributed to nothing rather than to an invented turn;
+- steps group by their own turn, and the contract's own `Checkpoint` and `Snapshot check` nodes are
+  not counted as steps of work;
+- a turn with steps and no answer is still present, so its boundary can still be checked.
+
+`ChatSession.checkTurnSnapshots` now calls that function, so the code the app runs is the code the
+tests cover.
+
+Evidence level: unit-tested (23 cases in `TurnSnapshotTest`) and locally run (4,370 unit tests, 0
+failures). What is still not covered by a test is the wiring itself (loading the stores, appending the
+tree node, bumping the revision), which needs a `Context`; no Robolectric download is approved.

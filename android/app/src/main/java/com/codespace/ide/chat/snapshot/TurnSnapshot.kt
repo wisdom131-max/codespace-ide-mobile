@@ -119,6 +119,23 @@ internal data class TurnSnapshot(
     }
 }
 
+/**
+ * One restored turn as the conversation holds it: the labels its tree section carries and the
+ * length of the answer it kept.
+ */
+internal data class RestoredTurn(
+    val toolLabels: List<String> = emptyList(),
+    val outcomeChars: Int = 0,
+) {
+    /** Steps of work, excluding the nodes this contract writes itself. */
+    val workSteps: Int
+        get() = toolLabels.count { it != CHECKPOINT_LABEL && it != SNAPSHOT_LABEL }
+}
+
+/** The two node labels that are this contract's own bookkeeping, not work the turn did. */
+internal const val CHECKPOINT_LABEL = "Checkpoint"
+internal const val SNAPSHOT_LABEL = "Snapshot check"
+
 internal object TurnSnapshotStore {
 
     /** Bounded like the checkpoint store: a long conversation must not grow an unbounded file. */
@@ -246,6 +263,39 @@ internal object TurnBoundary {
      * the check cannot accuse a turn of losing a checkpoint that is sitting right there under
      * another id.
      */
+    /**
+     * Groups the restored conversation by turn, so a boundary can be checked against the turn it
+     * belongs to. Kept here, pure and Context-free, because this grouping is the part that can be
+     * wrong without anyone noticing: a turn id read from the wrong column, or a note's text counted
+     * as an answer, would silently change every verdict.
+     */
+    fun groupRestoredTurns(
+        messages: List<com.codespace.ide.chat.StoredMessage>,
+        steps: List<Pair<String?, String>>,
+    ): Map<String, RestoredTurn> {
+        val labels = LinkedHashMap<String, MutableList<String>>()
+        for ((turnId, label) in steps) {
+            val key = turnId?.trim().orEmpty()
+            if (key.isEmpty()) continue
+            labels.getOrPut(key) { ArrayList() }.add(label)
+        }
+        val chars = HashMap<String, Int>()
+        for (message in messages) {
+            // Only a real assistant reply is an answer. A note, a user message or a row with no turn
+            // is not evidence that the answer survived, and counting it would mask a lost reply.
+            if (message.role != "assistant") continue
+            val key = message.turnId.trim()
+            if (key.isEmpty()) continue
+            chars[key] = (chars[key] ?: 0) + message.text.length
+        }
+        val turns = LinkedHashMap<String, RestoredTurn>()
+        for (key in labels.keys + chars.keys) {
+            if (turns.containsKey(key)) continue
+            turns[key] = RestoredTurn(labels[key].orEmpty(), chars[key] ?: 0)
+        }
+        return turns
+    }
+
     fun checkRestoredTurn(
         snapshot: TurnSnapshot,
         restoredToolLabels: Collection<String>,

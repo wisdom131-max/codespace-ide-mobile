@@ -125,6 +125,69 @@ class TurnSnapshotTest {
         assertEquals("t9", TurnSnapshotStore.load(root, "c2").single().turnId)
     }
 
+    // ── the grouping the restore path depends on ──────────────────────
+
+    private fun msg(role: String, text: String, turn: String) =
+        com.codespace.ide.chat.StoredMessage(role = role, text = text, turnId = turn)
+
+    @Test
+    fun onlyAnAssistantReplyCountsAsAnAnswer() {
+        val turns = TurnBoundary.groupRestoredTurns(
+            messages = listOf(
+                msg("assistant", "12345", "t1"),
+                msg("user", "ignored", "t1"),
+                msg("note", "also ignored", "t1"),
+            ),
+            steps = emptyList(),
+        )
+        assertEquals("a note or a user row must never be counted as the answer", 5, turns.getValue("t1").outcomeChars)
+    }
+
+    @Test
+    fun severalAssistantMessagesOfOneTurnAreSummed() {
+        val turns = TurnBoundary.groupRestoredTurns(
+            messages = listOf(msg("assistant", "abc", "t1"), msg("assistant", "de", "t1")),
+            steps = emptyList(),
+        )
+        assertEquals(5, turns.getValue("t1").outcomeChars)
+    }
+
+    @Test
+    fun aRowWithNoTurnIsNotAttributedToAnything() {
+        val turns = TurnBoundary.groupRestoredTurns(
+            messages = listOf(msg("assistant", "abc", ""), msg("assistant", "de", "  ")),
+            steps = emptyList(),
+        )
+        assertTrue("a legacy row without a turn id must not invent one", turns.isEmpty())
+    }
+
+    @Test
+    fun stepsAreGroupedByTheirOwnTurnAndTheirBookkeepingIsNotWork() {
+        val turns = TurnBoundary.groupRestoredTurns(
+            messages = emptyList(),
+            steps = listOf(
+                "t1" to "Read file",
+                "t1" to "Write file",
+                "t1" to CHECKPOINT_LABEL,
+                "t1" to SNAPSHOT_LABEL,
+                "t2" to "Build",
+                null to "orphan",
+            ),
+        )
+        assertEquals(4, turns.getValue("t1").toolLabels.size)
+        assertEquals("the checkpoint and snapshot nodes are not steps of work", 2, turns.getValue("t1").workSteps)
+        assertEquals(1, turns.getValue("t2").workSteps)
+        assertEquals("an orphan step belongs to no turn", 2, turns.size)
+    }
+
+    @Test
+    fun aTurnWithStepsAndNoAnswerIsStillPresent() {
+        val turns = TurnBoundary.groupRestoredTurns(
+            messages = emptyList(), steps = listOf("t1" to "Read file"),
+        )
+        assertEquals(0, turns.getValue("t1").outcomeChars)
+    }
+
     // ── the integrity half ────────────────────────────────────────────
 
     @Test
