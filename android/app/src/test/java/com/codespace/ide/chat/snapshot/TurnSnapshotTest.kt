@@ -140,10 +140,42 @@ class TurnSnapshotTest {
     fun aLostStepIsNamedNotIgnored() {
         val s = TurnBoundary.record(
             turnId = "t1", atMs = 1L, tools = listOf("read_file", "write_file"), outcomeChars = 10,
+            stepCount = 3,
         )
-        val notes = TurnBoundary.reconcile(s, listOf("read_file"), 10, "")
+        val notes = TurnBoundary.reconcile(s, listOf("Read file", "Write file"), 10, "", restoredStepCount = 2)
         assertEquals(1, notes.size)
-        assertTrue(notes.first(), notes.first().contains("missing steps: write_file"))
+        val note = notes.first()
+        assertTrue(note, note.contains("ran 3 steps"))
+        assertTrue(note, note.contains("1 is missing"))
+        assertTrue("the tools it ran are still named", note.contains("read_file"))
+    }
+
+    @Test
+    fun aTurnThatKeptItsStepsIsNotAccused() {
+        val s = TurnBoundary.record(
+            turnId = "t1", atMs = 1L, tools = listOf("read_file"), stepCount = 4,
+        )
+        // The tree stores human labels, not tool names: a count is what can honestly be compared.
+        assertTrue(TurnBoundary.reconcile(s, listOf("Read a", "Read b", "Write c", "Build"), 0, "", 4).isEmpty())
+    }
+
+    @Test
+    fun anUncountedRestoreIsNotTreatedAsLoss() {
+        val s = TurnBoundary.record(turnId = "t1", atMs = 1L, tools = listOf("read_file"), stepCount = 5)
+        assertTrue(TurnBoundary.reconcile(s, emptyList(), 0, "").isEmpty())
+    }
+
+    @Test
+    fun theCheckpointIsFoundByFingerprintNotById() {
+        // A turn that ran tools takes the tree's id; a turn that ran none takes the checkpoint's own,
+        // so the same checkpoint must still be recognised when the two ids differ.
+        val digest = "goal=fix the bug; state=completed"
+        val s = TurnBoundary.record(turnId = "t1r2", atMs = 1L, checkpointDigest = digest)
+        val notes = TurnBoundary.checkRestoredTurn(
+            snapshot = s, restoredToolLabels = emptyList(), restoredOutcomeChars = 0,
+            checkpointDigests = listOf("goal=something else", digest), restoredStepCount = 0,
+        )
+        assertTrue("a checkpoint that is present must never be called missing: $notes", notes.isEmpty())
     }
 
     @Test

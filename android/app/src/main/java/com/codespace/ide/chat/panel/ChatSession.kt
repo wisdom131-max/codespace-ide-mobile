@@ -65,6 +65,9 @@ internal fun checkpointTreeDetail(state: String, blockers: List<String>): String
 internal fun checkpointNodeId(conversationId: String, turnId: String): String =
     "cp/" + conversationId + "/" + turnId
 
+/** STAGE 4: the label of the node that says a restored turn no longer matches its record. */
+internal const val SNAPSHOT_CHECK_LABEL = "Snapshot check"
+
 /** Minimal provider/model/key selection (WP7 Settings replaces this UI). */
 /**
  * WP8: staged attachment held by the PANEL between attach and send.
@@ -255,6 +258,15 @@ class ChatSession internal constructor(
     private var failoverAttempts = 0
     /** Completed tool exchanges in THIS request; capped by AgentToolWire.MAX_ROUNDS. */
     private var toolRound = 0
+
+    /**
+     * STAGE 4 (2026-12-05): the turn's own stamp. The tree used to key a turn as "t" + toolRound,
+     * and toolRound restarts at 0 for every turn, so turn 2's section carried turn 1's ids: a step
+     * could overwrite an earlier step, and the checkpoint of one turn could attach to another. A
+     * snapshot per boundary cannot check a turn whose id is not unique, so the id now carries the
+     * moment the turn started. Nothing parses these ids; they are keys, not numbers.
+     */
+    private var turnStamp = 0L
     private val keySlotsSeen = HashSet<String>()
 
     val ui = MutableStateFlow(ChatPanelUiState())
@@ -419,6 +431,11 @@ class ChatSession internal constructor(
                 seedEngineFrom(loaded.messages)
                 loaded.note?.let { appendRow(ChatRowModel.InfoNote(it)) }
                 restoreFinished = true
+                // STAGE 4 (2026-12-05): a restored turn is checked against the boundary recorded when
+                // it finished. This runs AFTER the rows are applied, so it can only report on what was
+                // actually restored, and it writes its finding into that turn's own tree section - not
+                // a transcript row, because the owner's rule is no grey boxes in the chat.
+                appContext?.let { ctx -> runCatching { checkTurnSnapshots(ctx, loaded.messages) } }
                 persistTranscript()
             }
             // Every row change (send, delta, completion, clear) schedules a save; the
@@ -1102,6 +1119,7 @@ class ChatSession internal constructor(
         wsBlock.takeIf { it.isNotBlank() }?.let { turnContext.add(it) }
         failoverAttempts = 0
         toolRound = 0
+        turnStamp = System.currentTimeMillis()
         keySlotsSeen.clear()
         keySlotsSeen.add(effectiveSlot)
         // P0-1 debug line: which slot answered, MEMORY-ONLY, name only. This is the line that
@@ -1587,6 +1605,7 @@ class ChatSession internal constructor(
         streamBuf.setLength(0)
         failoverAttempts = 0
         toolRound = 0
+        turnStamp = System.currentTimeMillis()
         keySlotsSeen.clear()
         lastStaged = emptyList()
         pendingAttachments.value = emptyList()
@@ -1824,10 +1843,71 @@ class ChatSession internal constructor(
                             tools = taskSteps.toList(),
                             outcomeChars = outcome.length,
                             checkpointDigest = cp.digest(),
+                            // Counted from the tree that was just written, minus the nodes this
+                            // function adds itself, so the number means "steps of work".
+                            stepCount = runCatching {
+                                com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
+                                    .count { it.turnId == turnId && it.label != "Checkpoint" && it.label != SNAPSHOT_CHECK_LABEL }
+                            }.getOrDefault(0),
                         ),
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * STAGE 4: does each restored turn still match the boundary recorded when it finished?
+     *
+     * It compares identifiers and counts only, so it can never "repair" a turn by inventing the
+     * missing work. The finding goes into the turn's tree section under a stable node id, so opening
+     * the same conversation twice reports the same thing twice instead of stacking up notes.
+     */
+    private fun checkTurnSnapshots(
+        ctx: android.content.Context,
+        messages: List<com.codespace.ide.chat.StoredMessage>,
+    ) {
+        val root = java.io.File(ctx.filesDir, "chat-turns")
+        val snapshots = com.codespace.ide.chat.snapshot.TurnSnapshotStore.load(root, conversationId, 20)
+        if (snapshots.isEmpty()) return
+        val tree = com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
+        val stepsByTurn = tree.filter { !it.turnId.isNullOrBlank() }
+            .groupBy { it.turnId ?: "" }
+            .mapValues { entry -> entry.value.map { it.label } }
+        val charsByTurn = messages.filter { it.role == "assistant" && it.turnId.isNotBlank() }
+            .groupBy { it.turnId }
+            .mapValues { entry -> entry.value.sumOf { it.text.length } }
+        val digests = com.codespace.ide.chat.checkpoint.CheckpointStore
+            .load(java.io.File(ctx.filesDir, "chat-checkpoints"), conversationId, 200)
+            .map { it.digest() }
+        var reported = false
+        for (snapshot in snapshots) {
+            val labels = stepsByTurn[snapshot.turnId].orEmpty()
+            val notes = com.codespace.ide.chat.snapshot.TurnBoundary.checkRestoredTurn(
+                snapshot = snapshot,
+                restoredToolLabels = labels,
+                restoredOutcomeChars = charsByTurn[snapshot.turnId] ?: 0,
+                checkpointDigests = digests,
+                restoredStepCount = labels.count { it != "Checkpoint" && it != SNAPSHOT_CHECK_LABEL },
+            )
+            if (notes.isEmpty()) continue
+            com.codespace.ide.chat.ThinkingTreeStore.append(
+                ctx, projectId, conversationId,
+                com.codespace.ide.chat.ThinkingTreeStore.Step(
+                    nodeId = "snap/" + conversationId + "/" + snapshot.turnId,
+                    turnId = snapshot.turnId,
+                    label = SNAPSHOT_CHECK_LABEL,
+                    detail = notes.joinToString("; "),
+                    ok = false,
+                    state = "FAILED",
+                    atMs = System.currentTimeMillis(),
+                ),
+            )
+            reported = true
+        }
+        if (reported) {
+            // The tree is read from disk, so a write here needs its own signal to be drawn.
+            ui.value = ui.value.copy(treeRevision = ui.value.treeRevision + 1)
         }
     }
 
@@ -2714,7 +2794,7 @@ class ChatSession internal constructor(
                 // PROJECT SEVEN 7.4: the row carries a BOUNDED detail. The full arguments stay in the
                 // result path; what the transcript shows cannot exceed the presenter's limit, so a
                 // large call cannot make the pane heavy. The cut is stated in the row itself.
-                val treeNodeId = "r" + toolRound + "c" + (idx + 1)
+                val treeNodeId = "s" + turnStamp + "r" + toolRound + "c" + (idx + 1)
                 val treeDetail = CopilotPresentation.toolRow(
                     AgentToolWire.stepLabel(call), com.codespace.ide.chat.provider.ToolOutcome.SUCCESS, summary
                 ).body
@@ -2722,7 +2802,7 @@ class ChatSession internal constructor(
                 // same node instead of a new one. Bounded and idempotent inside the store.
                 appContext?.let { ctx ->
                     runCatching {
-                        lastTreeTurnId = "t" + toolRound
+                        lastTreeTurnId = "t" + turnStamp + "r" + toolRound
                         com.codespace.ide.chat.ThinkingTreeStore.append(
                             ctx, projectId, conversationId,
                             com.codespace.ide.chat.ThinkingTreeStore.Step(

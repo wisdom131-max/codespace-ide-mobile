@@ -2279,3 +2279,36 @@ separators, so every step decoded as one long name; each name is now sanitised o
 `ChatSession.kt:409` (`ThinkingTreeStore.mergeRows`) and the note would ride the existing
 `loaded.note` InfoNote path, but that is a change to what a reopened conversation shows, and it is
 its own commit. File-level revert to a turn boundary is not implemented and is not implied by this.
+
+### 2026-12-05 - The restore side of the snapshot contract, and the turn id that made it possible
+
+Stage 4 recorded a boundary per turn but nothing read it. Wiring the reader exposed a defect that
+had to be fixed first, because the check would have been false on every turn.
+
+**The defect: a turn's tree id was not unique.** `ChatSession` set `lastTreeTurnId = "t" + toolRound`
+and `toolRound` restarts at 0 for every turn, so turn 2's steps were written under turn 1's ids
+(`"t1"`, node `"r1c1"`). A step could overwrite an earlier step's node, and a checkpoint could attach
+to the wrong turn's section. Nothing parses these ids, so the id now carries the moment the turn
+started (`"t<stamp>r<round>"`, node `"s<stamp>r<round>c<n>"`). Old stored ids keep rendering as their
+own sections; only new turns get the stamped form.
+
+**The check: `checkTurnSnapshots` at the restore seam.** After the rows are applied, each recorded
+boundary is compared with the restored turn and a disagreement is written into that turn's own tree
+section under a stable node id (`snap/<conversation>/<turn>`), so opening the conversation twice
+reports the same finding twice instead of stacking notes. It is a tree node and not a transcript row
+because the owner's standing rule is no grey boxes in the chat.
+
+**Two honesty constraints found while wiring it, both now tested:**
+
+1. The tree stores a human LABEL per step, not the tool's name, so matching names against labels
+   would have invented a "missing step" on every single turn. The boundary now records `stepCount`
+   and the comparison is a count. A negative count means "not counted" and is never read as loss.
+2. A snapshot's turn id and a checkpoint's turn id are not the same string (a turn that ran tools
+   takes the tree's id, one that ran none takes the checkpoint's own). `checkRestoredTurn` therefore
+   FINDS the checkpoint by fingerprint, so a checkpoint sitting right there under another id can
+   never be reported missing.
+
+Evidence level: unit-tested (`TurnSnapshotTest`, 18 cases) and locally run (4,365 unit tests, 0
+failures). The restore wiring itself needs an Android `Context`, so it is not unit-tested and not
+device-tested: what is proven is the comparison, not that the node is drawn. File-level revert to a
+turn boundary is still not implemented and is not implied by this.

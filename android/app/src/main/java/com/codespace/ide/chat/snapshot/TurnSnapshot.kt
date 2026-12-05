@@ -43,6 +43,11 @@ internal data class TurnSnapshot(
     val state: String = "",
     /** Tool names this turn ran, in order, deduplicated and bounded. Names only, never arguments. */
     val steps: List<String> = emptyList(),
+    /**
+     * How many steps the turn actually ran (not how many DISTINCT tools). The tree stores a human
+     * label per step, and a label is not a tool name, so the honest comparison is a count.
+     */
+    val stepCount: Int = 0,
     /** How long the assistant's own answer was. A drift signal that carries no content. */
     val outcomeChars: Int = 0,
     /** Fingerprint of the checkpoint written for this turn: detects drift without a second copy. */
@@ -63,10 +68,11 @@ internal data class TurnSnapshot(
         steps.take(MAX_STEPS).map { sanitise(it) }.joinToString(LIST),
         outcomeChars.coerceAtLeast(0).toString(),
         sanitise(checkpointHash),
+        stepCount.coerceAtLeast(0).toString(),
     ).joinToString(FIELD)
 
     /** A short, contentless fingerprint of a checkpoint's digest. */
-    fun fingerprint(digest: String): String = if (digest.isBlank()) "" else hashOf(digest).take(16)
+    fun fingerprint(digest: String): String = fingerprintOf(digest)
 
     companion object {
         internal const val VERSION = "ts1"
@@ -87,6 +93,9 @@ internal data class TurnSnapshot(
             ""
         }
 
+        /** A short, contentless fingerprint of a checkpoint's digest. Blank digest, blank print. */
+        fun fingerprintOf(digest: String): String = if (digest.isBlank()) "" else hashOf(digest).take(16)
+
         /** Null for a line this build does not understand; the caller skips it. */
         fun decode(line: String): TurnSnapshot? {
             val parts = line.split(FIELD)
@@ -104,6 +113,7 @@ internal data class TurnSnapshot(
                     ?: emptyList(),
                 outcomeChars = parts.getOrNull(6)?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
                 checkpointHash = parts.getOrNull(7)?.trim()?.take(32) ?: "",
+                stepCount = parts.getOrNull(8)?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
             )
         }
     }
@@ -175,14 +185,16 @@ internal object TurnBoundary {
         tools: Collection<String> = emptyList(),
         outcomeChars: Int = 0,
         checkpointDigest: String = "",
+        stepCount: Int = tools.size,
     ): TurnSnapshot = TurnSnapshot(
         turnId = turnId,
         atMs = atMs,
         finish = finish,
         state = state,
         steps = tools.distinct().take(TurnSnapshot.MAX_STEPS),
+        stepCount = stepCount.coerceAtLeast(0),
         outcomeChars = outcomeChars.coerceAtLeast(0),
-        checkpointHash = TurnSnapshot("", 0L).fingerprint(checkpointDigest),
+        checkpointHash = TurnSnapshot.fingerprintOf(checkpointDigest),
     )
 
     /**
@@ -197,11 +209,18 @@ internal object TurnBoundary {
         restoredTools: Collection<String>,
         restoredOutcomeChars: Int,
         restoredCheckpointDigest: String,
+        restoredStepCount: Int = -1,
     ): List<String> {
         val notes = ArrayList<String>(3)
-        val missing = snapshot.steps.filterNot { name -> restoredTools.any { it == name } }
-        if (missing.isNotEmpty()) {
-            notes.add("missing steps: " + missing.joinToString(", "))
+        // A negative count means "the caller did not count", which is not evidence of loss. A count
+        // of zero with recorded steps IS evidence: the turn ran work and the restored tree has none.
+        if (restoredStepCount >= 0 && snapshot.stepCount > restoredStepCount) {
+            val lost = snapshot.stepCount - restoredStepCount
+            notes.add(
+                "this turn ran " + snapshot.stepCount + " steps when it finished; " + lost +
+                    (if (lost == 1) " is" else " are") + " missing now" +
+                    if (snapshot.steps.isEmpty()) "" else " (tools: " + snapshot.steps.joinToString(", ") + ")",
+            )
         }
         if (snapshot.outcomeChars > 0 && restoredOutcomeChars > 0 &&
             snapshot.outcomeChars != restoredOutcomeChars
@@ -212,10 +231,33 @@ internal object TurnBoundary {
             )
         }
         if (snapshot.checkpointHash.isNotBlank()) {
-            val found = TurnSnapshot("", 0L).fingerprint(restoredCheckpointDigest)
+            val found = TurnSnapshot.fingerprintOf(restoredCheckpointDigest)
             if (found.isBlank()) notes.add("the checkpoint recorded for this turn was not found")
             else if (found != snapshot.checkpointHash) notes.add("the checkpoint no longer matches its record")
         }
         return notes
+    }
+
+    /**
+     * The restore path's entry point: same check, but the checkpoint is FOUND rather than assumed.
+     *
+     * A snapshot's turn id and a checkpoint's turn id can differ (a turn that ran tools takes the
+     * tree's id, a turn that ran none takes the checkpoint's own). Matching on the fingerprint means
+     * the check cannot accuse a turn of losing a checkpoint that is sitting right there under
+     * another id.
+     */
+    fun checkRestoredTurn(
+        snapshot: TurnSnapshot,
+        restoredToolLabels: Collection<String>,
+        restoredOutcomeChars: Int,
+        checkpointDigests: Collection<String>,
+        restoredStepCount: Int = -1,
+    ): List<String> {
+        val found = if (snapshot.checkpointHash.isBlank()) "" else {
+            checkpointDigests.firstOrNull {
+                TurnSnapshot.fingerprintOf(it) == snapshot.checkpointHash
+            } ?: ""
+        }
+        return reconcile(snapshot, restoredToolLabels, restoredOutcomeChars, found, restoredStepCount)
     }
 }
