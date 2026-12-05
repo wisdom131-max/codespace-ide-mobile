@@ -125,6 +125,38 @@ class FactsPromptBudgetTest {
             room >= MIN_MEMORY_ROOM)
     }
 
+    /**
+     * OWNER QUESTION (2026-12-05): "what of agent mode and edit modes". The same defect Ask had -
+     * memory being the only elastic part of the prompt - applies to all three, and the workspace
+     * block is what usually triggers it in Edit and Agent, because it is the biggest derived block
+     * in the prompt and it is only capped by a quarter of the payload budget.
+     *
+     * These cases hand `build` a workspace block big enough to eat the cap, exactly as a large
+     * project does, and require the facts to survive anyway.
+     */
+    @Test
+    fun aLargeWorkspaceBlockNeverDeletesMemoryInAnyMode() {
+        val workspace = "WORKSPACE\n" + (1..120).joinToString("\n") { "- app/src/main/java/File" + it + ".kt" }
+        for (mode in listOf(ChatMode.ASK, ChatMode.EDIT, ChatMode.AGENT)) {
+            ToolLoadout.clear()
+            ToolLoadout.beginTask(mode)
+            val request = "build and test the app"
+            val offered = ToolOffer.plan(mode, request).names
+            val memory = memoryBlock(sampleFacts, request)
+            assertTrue(mode.name + ": fixture must retrieve facts", memory.isNotEmpty())
+            val prompt = ChatInstructions.build(mode, true, offered, workspace, "", emptySet(), memory)
+            val cap = if (mode == ChatMode.ASK) askCap else agentCap
+            assertTrue(mode.name + " prompt is " + prompt.length + " over cap " + cap,
+                prompt.length <= cap)
+            // The facts are what must survive; the workspace block is what yields.
+            assertTrue(mode.name + ": memory was dropped", prompt.contains("What you remember"))
+            assertTrue(mode.name + ": the cut workspace block must say so",
+                prompt.contains("workspace context truncated") ||
+                    prompt.length < ChatInstructions.capFor(mode) - 700)
+        }
+        ToolLoadout.clear()
+    }
+
     @Test
     fun noToolDefinitionIsDuplicatedWhenMemoryIsPresent() {
         val mode = ChatMode.AGENT

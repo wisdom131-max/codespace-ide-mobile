@@ -79,7 +79,9 @@ internal object ChatInstructions {
     ): String {
         val visible = offered.toSet() + loaded
         val total = ToolRegistry.exposedNames(mode).size
-        val base = ChatModePrompts.instruction(mode) +
+        // Everything that cannot be re-derived. The workspace block is appended below, after the
+        // room for memory has been reserved.
+        val essentials = ChatModePrompts.instruction(mode) +
             // OWNER REPORT (2026-11-24): where everything is, so orientation costs no search.
             (if (mode == ChatMode.ASK) "" else com.codespace.ide.agent.Orientation.block()) +
             // ...and what is actually being asked, pinned last in the block below.
@@ -111,17 +113,33 @@ internal object ChatInstructions {
                     "not the end of the task, and it never means the capability is missing. Keep " +
                     "going, and if the same call fails twice, change approach or say plainly what " +
                     "blocked it.\n") +
-            (if (mcpDocs.isBlank()) "" else "\n\n## EXTERNAL MCP TOOLS (loaded for this task)\n" + mcpDocs) +
-            (if (wsBlock.isEmpty()) "" else "\n\n" + wsBlock)
-        // P3-B: a long prompt repeats the SAME constraint line at the tail. The reminder is
-        // charged against the cap BEFORE memory is fitted, so the total can never exceed it and
-        // the memory block is what shrinks, not the rule.
-        val reminder = if (base.length >= reminderThresholdFor(mode)) {
+            (if (mcpDocs.isBlank()) "" else "\n\n## EXTERNAL MCP TOOLS (loaded for this task)\n" + mcpDocs)
+        val reminder = if (essentials.length >= reminderThresholdFor(mode)) {
             "\n\n" + ChatModePrompts.constraints(mode)
         } else ""
+        // OWNER REPORT (2026-12-04): "doesn't save stuff unless I ask him to". Memory was the ONLY
+        // elastic part of the prompt, so any growth anywhere else silently deleted every remembered
+        // fact - which is exactly what happened in Ask (build 61dd6be9) and could happen in Edit and
+        // Agent whenever the workspace block grew. The workspace block is derived and already says
+        // when it was cut; a remembered fact is curated and cannot be re-derived. So the workspace
+        // block yields first and memory keeps a floor of its own.
+        val spare = capFor(mode) - essentials.length - reminder.length - blocks.length
+        val wsKept = when {
+            wsBlock.isEmpty() -> ""
+            wsBlock.length + 2 <= spare - MEMORY_RESERVE -> "\n\n" + wsBlock
+            spare - MEMORY_RESERVE - 2 <= 0 -> ""
+            else -> "\n\n" + wsBlock.take(spare - MEMORY_RESERVE - 2).trimEnd() + WS_CUT
+        }
+        val base = essentials + wsKept
         val room = capFor(mode) - base.length - reminder.length - blocks.length
         return base + (if (blocks.isBlank()) "" else "\n\n" + blocks) + fitMemory(memory, room) + reminder
     }
+
+    /** Room kept for the facts block in every mode, before the workspace block may take any. */
+    const val MEMORY_RESERVE = 600
+
+    /** A cut workspace block says so, in the same shape [WorkspaceContext.fit] uses. */
+    const val WS_CUT = "\n[... workspace context truncated to leave room for memory]"
 
     /**
      * Memory gets the leftover budget, never a fixed slice. A negative or tiny leftover means the
