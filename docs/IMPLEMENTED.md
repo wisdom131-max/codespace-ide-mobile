@@ -2059,3 +2059,25 @@ What still draws a card, deliberately: app notices ("Could not save this convers
 is already being sent", attachment refusals) and engine verdicts (the truncation line). Hiding a
 failure inside a collapsed section to satisfy a layout rule would be the wrong trade, so those keep
 one line each; they are verdicts, not done work.
+
+### 2026-12-05 (later) - Red builds 0d0982de, 95cda24d, 3806d85f: one cause, the tail reminder
+
+All three runs failed on the same two tests, `PromptReminderTest`, at lines 30 and 49. The job log says
+"4272 tests completed, 2 failed" and nothing else, so this was a single cause, not three.
+
+Cause: making the workspace block yield to memory changed where `ChatInstructions.build` measures the
+tail reminder. It asked "is `essentials` longer than the threshold" - `essentials` being the prompt
+WITHOUT the workspace block - so any prompt whose length came from the workspace stopped emitting the
+repeated constraint line. `a long prompt carries the same constraint at the tail as well` saw one
+occurrence instead of two, and `the assembled prompt stays inside its mode cap` failed its second
+assertion because the prompt no longer ended with the constraints line.
+
+The test was right and the code was wrong: the reminder answers "is this prompt long enough that a
+buried rule could be lost", which is a property of the WHOLE prompt as the model receives it, not of
+the part that happens to be uncuttable.
+
+- Fix: `promptLength = essentials + workspace` decides the reminder, and only then does the workspace
+  block yield to `MEMORY_RESERVE`. Both behaviours now hold together: a long prompt still repeats its
+  constraint at the tail, and a long workspace block still cannot delete the facts.
+- Verified: `6b48ef07`, run `47488615146`, success. The three earlier commits were red for this one
+  reason only; this commit carries their content plus the correction.
