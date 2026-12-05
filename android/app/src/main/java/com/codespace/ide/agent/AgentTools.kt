@@ -1166,6 +1166,10 @@ You can use multiple tools in sequence. When done, give a final summary.
         val full = try { file.readText() } catch (t: Throwable) {
             return "Could not read " + path + ": " + (t.message ?: "read failed")
         }
+        // 2026-12-05 (read-before-write): this is the only place that knows the file was read and
+        // when. writeFile compares against it, so an unseen external change is refused instead of
+        // silently overwritten (Harness src/harness/harness.py:157 keeps the same map).
+        ReadBeforeWrite.record(file.absolutePath, file.lastModified())
         val cut = truncMark(full, 16000)  // CH06 (P4h)
         // PROJECT NINE 9.97 (catalog 34 read-back): a file this session wrote moments ago is
         // labelled when it is read back, so a step stops re-reading to work out whether its own
@@ -2044,6 +2048,10 @@ You can use multiple tools in sequence. When done, give a final summary.
         // Section 5: capture the BEFORE image so the Files Changed row can show a real diff
         // and Undo can restore, then record only AFTER the write returned - a failed write
         // therefore never appears as a change.
+        // 2026-12-05 (read-before-write): a file this session read, and that has moved on disk
+        // since, is not overwritten from a stale copy. The refusal says exactly what to do next.
+        ReadBeforeWrite.refusal(target.absolutePath, target.lastModified(), target.exists())
+            ?.let { return it }
         val before = try {
             if (target.exists() && target.isFile) target.readText() else null
         } catch (t: Throwable) {
@@ -2052,6 +2060,9 @@ You can use multiple tools in sequence. When done, give a final summary.
         target.parentFile?.mkdirs()
         target.writeText(content)
         AgentWriteJournal.record(target.absolutePath, before, content)
+        // The write is the newest thing this session knows about the file, so a second write in the
+        // same turn is not refused for the change the first one just made.
+        ReadBeforeWrite.record(target.absolutePath, target.lastModified())
         // REFRESH-FAMILY: AI file writes now reach the Explorer's reactive channel
         com.codespace.ide.util.FsChangeNotifier.notifyChanged()
         // U6-d: re-scanning is not enough - a write inside CLOSED folders stays invisible.
@@ -2099,6 +2110,8 @@ You can use multiple tools in sequence. When done, give a final summary.
         } catch (t: Throwable) {
             return "Could not read " + path + ": " + (t.message ?: t.javaClass.simpleName)
         }
+        // The edit just read the current bytes, so it is not stale with respect to itself.
+        ReadBeforeWrite.record(target.absolutePath, target.lastModified())
         return when (val outcome = ReplaceText.apply(current, oldText, newText, replaceAll)) {
             is ReplaceOutcome.Refused -> outcome.reason
             is ReplaceOutcome.Ok -> {
@@ -2650,6 +2663,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         } catch (t: Throwable) {
             return "Could not read $path: " + (t.message ?: "error")
         }
+        ReadBeforeWrite.record(target.absolutePath, target.lastModified())
         return when (val result = PatchApplier.apply(current, patch)) {
             is EditResult.Refused -> "Patch not applied: " + result.reason + " Nothing was changed."
             is EditResult.Ok -> {

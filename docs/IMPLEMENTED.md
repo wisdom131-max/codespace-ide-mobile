@@ -2170,3 +2170,39 @@ Three existing tests had to change, and one of them was a real find rather than 
 Evidence level: unit-tested and locally run (24 new tests in `LoopGuardTest`, 2,808 tests across the
 panel and agent suites, 0 failures). CI-verified only once the run is green. Not device-tested, no
 APK built.
+
+### 2026-12-05 - Read-before-write: a file that moved on disk is not overwritten from memory
+
+The failure this prevents: the model reads a file, something else changes it (the user in another
+tab, a build regenerating it, a formatter), and the model writes a version built from the bytes it
+read, silently discarding the change it never saw. VN Code had nothing recording that a file had
+been read at all, so `write_file` overwrote whatever was there.
+
+`ReadBeforeWrite` keeps "path -> mtime when this session read it", bounded to 512 entries with the
+oldest evicted, and `writeFile` refuses when the file's mtime has moved past that. The refusal names
+the path and tells the model to read it again and re-apply the change to what is actually there.
+After a write the record moves with the file, so a second write in the same turn is not refused for
+the change the first one made, and `replace_string_in_file` / `apply_patch` refresh the record before
+handing their result to `writeFile` because they just read the current bytes themselves.
+
+Source: Harness Engineering 101 `src/harness/harness.py:157` `gate()`, which keeps the same
+`READ_STATE = {}` map of path to read-time mtime and refuses with "file changed on disk since you
+read it. Re-read it first."
+
+Two deliberate differences from the source, recorded because they are decisions rather than
+omissions:
+
+- Harness also refuses an edit to a file that was never read. VN Code does not. Exact-match
+  replacement and patch application already refuse when the text does not match what is on disk, so
+  a blind edit cannot silently corrupt a file, and a whole-file write to a new path is how a file is
+  created. Enforcing "must read first" would refuse creation and every staged edit with no prior
+  read in the same turn.
+- Harness exempts whole-file writes from the staleness check because its `write_file` only creates.
+  VN Code's `write_file` also overwrites, which is exactly the case where an unseen change is lost,
+  so the staleness check does cover whole-file writes here.
+
+Scope: in-process and per session, failing open after a restart because a read from a previous
+process is genuinely unknown.
+
+Evidence level: unit-tested (`ReadBeforeWriteTest`, 9 cases) and locally run (4,332 unit tests, 0
+failures). CI-verified only once the run is green. Not device-tested, no APK built.
