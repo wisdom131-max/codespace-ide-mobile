@@ -26,6 +26,7 @@ class ToolRegistryTest {
         "recall_context",
         "search_conversation",
         "tool_health",
+        "mcp_read_resource",
         "recall_output",
         "session_log",
         "get_errors", "get_changed_files", "request_connector", "service_read",
@@ -76,8 +77,8 @@ class ToolRegistryTest {
         // 2026-11-12: 120 = 118 (git_log/git_checkpoint/git_restore/git_conflict_resolve added
         // earlier) + service_read/service_write (P3 Item 32).
         // + the seven debug tools.
-        assertEquals("every registered tool is listed exactly once", 137, ToolRegistry.names().size)
-        assertEquals("no duplicate ids", 137, ToolRegistry.names().toSet().size)
+        assertEquals("every registered tool is listed exactly once", 138, ToolRegistry.names().size)
+        assertEquals("no duplicate ids", 138, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -216,6 +217,7 @@ class ToolRegistryTest {
             "search_conversation" to (listOf("query") to listOf("limit")),
             // optional only: the report works with no arguments at all
             "tool_health" to (emptyList<String>() to listOf("limit")),
+            "mcp_read_resource" to (emptyList<String>() to listOf("server", "uri")),
             "update_identity" to (listOf("section", "content") to emptyList<String>()),
             "delegate" to (listOf("steps") to emptyList<String>()),
             "stop_subagents" to (emptyList<String>() to listOf("reason")),

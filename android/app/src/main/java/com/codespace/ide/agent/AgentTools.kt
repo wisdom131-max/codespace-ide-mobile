@@ -799,6 +799,9 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "stop_subagents" -> stopSubagents(args)
                 "recall_output" -> recallOutput(args, context)
                 "session_log" -> sessionLog(args, context)
+                "mcp_read_resource" -> com.codespace.ide.agent.McpClientManager.readResource(
+                    context, args.optString("server"), args.optString("uri"),
+                )
                 "tool_health" -> com.codespace.ide.agent.ToolFailureStats.report(
                     context, args.optInt("limit", 8),
                 )

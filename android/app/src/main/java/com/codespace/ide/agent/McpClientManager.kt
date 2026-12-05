@@ -72,6 +72,20 @@ object McpClientManager {
 
     private val promptsCache = ConcurrentHashMap<String, List<ExternalPrompt>>()
 
+    // GAP (2026-12-05): the third MCP primitive. `tools` and `prompts` were implemented; `resources`
+    // appeared ZERO times in this file, so a server exposing its data by URI (a file, a schema, a
+    // document) had no way to be read. Resources are read-only by definition, which is why they need
+    // no approval card beyond the MCP rule the gate already forces.
+    data class ExternalResource(
+        val server: String,
+        val uri: String,
+        val name: String,
+        val description: String,
+        val mimeType: String,
+    )
+
+    private val resourcesCache = ConcurrentHashMap<String, List<ExternalResource>>()
+
     private const val PROTOCOL_VERSION = "2024-11-05"
     const val CALL_TIMEOUT_MS = 60_000L
     private const val INIT_TIMEOUT_MS = 30_000L
@@ -448,6 +462,27 @@ object McpClientManager {
                 AppOutputLog.log("mcp server '${cfg.name}': ${list.size} prompts discovered", CHANNEL)
             }
         } catch (_: Exception) {
+            // optional capability: absence is normal, never an error
+        }
+        // resources/list — optional in the spec, and best effort for the same reason as prompts.
+        try {
+            val rr = s.request("resources/list", JSONObject(), INIT_TIMEOUT_MS)
+                .optJSONObject("result")?.optJSONArray("resources")
+            if (rr != null && rr.length() > 0) {
+                val list = (0 until rr.length()).mapNotNull { i ->
+                    val o = rr.getJSONObject(i)
+                    ExternalResource(
+                        cfg.name,
+                        o.optString("uri").ifBlank { return@mapNotNull null },
+                        o.optString("name").ifBlank { o.optString("uri") },
+                        o.optString("description"),
+                        o.optString("mimeType"),
+                    )
+                }
+                if (list.isNotEmpty()) resourcesCache[cfg.name] = list
+                AppOutputLog.log("mcp server '${cfg.name}': ${list.size} resources discovered", CHANNEL)
+            }
+        } catch (_: Exception) {
             // No prompts capability (or errored) — normal, keep cache empty.
         }
     }
@@ -508,6 +543,7 @@ object McpClientManager {
         val cacheIter = toolsCache.entries.iterator()
         while (cacheIter.hasNext()) { if (cacheIter.next().key.startsWith(prefix)) cacheIter.remove() }
         promptsCache.remove(name)
+        resourcesCache.remove(name)
     }
 
     // ── R9-C — MCP prompts as skills ───────────────────────────────────────
@@ -521,6 +557,67 @@ object McpClientManager {
     /** Cached prompts from ALREADY-CONNECTED servers (empty until first chat spawns them). */
     fun cachedPrompts(): List<ExternalPrompt> =
         promptsCache.values.flatten().sortedBy { it.server + "/" + it.name }
+
+    /**
+     * The listing a model can act on: one line per resource, server-qualified. Reads the discovery
+     * cache only, so it never guesses what a server holds and never makes a network call.
+     */
+    fun listResources(server: String = ""): String {
+        val all = cachedResources().filter { server.isBlank() || it.server == server }
+        if (all.isEmpty()) return "No MCP resources are cached yet. Connect a server in the MCP hub, " +
+            "then ask again: resources are listed when a server is discovered."
+        return all.joinToString("\n") { r ->
+            "- " + r.server + " :: " + r.uri +
+                (if (r.name.isNotBlank() && r.name != r.uri) " (" + r.name + ")" else "") +
+                (if (r.mimeType.isNotBlank()) " [" + r.mimeType + "]" else "")
+        }
+    }
+
+    /** Cached resources from ALREADY-CONNECTED servers (empty until first chat spawns them). */
+    fun cachedResources(): List<ExternalResource> =
+        resourcesCache.values.flatten().sortedBy { it.server + "/" + it.name }
+
+    /**
+     * resources/read — the text of one resource, joined from its content items.
+     *
+     * Read-only by construction: this issues `resources/read` and nothing else. Binary content is
+     * reported by type and size rather than decoded, because a chat turn cannot use a blob and
+     * persisting one would break the no-raw-payload rule.
+     */
+    suspend fun readResource(context: Context, server: String, uri: String): String {
+        // A blank uri is the listing request: the model cannot know a URI it was never shown, and
+        // nothing else in the prompt carries resources (the docs block describes loaded mcp_ TOOLS).
+        // Listing inside the same approved call keeps discovery from needing a second consent.
+        if (uri.isBlank()) return listResources(server)
+        return withContext(Dispatchers.IO) {
+            val cfg = loadConfig(context).find { it.name == server }
+                ?: throw IllegalStateException("MCP server '$server' is not configured")
+            if (!cfg.enabled) throw IllegalStateException("MCP server '$server' is disabled")
+            val s = session(context, cfg)
+            if (!s.initialized) s.initialize()
+            val result = s.request("resources/read", JSONObject().put("uri", uri), CALL_TIMEOUT_MS)
+                .optJSONObject("result")
+                ?: throw IllegalStateException("MCP error: unexpected response shape")
+            val contents = result.optJSONArray("contents")
+                ?: throw IllegalStateException("MCP error: no contents in resource")
+            val sb = StringBuilder()
+            for (i in 0 until contents.length()) {
+                val c = contents.getJSONObject(i)
+                val text = c.optString("text")
+                if (text.isNotBlank()) {
+                    sb.append(text).append("\n\n")
+                } else {
+                    val blob = c.optString("blob")
+                    val mime = c.optString("mimeType").ifBlank { "unknown" }
+                    if (blob.isNotBlank()) {
+                        sb.append("(binary resource, ").append(mime).append(", ")
+                            .append(blob.length).append(" base64 chars — not shown)\n")
+                    }
+                }
+            }
+            sb.toString().trim().ifBlank { "(empty resource)" }
+        }
+    }
 
     /**
      * prompts/get — returns the rendered prompt text (user-message content joined).

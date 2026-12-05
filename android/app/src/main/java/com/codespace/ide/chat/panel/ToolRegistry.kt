@@ -988,6 +988,19 @@ internal object ToolRegistry {
             schema = OBJ + ",\"properties\":{\"limit\":{\"type\":\"integer\"}}}",
             modes = READ_ALL,
         ),
+        // GAP (2026-12-05): MCP's third primitive. Named with the mcp_ prefix on purpose: the gate
+        // forces approval for anything in that namespace even under AUTO_ALL, so a resource read
+        // carries the same consent as an MCP tool call rather than a weaker one.
+        ToolSpec(
+            name = "mcp_read_resource",
+            displayName = "Reading an MCP resource",
+            description = "Read one resource a connected MCP server exposes (a file, schema or " +
+                "document identified by URI). Call with no uri to LIST what the connected servers " +
+                "hold, then call again with that uri for its text. Always asks for approval.",
+            schema = OBJ + ",\"properties\":{\"server\":{\"type\":\"string\"}," +
+                "\"uri\":{\"type\":\"string\"}}}",
+            modes = READ_ALL,
+        ),
         ToolSpec(
             name = "update_identity",
             displayName = "Updating identity",
