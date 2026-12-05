@@ -81,4 +81,33 @@ class PortedRulesTest {
         assertFalse(ChatMode.ASK.name,
             ChatModePrompts.instruction(ChatMode.ASK).contains("Save as you go"))
     }
+
+    /**
+     * The examples block is a budget decision as much as a prompt one: it is paid for on every Edit
+     * and Agent send. This pins its size so a future edit has to notice the cost, and pins its
+     * absence from Ask, whose fixed text is already close to its cap.
+     */
+    @Test
+    fun canonicalExamplesArePresentOnlyWhereTheyCanBeAfforded() {
+        val examples = ChatModePrompts.EXAMPLES
+        assertTrue("examples must be under 500 chars, was " + examples.length, examples.length < 500)
+        for (mode in listOf(ChatMode.EDIT, ChatMode.AGENT)) {
+            assertTrue(mode.name + " must carry the examples", ChatModePrompts.instruction(mode).contains(examples))
+        }
+        assertTrue(
+            "Ask must not carry the examples: its cap has no room for them",
+            !ChatModePrompts.instruction(ChatMode.ASK).contains(examples),
+        )
+    }
+
+    /**
+     * The examples must not contradict the write rule they sit beside: Edit stages a write for
+     * review, so "call the write tool" there is a proposal, and the text says so above.
+     */
+    @Test
+    fun theExamplesDoNotClaimAWriteIsApplied() {
+        val examples = ChatModePrompts.EXAMPLES
+        assertTrue(examples.contains("tool result is the only evidence"))
+        assertTrue(!examples.contains("saved") && !examples.contains("applied"))
+    }
 }

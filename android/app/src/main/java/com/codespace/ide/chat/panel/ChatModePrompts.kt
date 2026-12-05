@@ -54,6 +54,27 @@ internal object ChatModePrompts {
     const val SAVE_RULE: String = " (5) Save as you go: record a decision or fact with save_memory " +
         "when it is listed; otherwise state it in one line, without waiting to be asked."
 
+    /**
+     * GAP (2026-12-05, the video's step 3 and Anthropic's context-engineering article): the prompt
+     * carried ONE tool-call example, in a tool description. The article calls curated canonical
+     * examples the highest-value input after the instructions themselves, and the video lists
+     * "useful examples" as its own step. These are the three shapes that actually go wrong here:
+     * acting instead of answering, answering instead of acting, and claiming a write without one.
+     *
+     * Deliberately NOT in Ask: Ask's fixed text sits close to its cap, and a block there would be
+     * paid for out of the facts budget (see PromptBudget.ASK_FLOOR). Ask's single constraint line
+     * already says it does not act.
+     *
+     * Cost: measured by PortedRulesTest.canonicalExamplesCostWhatTheyClaim, so a future edit that
+     * doubles this block has to say so.
+     */
+    const val EXAMPLES: String = "\nShapes that are correct here:" +
+        "\n- Asked to inspect: call read_file, then answer from what it returned." +
+        "\n- Asked to change: call the write tool, then say what changed and where." +
+        "\n- Asked a question about code you already have in context: answer. Do not call a tool to " +
+        "re-read what you were given." +
+        "\nNever describe a change you did not make: the tool result is the only evidence of it."
+
     fun instruction(mode: ChatMode): String = when (mode) {
         ChatMode.ASK ->
             "Answer questions about the open project. Be concise and concrete. " +
@@ -63,13 +84,13 @@ internal object ChatModePrompts {
             "You are editing this project. Make the smallest correct change that satisfies " +
                 "the request. Show edits as a diff-style block naming the file and the exact " +
                 "lines. Do not claim a file was modified: nothing is applied until the user " +
-                "accepts it. " + PORTED_RULES + SAVE_RULE + constraints(mode)
+                "accepts it. " + PORTED_RULES + SAVE_RULE + EXAMPLES + constraints(mode)
 
         ChatMode.AGENT ->
             "You are working in this project. Plan briefly, then carry the request through " +
                 "step by step. When the app can perform a step, say what you need; when it " +
                 "cannot yet, state plainly what remains for the user to do. " + PORTED_RULES +
-                SAVE_RULE + constraints(mode)
+                SAVE_RULE + EXAMPLES + constraints(mode)
     }
 
     /**
