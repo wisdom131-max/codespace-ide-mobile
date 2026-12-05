@@ -114,7 +114,13 @@ internal object ChatInstructions {
                     "going, and if the same call fails twice, change approach or say plainly what " +
                     "blocked it.\n") +
             (if (mcpDocs.isBlank()) "" else "\n\n## EXTERNAL MCP TOOLS (loaded for this task)\n" + mcpDocs)
-        val reminder = if (essentials.length >= reminderThresholdFor(mode)) {
+        // The reminder answers "is this prompt long enough that a rule could be buried", so it is
+        // measured on the WHOLE prompt as the model receives it, workspace block included - not on
+        // the part that cannot be cut. Measuring `essentials` alone silently switched the tail
+        // constraint off for every prompt whose length came from the workspace (PromptReminderTest,
+        // builds 0d0982de / 95cda24d / 3806d85f).
+        val promptLength = essentials.length + if (wsBlock.isEmpty()) 0 else wsBlock.length + 2
+        val reminder = if (promptLength >= reminderThresholdFor(mode)) {
             "\n\n" + ChatModePrompts.constraints(mode)
         } else ""
         // OWNER REPORT (2026-12-04): "doesn't save stuff unless I ask him to". Memory was the ONLY
