@@ -16,4 +16,19 @@ internal object ChatRowGuard {
         is ChatRowModel.User -> row.text.isBlank()
         else -> false
     }
+
+    /**
+     * OWNER REPORT (2026-12-04, twice): "grey boxes ... containing information" and "done-work and
+     * other grey-box content moved into the thinking tree and the separate grey boxes removed".
+     *
+     * A work note is drawn TWICE today: once as its own card, and once inside the turn's tree
+     * section (ThinkingPlacement anchors the run of work notes to that turn, and liveThinkingSteps
+     * feeds the live header). The tree is the permanent record the owner asked for, so the card is
+     * the copy that goes. App notices and engine verdicts keep their card: a failure must be visible
+     * without expanding a section.
+     */
+    fun isDrawnAsCard(row: ChatRowModel): Boolean = when (row) {
+        is ChatRowModel.InfoNote -> row.kind != ChatRowModel.NoticeKind.WORK_STEP
+        else -> true
+    }
 }
