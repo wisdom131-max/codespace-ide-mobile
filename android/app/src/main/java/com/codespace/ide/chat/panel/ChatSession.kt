@@ -1806,6 +1806,27 @@ class ChatSession internal constructor(
                 // The tree is read from disk, not from the rows, so a write at the end of a turn
                 // needs its own signal or the node is invisible until something else changes.
                 ui.value = ui.value.copy(treeRevision = ui.value.treeRevision + 1)
+                // STAGE 4 (2026-12-05): the same boundary, recorded once, so a restored turn can be
+                // checked against what it actually was. Identifiers and counts only: the tool NAMES
+                // this turn ran, the verdict, the answer's length and a fingerprint of the
+                // checkpoint. Never message text, never tool output, never the user's words again.
+                // A failure here cannot fail the turn: the transcript is the record of substance,
+                // and this is the index over it.
+                runCatching {
+                    com.codespace.ide.chat.snapshot.TurnSnapshotStore.append(
+                        java.io.File(ctx.filesDir, "chat-turns"),
+                        conversationId,
+                        com.codespace.ide.chat.snapshot.TurnBoundary.record(
+                            turnId = turnId,
+                            atMs = cp.createdAtMs,
+                            finish = finish,
+                            state = cp.state,
+                            tools = taskSteps.toList(),
+                            outcomeChars = outcome.length,
+                            checkpointDigest = cp.digest(),
+                        ),
+                    )
+                }
             }
         }
     }

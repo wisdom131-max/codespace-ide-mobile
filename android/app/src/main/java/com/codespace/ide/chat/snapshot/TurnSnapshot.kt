@@ -1,0 +1,221 @@
+package com.codespace.ide.chat.snapshot
+
+import java.io.File
+import java.security.MessageDigest
+
+/**
+ * STAGE 4 — THE SNAPSHOT PER TURN BOUNDARY (2026-12-05).
+ *
+ * WHAT THE RESEARCHED PROJECTS DO, verified from their source rather than recalled:
+ *  - OpenCode binds a content-addressed workspace snapshot to the assistant message
+ *    (`packages/core/src/session/message-updater.ts:275`, `snapshot: { start: ... }`) and can stage a
+ *    revert to a message boundary (`packages/core/src/session/revert.ts:27` `stage`, restoring file
+ *    trees from `Snapshot.capture`). The snapshot itself lives in `packages/core/src/snapshot.ts`.
+ *  - Cline keeps a per-session git-stash checkpoint with a scratch index
+ *    (`sdk/packages/core/src/hooks/checkpoint-hooks.ts`) and a restore plan that carries BOTH files
+ *    and messages (`sdk/packages/core/src/session/checkpoint-restore.ts:23` `CheckpointRestorePlan`).
+ *
+ * WHAT VN CODE HAS, and what it does not: a checkpoint per finished turn
+ * (`chat/checkpoint/Checkpoint.kt`) that records goal/state/next/blocked for the PROMPT, and a
+ * thinking tree per turn (`ThinkingTreeStore`). Neither is a snapshot of the turn: nothing states,
+ * in one place, that turn T consisted of these messages, these steps, this verdict and this
+ * checkpoint. A restore therefore merges several independent files and can silently render a turn
+ * that is missing a step, or show a checkpoint whose turn never finished.
+ *
+ * WHAT THIS FILE IS: the record and its integrity check. It is deliberately NOT a file-tree copy.
+ * A phone cannot afford to duplicate a workspace per turn, and a half-copied tree that cannot be
+ * restored would be worse than none. It stores IDENTIFIERS AND COUNTS ONLY - never message text,
+ * never tool output, never the user's words a second time (the checkpoint hash is a fingerprint,
+ * not a copy). File-level revert is a separate, larger decision and is not claimed here.
+ *
+ * Storage: one append-only file per conversation, one line per finished turn, oldest first, capped.
+ * A corrupt line is skipped rather than thrown, so one bad write cannot make a conversation
+ * unreadable. Same rule as `CheckpointStore`, for the same reason.
+ */
+internal data class TurnSnapshot(
+    /** The turn this snapshot closes. Empty snapshots are refused, never written. */
+    val turnId: String,
+    /** When the boundary was recorded - an app event time, never the model's claim of a time. */
+    val atMs: Long,
+    /** The engine's own finish verdict name, or empty when the turn recorded none. */
+    val finish: String = "",
+    /** The state text the checkpoint recorded, so a reader can tell a finished turn from a capped one. */
+    val state: String = "",
+    /** Tool names this turn ran, in order, deduplicated and bounded. Names only, never arguments. */
+    val steps: List<String> = emptyList(),
+    /** How long the assistant's own answer was. A drift signal that carries no content. */
+    val outcomeChars: Int = 0,
+    /** Fingerprint of the checkpoint written for this turn: detects drift without a second copy. */
+    val checkpointHash: String = "",
+) {
+    /** A snapshot with no turn id cannot be reconciled against anything, so it is not written. */
+    val isEmpty: Boolean
+        get() = turnId.isBlank()
+
+    fun encode(): String = listOf(
+        VERSION,
+        sanitise(turnId),
+        atMs.toString(),
+        sanitise(finish),
+        sanitise(state),
+        // Each name is sanitised on its own: sanitising the joined string would eat the separators
+        // and every step would decode as one long name. The round-trip test caught exactly that.
+        steps.take(MAX_STEPS).map { sanitise(it) }.joinToString(LIST),
+        outcomeChars.coerceAtLeast(0).toString(),
+        sanitise(checkpointHash),
+    ).joinToString(FIELD)
+
+    /** A short, contentless fingerprint of a checkpoint's digest. */
+    fun fingerprint(digest: String): String = if (digest.isBlank()) "" else hashOf(digest).take(16)
+
+    companion object {
+        internal const val VERSION = "ts1"
+        internal const val FIELD = "\u001F"
+        internal const val LIST = "\u001E"
+        internal const val MAX_STEPS = 12
+        internal const val MAX_STATE = 120
+        internal const val MAX_TURN = 80
+
+        internal fun sanitise(text: String): String =
+            text.replace(FIELD, " ").replace(LIST, " ").replace("\n", " ").replace("\r", " ").trim()
+
+        internal fun hashOf(text: String): String = try {
+            MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        } catch (t: Throwable) {
+            // No digest available means no fingerprint, never a fabricated one.
+            ""
+        }
+
+        /** Null for a line this build does not understand; the caller skips it. */
+        fun decode(line: String): TurnSnapshot? {
+            val parts = line.split(FIELD)
+            if (parts.size < 3) return null
+            if (parts[0].trim() != VERSION) return null
+            val turnId = parts[1].trim().take(MAX_TURN)
+            if (turnId.isEmpty()) return null
+            return TurnSnapshot(
+                turnId = turnId,
+                atMs = parts[2].trim().toLongOrNull() ?: 0L,
+                finish = parts.getOrNull(3)?.trim()?.take(40) ?: "",
+                state = parts.getOrNull(4)?.trim()?.take(MAX_STATE) ?: "",
+                steps = parts.getOrNull(5)
+                    ?.split(LIST)?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(MAX_STEPS)
+                    ?: emptyList(),
+                outcomeChars = parts.getOrNull(6)?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                checkpointHash = parts.getOrNull(7)?.trim()?.take(32) ?: "",
+            )
+        }
+    }
+}
+
+internal object TurnSnapshotStore {
+
+    /** Bounded like the checkpoint store: a long conversation must not grow an unbounded file. */
+    private const val MAX_KEPT = 60
+
+    fun file(root: File, conversationId: String): File =
+        File(File(root, "turn-snapshots"), sanitiseName(conversationId) + ".tsv")
+
+    /** Append one boundary. Returns false when nothing was written, so a caller never assumes it was. */
+    fun append(root: File, conversationId: String, snapshot: TurnSnapshot): Boolean {
+        if (snapshot.isEmpty) return false
+        return try {
+            val f = file(root, conversationId)
+            f.parentFile?.mkdirs()
+            val existing = readLines(f)
+            // Idempotent per turn: re-recording the same boundary must not duplicate it, and a
+            // second, later write for the same turn replaces nothing that is already true.
+            if (existing.any { it.turnId == snapshot.turnId }) return true
+            val next = (existing + snapshot).sortedBy { it.atMs }.takeLast(MAX_KEPT)
+            f.writeText(next.joinToString("\n") { it.encode() } + "\n")
+            true
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    fun load(root: File, conversationId: String, limit: Int = MAX_KEPT): List<TurnSnapshot> {
+        val all = readLines(file(root, conversationId))
+        return if (limit >= all.size) all else all.takeLast(limit.coerceAtLeast(1))
+    }
+
+    fun latest(root: File, conversationId: String): TurnSnapshot? = load(root, conversationId).lastOrNull()
+
+    fun forTurn(root: File, conversationId: String, turnId: String): TurnSnapshot? =
+        load(root, conversationId).lastOrNull { it.turnId == turnId }
+
+    private fun readLines(f: File): List<TurnSnapshot> {
+        if (!f.isFile) return emptyList()
+        return try {
+            f.readLines().mapNotNull { if (it.isBlank()) null else TurnSnapshot.decode(it) }
+        } catch (t: Throwable) {
+            emptyList()
+        }
+    }
+
+    private fun sanitiseName(id: String): String =
+        id.replace(Regex("[^A-Za-z0-9._-]"), "_").take(64).ifBlank { "conversation" }
+}
+
+/**
+ * The integrity half: does the turn as RESTORED still match the turn as RECORDED?
+ *
+ * This is the part that stops the panel quietly rendering a partial turn. It compares identifiers
+ * and counts only, so it can never "repair" a turn by inventing the missing content: it reports.
+ */
+internal object TurnBoundary {
+
+    /** Builds the record from what the turn actually did. Nothing here is guessed. */
+    fun record(
+        turnId: String,
+        atMs: Long,
+        finish: String = "",
+        state: String = "",
+        tools: Collection<String> = emptyList(),
+        outcomeChars: Int = 0,
+        checkpointDigest: String = "",
+    ): TurnSnapshot = TurnSnapshot(
+        turnId = turnId,
+        atMs = atMs,
+        finish = finish,
+        state = state,
+        steps = tools.distinct().take(TurnSnapshot.MAX_STEPS),
+        outcomeChars = outcomeChars.coerceAtLeast(0),
+        checkpointHash = TurnSnapshot("", 0L).fingerprint(checkpointDigest),
+    )
+
+    /**
+     * What the restored turn is missing, in plain words. Empty means it agrees with its record.
+     *
+     * [restoredTools] are the tool names the restored tree holds for this turn, [restoredOutcomeChars]
+     * the length of the answer it restored, [restoredCheckpointDigest] the digest of the checkpoint it
+     * found. A caller with no checkpoint for the turn passes "" and is told so rather than passed.
+     */
+    fun reconcile(
+        snapshot: TurnSnapshot,
+        restoredTools: Collection<String>,
+        restoredOutcomeChars: Int,
+        restoredCheckpointDigest: String,
+    ): List<String> {
+        val notes = ArrayList<String>(3)
+        val missing = snapshot.steps.filterNot { name -> restoredTools.any { it == name } }
+        if (missing.isNotEmpty()) {
+            notes.add("missing steps: " + missing.joinToString(", "))
+        }
+        if (snapshot.outcomeChars > 0 && restoredOutcomeChars > 0 &&
+            snapshot.outcomeChars != restoredOutcomeChars
+        ) {
+            notes.add(
+                "answer length differs: recorded " + snapshot.outcomeChars + " characters, restored " +
+                    restoredOutcomeChars,
+            )
+        }
+        if (snapshot.checkpointHash.isNotBlank()) {
+            val found = TurnSnapshot("", 0L).fingerprint(restoredCheckpointDigest)
+            if (found.isBlank()) notes.add("the checkpoint recorded for this turn was not found")
+            else if (found != snapshot.checkpointHash) notes.add("the checkpoint no longer matches its record")
+        }
+        return notes
+    }
+}

@@ -1,0 +1,176 @@
+package com.codespace.ide.chat.snapshot
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * STAGE 4 — the snapshot per turn boundary.
+ *
+ * Source of the behaviour being matched: OpenCode binds a snapshot to the assistant message
+ * (`packages/core/src/session/message-updater.ts:275`) and can revert to that boundary
+ * (`packages/core/src/session/revert.ts:27`); Cline keeps a checkpoint per user run with a restore
+ * plan carrying files AND messages (`sdk/packages/core/src/session/checkpoint-restore.ts:23`).
+ * VN Code records the boundary and CHECKS it; it does not copy a workspace per turn, and no test
+ * here may imply that it can restore files.
+ */
+class TurnSnapshotTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var root: File
+
+    @Test
+    fun aBoundarySurvivesARoundTrip() {
+        root = tmp.newFolder("chat-turns")
+        val snapshot = TurnBoundary.record(
+            turnId = "t1", atMs = 1000L, finish = "DONE", state = "completed (DONE)",
+            tools = listOf("read_file", "write_file", "read_file"), outcomeChars = 42,
+            checkpointDigest = "goal=fix; state=done",
+        )
+        assertTrue(TurnSnapshotStore.append(root, "c1", snapshot))
+        val back = TurnSnapshotStore.forTurn(root, "c1", "t1")
+        assertNotNull(back)
+        back!!
+        assertEquals("t1", back.turnId)
+        assertEquals(1000L, back.atMs)
+        assertEquals("DONE", back.finish)
+        assertEquals("completed (DONE)", back.state)
+        assertEquals("tool names are deduplicated, not repeated", listOf("read_file", "write_file"), back.steps)
+        assertEquals(42, back.outcomeChars)
+        assertTrue("the checkpoint fingerprint must survive", back.checkpointHash.isNotBlank())
+    }
+
+    @Test
+    fun theRecordCarriesNoTextOfItsOwn() {
+        root = tmp.newFolder("chat-turns")
+        val secretish = "my api key is sk-test-DO-NOT-STORE"
+        val snapshot = TurnBoundary.record(
+            turnId = "t1", atMs = 1L, state = "completed", tools = listOf("read_file"),
+            outcomeChars = secretish.length, checkpointDigest = secretish,
+        )
+        TurnSnapshotStore.append(root, "c1", snapshot)
+        val raw = TurnSnapshotStore.file(root, "c1").readText()
+        assertFalse("the answer's text must never be stored", raw.contains(secretish))
+        assertFalse("the checkpoint's words must never be copied", raw.contains("api key"))
+        assertTrue("only a fingerprint is kept", snapshot.checkpointHash.length == 16)
+    }
+
+    @Test
+    fun anEmptyTurnIsRefused() {
+        root = tmp.newFolder("chat-turns")
+        val empty = TurnBoundary.record(turnId = "", atMs = 1L)
+        assertFalse(TurnSnapshotStore.append(root, "c1", empty))
+        assertTrue(TurnSnapshotStore.load(root, "c1").isEmpty())
+    }
+
+    @Test
+    fun theSameTurnIsNeverRecordedTwice() {
+        root = tmp.newFolder("chat-turns")
+        val s = TurnBoundary.record(turnId = "t1", atMs = 5L, tools = listOf("read_file"))
+        TurnSnapshotStore.append(root, "c1", s)
+        TurnSnapshotStore.append(root, "c1", s)
+        assertEquals(1, TurnSnapshotStore.load(root, "c1").size)
+    }
+
+    @Test
+    fun aCorruptLineIsSkippedNotThrown() {
+        root = tmp.newFolder("chat-turns")
+        val s = TurnBoundary.record(turnId = "t1", atMs = 5L, tools = listOf("read_file"))
+        TurnSnapshotStore.append(root, "c1", s)
+        val f = TurnSnapshotStore.file(root, "c1")
+        f.appendText("this is not a snapshot\n\u001F\u001F\u001F\n")
+        assertEquals("one good line must still read", 1, TurnSnapshotStore.load(root, "c1").size)
+    }
+
+    @Test
+    fun aFutureVersionIsIgnoredRatherThanGuessed() {
+        assertNull(TurnSnapshot.decode("ts9\u001Ft1\u001F5"))
+        assertNull(TurnSnapshot.decode(""))
+        assertNull(TurnSnapshot.decode("ts1\u001F\u001F5"))
+    }
+
+    @Test
+    fun theStoreIsBounded() {
+        root = tmp.newFolder("chat-turns")
+        for (i in 1..70) {
+            TurnSnapshotStore.append(root, "c1", TurnBoundary.record(turnId = "t$i", atMs = i.toLong()))
+        }
+        val kept = TurnSnapshotStore.load(root, "c1", limit = 500)
+        assertEquals("a long conversation must not grow an unbounded file", 60, kept.size)
+        assertEquals("the newest boundary is the one kept", "t70", kept.last().turnId)
+    }
+
+    @Test
+    fun theLatestIsTheNewestBoundary() {
+        root = tmp.newFolder("chat-turns")
+        TurnSnapshotStore.append(root, "c1", TurnBoundary.record(turnId = "t1", atMs = 10L))
+        TurnSnapshotStore.append(root, "c1", TurnBoundary.record(turnId = "t2", atMs = 20L))
+        assertEquals("t2", TurnSnapshotStore.latest(root, "c1")?.turnId)
+    }
+
+    @Test
+    fun conversationsDoNotShareAFile() {
+        root = tmp.newFolder("chat-turns")
+        TurnSnapshotStore.append(root, "c1", TurnBoundary.record(turnId = "t1", atMs = 1L))
+        TurnSnapshotStore.append(root, "c2", TurnBoundary.record(turnId = "t9", atMs = 1L))
+        assertEquals(1, TurnSnapshotStore.load(root, "c1").size)
+        assertEquals("t9", TurnSnapshotStore.load(root, "c2").single().turnId)
+    }
+
+    // ── the integrity half ────────────────────────────────────────────
+
+    @Test
+    fun aRestoredTurnThatAgreesReportsNothing() {
+        val s = TurnBoundary.record(
+            turnId = "t1", atMs = 1L, tools = listOf("read_file", "write_file"),
+            outcomeChars = 10, checkpointDigest = "goal=x",
+        )
+        assertTrue(TurnBoundary.reconcile(s, listOf("read_file", "write_file"), 10, "goal=x").isEmpty())
+    }
+
+    @Test
+    fun aLostStepIsNamedNotIgnored() {
+        val s = TurnBoundary.record(
+            turnId = "t1", atMs = 1L, tools = listOf("read_file", "write_file"), outcomeChars = 10,
+        )
+        val notes = TurnBoundary.reconcile(s, listOf("read_file"), 10, "")
+        assertEquals(1, notes.size)
+        assertTrue(notes.first(), notes.first().contains("missing steps: write_file"))
+    }
+
+    @Test
+    fun aShortenedAnswerIsReported() {
+        val s = TurnBoundary.record(turnId = "t1", atMs = 1L, outcomeChars = 500)
+        val notes = TurnBoundary.reconcile(s, emptyList(), 120, "")
+        assertTrue(notes.any { it.contains("answer length differs") })
+    }
+
+    @Test
+    fun aMissingCheckpointIsSaidOutLoud() {
+        val s = TurnBoundary.record(turnId = "t1", atMs = 1L, checkpointDigest = "goal=x; state=done")
+        val notes = TurnBoundary.reconcile(s, emptyList(), 0, "")
+        assertTrue(notes.any { it.contains("was not found") })
+    }
+
+    @Test
+    fun aChangedCheckpointIsReported() {
+        val s = TurnBoundary.record(turnId = "t1", atMs = 1L, checkpointDigest = "goal=x")
+        val notes = TurnBoundary.reconcile(s, emptyList(), 0, "goal=different")
+        assertTrue(notes.any { it.contains("no longer matches") })
+    }
+
+    @Test
+    fun anUnrecordedLengthIsNotTreatedAsDrift() {
+        // A turn recorded before the length was known must not be accused of losing its answer.
+        val s = TurnBoundary.record(turnId = "t1", atMs = 1L, outcomeChars = 0)
+        assertTrue(TurnBoundary.reconcile(s, emptyList(), 900, "").isEmpty())
+    }
+}

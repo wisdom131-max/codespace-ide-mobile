@@ -2241,3 +2241,41 @@ tests exist to catch.
 
 Evidence level: unit-tested (`MemoryHistoryTest`, 15 cases) and locally run (4,347 unit tests, 0
 failures). CI-verified only once the run is green. Not device-tested, no APK built.
+
+### 2026-12-05 - The snapshot per turn boundary (Stage 4)
+
+The one structural gap left by the research comparison: a turn had no single record. Its messages
+lived in the transcript, its steps in the thinking tree, its verdict in `finish`, its context in the
+checkpoint, and a restore merged four independent files with nothing checking that they still agreed.
+A turn could be rendered with a step missing, or with a checkpoint for a turn that never finished.
+
+**What the researched projects actually do** (read from their source, not recalled):
+
+| Project | Binding | Restores |
+|---|---|---|
+| OpenCode | `packages/core/src/session/message-updater.ts:275` - a content-addressed workspace snapshot on the assistant message (`snapshot: { start: ... }`) | `packages/core/src/session/revert.ts:27` `stage` restores file trees to a message boundary |
+| Cline | `sdk/packages/core/src/hooks/checkpoint-hooks.ts` - a per-session git-stash checkpoint with a persistent scratch index | `sdk/packages/core/src/session/checkpoint-restore.ts:23` `CheckpointRestorePlan` carries files AND messages |
+
+**What VN Code now has** (`chat/snapshot/TurnSnapshot.kt`): `TurnBoundary.record` writes one line per
+finished turn at the same boundary that writes the checkpoint, and `TurnBoundary.reconcile` compares a
+restored turn against that record, naming a lost step, a shortened answer or a changed checkpoint
+instead of rendering a partial turn silently.
+
+**Three deliberate differences from the sources**, all because this is a phone:
+
+1. No workspace copy per turn. OpenCode and Cline snapshot the filesystem; VN Code records
+   identifiers, tool NAMES, counts and a checkpoint fingerprint. Duplicating a workspace per turn on
+   this device would cost more than the feature is worth, and a half-copied tree that cannot be
+   restored would be worse than none.
+2. No second copy of the user's words. The checkpoint's digest is fingerprinted (16 hex characters),
+   never stored: the transcript is the record of substance and the redaction rule applies to it.
+3. The check reports, it never repairs. A reconcile note can never invent the missing content.
+
+Evidence level: unit-tested (`TurnSnapshotTest`, 15 cases) and locally run (4,362 unit tests, 0
+failures). One real defect was caught by the round-trip test: sanitising the joined step list ate the
+separators, so every step decoded as one long name; each name is now sanitised on its own.
+
+**Not done, and not claimed:** the restore path does not yet call `reconcile`. The seam is
+`ChatSession.kt:409` (`ThinkingTreeStore.mergeRows`) and the note would ride the existing
+`loaded.note` InfoNote path, but that is a change to what a reopened conversation shows, and it is
+its own commit. File-level revert to a turn boundary is not implemented and is not implied by this.
