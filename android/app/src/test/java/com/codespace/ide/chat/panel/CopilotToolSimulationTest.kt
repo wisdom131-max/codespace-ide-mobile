@@ -1,6 +1,9 @@
 package com.codespace.ide.chat.panel
 
 import com.codespace.ide.engine.ProviderStreamNormaliser
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import com.codespace.ide.engine.StreamEvent
 import com.codespace.ide.engine.StreamProvider
 import org.junit.After
@@ -78,7 +81,7 @@ class CopilotToolSimulationTest {
         for (mode in modes) {
             val offered = offer(mode)
             val prompt = ChatInstructions.build(mode, true, offered, "", "", emptySet(), "")
-            val declared = Regex("(?m)^- ([a-z0-9_]+):").findAll(prompt).map { it.groupValues[1] }.toSet()
+            val declared = Regex("(?m)^- ([A-Za-z0-9_]+):").findAll(prompt).map { it.groupValues[1] }.toSet()
             assertEquals(mode.name + ": the prompt declares a different set than the offer",
                 offered.toSet(), declared)
         }
@@ -92,7 +95,10 @@ class CopilotToolSimulationTest {
         val chunk = "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\"," +
             "\"type\":\"function\",\"function\":{\"name\":\"read_file\"," +
             "\"arguments\":\"{\\\"path\\\":\\\"app/build.gradle.kts\\\"}\"}}]}}]}"
-        val events = ProviderStreamNormaliser(StreamProvider.OPENAI).feed(chunk)
+        val normaliser = ProviderStreamNormaliser(StreamProvider.OPENAI)
+        val events = normaliser.feed(chunk) + normaliser.feed(
+            "{\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}",
+        )
         val completed = events.filterIsInstance<StreamEvent.ToolCallCompleted>()
         assertEquals("the provider's tool call was not normalised", 1, completed.size)
         val call = completed.first().call
@@ -135,6 +141,78 @@ class CopilotToolSimulationTest {
         assertTrue("Ask must refuse a write with a reason, was " + decision,
             decision is ToolDecision.Refused)
         assertTrue((decision as ToolDecision.Refused).reason.isNotBlank())
+    }
+
+    // ── Stage 4d: the whole loop through the real engine ──────────────────────────────────────
+
+    private class ScriptedTransport(private val chunks: List<String>) : com.codespace.ide.engine.ChatTransport {
+        override fun stream(url: String, headers: Map<String, String>, payloadJson: String): Flow<String> = flow {
+            for (c in chunks) emit(c)
+        }
+    }
+
+    @Test
+    fun stage4dTheRealEngineRendersAnOfferedCallAsRunnableMarkup() = kotlinx.coroutines.test.runTest {
+        val callChunk = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0," +
+            "\"id\":\"call_9\",\"type\":\"function\",\"function\":{\"name\":\"read_file\"," +
+            "\"arguments\":\"{\\\"path\\\":\\\"a.kt\\\"}\"}}]}}]}\n\n"
+        val endChunk = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n"
+        val transport = ScriptedTransport(listOf(callChunk, endChunk, "data: [DONE]\n\n"))
+        val engine = com.codespace.ide.engine.ChatEngineImpl("sim", transport)
+        val config = com.codespace.ide.engine.EngineConfig(
+            modelId = "gpt-test",
+            systemInstruction = "you have tools",
+            providerId = "openai",
+            baseUrl = "http://127.0.0.1:1",
+            apiKey = "k",
+            toolDeclarations = listOf(
+                com.codespace.ide.engine.ToolDeclaration("read_file", "read a file", "{}"),
+            ),
+            toolsOffered = 1,
+        )
+        val text = engine.send("read the build file", emptyList(), config)
+            .toList()
+            .filterIsInstance<com.codespace.ide.engine.EngineEvent.Delta>()
+            .joinToString("") { it.text }
+        assertTrue("the engine did not render the offered call as markup: [" + text + "]",
+            text.contains("<tool_call>") && text.contains("read_file"))
+
+        // ...and the panel's gate accepts exactly that markup.
+        ToolLoadout.clear()
+        ToolLoadout.beginTask(ChatMode.AGENT)
+        val decision = AgentToolWire.decide(ChatMode.AGENT, text, round = 1, toolsOffered = true)
+        assertTrue("the engine's own markup was refused by the gate: " + decision,
+            decision is ToolDecision.Run)
+    }
+
+    // ── Stage 7: the approval gate, which is where "it never runs" would really come from ─────
+
+    /**
+     * `AgentFlowGate.mustAsk` is pure, so the policy is asserted without Android prefs. Under
+     * AUTO_ALL an ordinary tool must NOT ask: a card nobody expected is indistinguishable from a
+     * block, because the turn waits on an answer. The three forced families must still ask.
+     */
+    @Test
+    fun stage7AutoAllNeverStopsAnOfferedToolForApproval() {
+        for (mode in modes) {
+            for (name in offer(mode)) {
+                val forced = com.codespace.ide.agent.AgentFlowGate.requiresForcedApproval(name)
+                assertTrue(mode.name + ": " + name + " is forced to ask for approval, so AUTO_ALL " +
+                    "cannot run it", !forced)
+                val mustAsk = com.codespace.ide.agent.AgentFlowGate.mustAsk(
+                    name, autoApproved = true, sessionAllowed = false,
+                )
+                assertTrue(mode.name + ": AUTO_ALL still asks before running " + name, !mustAsk)
+            }
+        }
+    }
+
+    @Test
+    fun stage7bTheForcedFamiliesStillAskUnderAutoAll() {
+        for (name in listOf("use_connector", "service_write", "mcp_filesystem_read")) {
+            assertTrue(name + " must always ask",
+                com.codespace.ide.agent.AgentFlowGate.mustAsk(name, autoApproved = true, sessionAllowed = true))
+        }
     }
 
     // ── Stage 5: the result comes back as a continuing instruction ────────────────────────────
