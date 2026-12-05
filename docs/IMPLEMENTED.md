@@ -2081,3 +2081,37 @@ the part that happens to be uncuttable.
   constraint at the tail, and a long workspace block still cannot delete the facts.
 - Verified: `6b48ef07`, run `47488615146`, success. The three earlier commits were red for this one
   reason only; this commit carries their content plus the correction.
+
+### 2026-12-05 - The video's roadmap, checked against the panel, then built
+
+The owner attached a 58-second roadmap ("How I'd learn AI agents from scratch in 30 days") and asked
+for its sources to be verified, the panel compared against it, and every gap implemented. All six
+named resources were verified against their real sources first (3Blue1Brown's "Large Language Models
+explained briefly"; the Hugging Face agents course Unit 1 introduction and tutorial; the Anthropic
+prompt-engineering overview and "Effective context engineering for AI agents", 29 Sep 2025; Anthropic
+Academy "Introduction to Model Context Protocol"; "Demystifying evals for AI agents", 9 Jan 2026).
+None was wrong. One framing correction: the video presents context engineering as "give it what it
+needs", while the source article is mostly about the opposite, an attention budget that every token
+depletes.
+
+Then the gaps, each as its own commit:
+
+| Commit | What it closes |
+|---|---|
+| `acf776f2` | A graded eval suite (`CopilotEvalSuiteTest`): 10 decision tasks plus 2 engine tasks, each graded on the outcome, not on the model's claim. Also extends the tool simulation to the Gemini `functionCall` and Anthropic `tool_use` dialects, so the engine->markup->gate path is no longer proven for OpenAI alone. |
+| `46627b6e` | Canonical examples for Edit and Agent (`ChatModePrompts.EXAMPLES`, 383 chars), with a test pinning the cost and asserting no example claims a write was applied. Ask is deliberately excluded: its fixed prompt has no room left, and adding there would starve memory again. |
+| `2142fa5f` | Per-tool failure telemetry (`ToolFailureStats`, read through the new `tool_health` tool): counts, last failure kind and a redacted first line per tool, bounded and persisted, so descriptions get fixed from evidence. |
+| `57655f43` | MCP's third primitive: `resources/list` and `resources/read` in `McpClientManager`, read through `mcp_read_resource`. A blank uri lists what the connected servers hold, so discovery needs no second consent; the `mcp_` prefix keeps the forced-approval rule. |
+
+Corrections made while doing it, recorded rather than hidden:
+
+- "No retrieval over conversation history" was WRONG: `search_conversation` already existed
+  (`ToolRegistry.kt`, dispatched in `AgentTools`). That gap was withdrawn, not built twice.
+- Two eval tasks failed on their first run because the fixtures were wrong, not the app: an unclosed
+  call needs its closing tag present with unbalanced arguments, and a native call is only released
+  when the stream ends. Both fixtures corrected.
+- Adding two tools moved the registry from 136 to 138 and the exposed counts with it; every stale
+  figure was re-derived and the tests that pin them updated.
+
+Evidence level: unit-tested and locally run (74 tests across the affected suites, 0 failures).
+CI-verified only once the run for each commit is green. Not device-tested, no APK built.
