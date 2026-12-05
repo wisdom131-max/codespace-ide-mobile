@@ -1191,6 +1191,13 @@ class ChatSession internal constructor(
         }
         // A continuation is not a new question, so it adds no user bubble.
         if (!replaceTurn && continuationPrefix == null) {
+            // A new ask starts with a clean loop ledger: a repeat from the previous turn is not a
+            // loop, and the previous turn's ceiling must not refuse this one's first step.
+            emptyReplyRetries = 0
+            incompleteDeclarations = 0
+            wrapUpSpent = false
+            lastToolFailed = false
+            TurnCallLedger.reset()
             // STAGE 7: a new ask is a new reply. Continuation and retry fall outside this branch,
             // so they keep the id of the answer they are extending.
             replyId = java.util.UUID.randomUUID().toString()
@@ -1689,6 +1696,17 @@ class ChatSession internal constructor(
     /** What this turn has already done, so a continuation cannot silently repeat itself. */
     private val taskSteps = LinkedHashSet<String>()
 
+    // ── Loop honesty (2026-12-05). Three counters and one flag, all per turn, all bounded to ONE
+    // extra request each. They exist because the loop had no vocabulary for three states it can
+    // genuinely be in: an empty reply, a step ceiling, and a completion declared over a failure.
+    // Precedents: Hermes agent/empty_response_guard.py, OpenCode session/runner/llm.ts:277 and
+    // Cline sdk/packages/agents/src/agent-runtime.ts:2410. See AgentToolWire's decision docs.
+    private var emptyReplyRetries = 0
+    private var incompleteDeclarations = 0
+    private var wrapUpSpent = false
+    /** True when the last tool dispatched this turn did not actually work. */
+    private var lastToolFailed = false
+
     /**
      * PROJECT EIGHT 8.52 (catalog 80 evidence wiring): EvidenceLedger existed and the claim
      * guard inferred evidence by string-matching tool names. A ledger records the KIND of work
@@ -2150,6 +2168,7 @@ class ChatSession internal constructor(
                     toolRound + 1,
                     toolsOffered = AgentToolWire.modeRunsTools(mode),
                     turnContext = turnContext.toList(),
+                    lastToolFailed = lastToolFailed,
                 )
                 // OWNER RULE (2026-11-28): name the verdict on every turn, so the next device run
                 // says whether the model produced no call, produced one that was masked, or one
@@ -2175,6 +2194,9 @@ class ChatSession internal constructor(
                     is ToolDecision.Answer -> decision.text
                     is ToolDecision.Refused -> decision.visibleText
                     is ToolDecision.Run -> decision.visibleText
+                    is ToolDecision.Empty -> decision.visibleText
+                    is ToolDecision.WrapUp -> decision.visibleText
+                    is ToolDecision.Incomplete -> decision.visibleText
                 }
                 // PROGRESS when the turn is about to run tools: that narration is part of the
                 // task's work, so it belongs INSIDE the tree. An answer stays a turn-level row.
@@ -2239,7 +2261,10 @@ class ChatSession internal constructor(
                 // reader saw as the spinner blinking off and on mid-turn.
                 ui.value = st.copy(
                     rows = rowsWithSources + claimNotice,
-                    streaming = decision is ToolDecision.Run,
+                    streaming = decision is ToolDecision.Run ||
+                        decision is ToolDecision.Empty ||
+                        decision is ToolDecision.WrapUp ||
+                        decision is ToolDecision.Incomplete,
                 )
                 // PHASE 2: the turn is genuinely over, so the queue may advance. Only here.
                 drainQueueAfterTurn()
@@ -2267,6 +2292,60 @@ class ChatSession internal constructor(
                         ChatRowModel.InfoNote(decision.reason, ChatRowModel.NoticeKind.WORK_STEP),
                     )
                     is ToolDecision.Run -> runTools(decision.calls, cfg, slotName, confirmOverBudget, gen)
+                    is ToolDecision.Empty -> {
+                        // One retry, then the truth. A silent empty reply read as "it stopped".
+                        if (emptyReplyRetries < 1) {
+                            emptyReplyRetries++
+                            appendRow(ChatRowModel.InfoNote(
+                                "The model returned an empty reply for that step. Asking once more.",
+                            ))
+                            attemptSend(
+                                cfg, slotName, EMPTY_REPLY_NUDGE, emptyList(), confirmOverBudget, gen,
+                            )
+                        } else {
+                            appendRow(ChatRowModel.InfoNote(
+                                "The model returned an empty reply twice in a row, so the turn " +
+                                    "stopped without an answer. Nothing was changed. Send again to retry.",
+                            ))
+                            endStream(gen)
+                        }
+                    }
+                    is ToolDecision.WrapUp -> {
+                        // One final request with tools withheld: work already done becomes an
+                        // answer instead of being thrown away at the ceiling.
+                        if (!wrapUpSpent) {
+                            wrapUpSpent = true
+                            appendRow(ChatRowModel.InfoNote(decision.note, ChatRowModel.NoticeKind.WORK_STEP))
+                            attemptSend(
+                                cfg.copy(toolDeclarations = emptyList()),
+                                slotName, WRAP_UP_PAYLOAD, emptyList(), confirmOverBudget, gen,
+                            )
+                        } else {
+                            appendRow(ChatRowModel.InfoNote(
+                                "Reached the step ceiling and the summary round produced no text. " +
+                                    "Send again to continue.",
+                                ChatRowModel.NoticeKind.WORK_STEP,
+                            ))
+                            endStream(gen)
+                        }
+                    }
+                    is ToolDecision.Incomplete -> {
+                        // A completion declared over a failed step is not accepted once. The second
+                        // declaration is: a model that still says done after being told what failed
+                        // has been heard, and looping it would be the worse failure.
+                        appendRow(ChatRowModel.InfoNote(decision.reason, ChatRowModel.NoticeKind.WORK_STEP))
+                        if (incompleteDeclarations < 1) {
+                            incompleteDeclarations++
+                            attemptSend(
+                                cfg, slotName, INCOMPLETE_NUDGE, emptyList(), confirmOverBudget, gen,
+                            )
+                        } else {
+                            if (decision.visibleText.isNotBlank()) {
+                                ChatHandoff.deliverAnswer(decision.visibleText)
+                            }
+                            endStream(gen)
+                        }
+                    }
                 }
             }
             is EngineEvent.Failed -> {
@@ -2517,11 +2596,20 @@ class ChatSession internal constructor(
                     // result is too late - by then the tool has already acted.
                     // STAGE 6: claim under the execution that is asking, never under whatever happens
                     // to be active by the time the call is made.
-                    if (!DispatchReservations.reserve(attempts.of(gen)?.execId ?: activeExecId, callId)) {
+                    // 2026-12-05: DispatchReservations keys on (execution, call), so a repeat in
+                    // the NEXT round of the same turn was not covered. The turn ledger closes that:
+                    // consecutive identical calls get a note, then a refusal, and a retry after a
+                    // failure is never held.
+                    val repeat = TurnCallLedger.judge(name, argsJson)
+                    if (repeat.blocked != null) {
+                        repeat.blocked
+                    } else if (!DispatchReservations.reserve(attempts.of(gen)?.execId ?: activeExecId, callId)) {
                         "Skipped: this exact call already ran in this turn, so it was not run again."
                     } else {
-                        com.codespace.ide.agent.AgentTools.executeTool(
+                        val produced = com.codespace.ide.agent.AgentTools.executeTool(
                             name, org.json.JSONObject(argsJson), ctx, callId = callId)
+                        TurnCallLedger.recordOutcome(name, produced)
+                        if (repeat.note == null) produced else repeat.note + "\n\n" + produced
                     }
                 }
                 // P2: an oversized result is offloaded before it can reach the next request.
@@ -2540,6 +2628,9 @@ class ChatSession internal constructor(
 
             fun noteAndRecord(idx: Int, out: String) {
                 val call = calls[idx]
+                // The completion gate reads this. A tool that returned is not a tool that worked:
+                // ToolResultCheck decides, so a "command not found" cannot pass as success.
+                lastToolFailed = !com.codespace.ide.agent.ToolResultCheck.check(call.name, out).successful
                 // P3.C: an attempted write is not a successful write. Read the target back and report
                 // only when the file does NOT hold what was asked for - a verified write is the
                 // expected case and does not need an activity row.
@@ -3172,3 +3263,27 @@ class ChatSessionManager internal constructor(
     }
 
 }
+
+
+// ── Loop-honesty payloads (2026-12-05). Each is one sentence of instruction to the model and one
+// behaviour on our side, never a second retry ladder: every one of these is bounded to a single
+// extra request per turn. Kept here rather than in AgentToolWire because they are user-facing
+// request text, not wire parsing.
+//
+// Precedents: Hermes agent/empty_response_guard.py (an empty completion is classified, content is
+// never second-guessed); OpenCode packages/core/src/session/runner/max-steps.ts (the wrap-up asks
+// for what is done and what remains, with tools disabled).
+private const val EMPTY_REPLY_NUDGE: String =
+    "Your previous reply was empty, so nothing happened. Either answer in plain text, or call one " +
+        "tool. If you cannot continue, say plainly what is blocking you."
+
+private const val INCOMPLETE_NUDGE: String =
+    "You declared the task complete, but the last tool you ran had failed, so the declaration was " +
+        "not accepted. Either fix the failure and verify it, or reply with what actually remains " +
+        "unfinished. Do not claim success you have not seen."
+
+private const val WRAP_UP_PAYLOAD: String =
+    "You have reached the step limit for this request, so no tools are available now. Reply in " +
+        "text only, in this order: (1) what you actually completed and what proves it, (2) what is " +
+        "still unfinished, (3) the single next step the user should take. Do not claim anything " +
+        "you did not see a tool confirm."

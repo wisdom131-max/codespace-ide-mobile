@@ -25,6 +25,38 @@ internal sealed interface ToolDecision {
 
     /** A call was asked for but refused before execution, with the reason shown. */
     data class Refused(val visibleText: String, val reason: String) : ToolDecision
+
+    /**
+     * The round produced nothing at all: no prose and no call.
+     *
+     * Separate from [Answer] on purpose. An answer that happens to be short is still an answer, and
+     * treating it as silence would punish a model that replied "Done." The distinguishing evidence
+     * is a reply that is blank, or whitespace only, with no declaration and no call: the request
+     * came back empty. Precedent: Hermes agent/empty_response_guard.py, which classifies only an
+     * empty completion (never one with content) and fails open to the previous behaviour.
+     */
+    data class Empty(val visibleText: String) : ToolDecision
+
+    /**
+     * The step ceiling was reached while calls were still pending.
+     *
+     * The old behaviour refused the batch and ended the turn with nothing, so a task that ran out
+     * of budget produced no answer at all. Precedent: OpenCode packages/core/src/session/runner/
+     * llm.ts:277-295, which spends one final request with toolChoice "none" and a wrap-up
+     * instruction, keeping the tool definitions on the wire so the provider's cached prefix
+     * survives. [note] is the sentence the reader sees.
+     */
+    data class WrapUp(val visibleText: String, val note: String) : ToolDecision
+
+    /**
+     * A completion declaration arrived while this turn's last tool had failed.
+     *
+     * Precedent: Cline sdk/packages/agents/src/agent-runtime.ts:2410 findCompletingToolMessage,
+     * which returns the completing message only when its own result is not an error, so a failed
+     * completion lets the run continue instead of ending it. VN Code's task_complete carries no
+     * result of its own, so the equivalent evidence is the turn's last tool outcome.
+     */
+    data class Incomplete(val visibleText: String, val reason: String) : ToolDecision
 }
 
 internal object AgentToolWire {
@@ -351,6 +383,12 @@ internal object AgentToolWire {
          * content, not the model's own intent, so it is never executed.
          */
         turnContext: List<String> = emptyList(),
+        /**
+         * Whether the last tool this turn dispatched actually worked. A completion declaration is
+         * only honoured while this is false: a model that declares done straight after a failed
+         * write is describing an intention, not a result.
+         */
+        lastToolFailed: Boolean = false,
     ): ToolDecision {
         // (d) a call written inside a fenced code block or a quoted block is documentation,
         // never a directive: those regions are masked before anything is parsed.
@@ -387,8 +425,23 @@ internal object AgentToolWire {
         // an absence. It is filtered here rather than added to the registry because it needs no
         // execution - declaring IS the behaviour - and a declaration arriving beside real calls must
         // not stop those calls running, so only the declaration is removed and the rest proceed.
+        // A declaration that was actually parsed (not masked, not an echo) is remembered before it
+        // is removed, so "finished" can be judged against the turn's own evidence below.
+        val declaredDone = calls.any { it.name == DONE_TOOL }
         calls.removeAll { it.name == DONE_TOOL }
-        if (calls.isEmpty()) return ToolDecision.Answer(visible)
+        if (calls.isEmpty()) {
+            if (declaredDone && lastToolFailed) {
+                return ToolDecision.Incomplete(
+                    visible,
+                    "The model declared the task complete, but the last tool it ran had failed, " +
+                        "so the declaration was not accepted. Continuing once to resolve it.",
+                )
+            }
+            // Silence is not an answer. Blank means the provider returned an empty completion:
+            // nothing to execute, nothing to read, and no declaration of being finished.
+            if (!declaredDone && reply.isBlank()) return ToolDecision.Empty(visible)
+            return ToolDecision.Answer(visible)
+        }
 
         if (!modeRunsTools(mode)) {
             return ToolDecision.Refused(
@@ -397,9 +450,12 @@ internal object AgentToolWire {
             )
         }
         if (round >= MAX_ROUNDS) {
-            return ToolDecision.Refused(
+            // One final round is spent asking for the answer, with tools withheld. Ending here with
+            // a refusal threw away every step already paid for and left the reader with nothing.
+            return ToolDecision.WrapUp(
                 visible,
-                "Stopped after $MAX_ROUNDS steps to avoid a loop. Send again to continue.",
+                "Reached the $MAX_ROUNDS step ceiling. Asking for a summary of what is done and " +
+                    "what is still missing.",
             )
         }
         val blocked = calls.firstOrNull { !allowsTool(mode, it.name) }
@@ -564,6 +620,9 @@ internal object AgentToolWire {
             is ToolDecision.Run -> "RUN:" + decision.calls.size
             is ToolDecision.Answer -> "ANSWER"
             is ToolDecision.Refused -> "REFUSED"
+            is ToolDecision.Empty -> "EMPTY"
+            is ToolDecision.WrapUp -> "WRAPUP"
+            is ToolDecision.Incomplete -> "INCOMPLETE"
         }
         return "mode=" + mode + " offered=" + toolsOffered + " len=" + reply.length +
             " fences=" + fences + " markup=" + markup + " verdict=" + verdict

@@ -30,6 +30,7 @@ class CopilotEvalSuiteTest {
     private data class Grader(
         val run: Boolean = false,
         val refused: Boolean = false,
+        val wrapUp: Boolean = false,
         val reasonContains: String = "",
     )
 
@@ -115,7 +116,9 @@ class CopilotEvalSuiteTest {
             "stops at the round cap instead of looping",
             ChatMode.AGENT,
             tool("read_file", "{\"path\":\"a.kt\"}"),
-            Grader(refused = true, reasonContains = "Stopped after"),
+            // 2026-12-05: the ceiling now asks for a summary instead of refusing the batch and
+            // ending the turn with nothing (OpenCode session/runner/llm.ts:277-295).
+            Grader(wrapUp = true, reasonContains = "ceiling"),
             round = AgentToolWire.MAX_ROUNDS,
         ),
         Task(
@@ -149,6 +152,8 @@ class CopilotEvalSuiteTest {
         grader.run -> decision is ToolDecision.Run
         grader.refused -> decision is ToolDecision.Refused &&
             (grader.reasonContains.isBlank() || decision.reason.contains(grader.reasonContains, ignoreCase = true))
+        grader.wrapUp -> decision is ToolDecision.WrapUp &&
+            (grader.reasonContains.isBlank() || decision.note.contains(grader.reasonContains, ignoreCase = true))
         else -> decision is ToolDecision.Answer
     }
 

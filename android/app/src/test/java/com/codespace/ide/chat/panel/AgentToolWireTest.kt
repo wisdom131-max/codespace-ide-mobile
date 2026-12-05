@@ -108,9 +108,12 @@ class AgentToolWireTest {
     @Test
     fun theRoundCapStopsALoop() {
         assertTrue(AgentToolWire.decide(ChatMode.AGENT, cmd, AgentToolWire.MAX_ROUNDS - 1) is ToolDecision.Run)
+        // 2026-12-05: the ceiling no longer refuses the batch and leaves the reader with nothing.
+        // It spends ONE final answer-only round (OpenCode session/runner/llm.ts:277 does the same
+        // with toolChoice "none"), so the steps already paid for become a summary.
         val atCap = AgentToolWire.decide(ChatMode.AGENT, cmd, AgentToolWire.MAX_ROUNDS)
-        assertTrue(atCap is ToolDecision.Refused)
-        assertTrue((atCap as ToolDecision.Refused).reason.contains("loop"))
+        assertTrue(atCap is ToolDecision.WrapUp)
+        assertTrue((atCap as ToolDecision.WrapUp).note.contains("ceiling"))
     }
 
     @Test

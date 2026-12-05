@@ -2115,3 +2115,58 @@ Corrections made while doing it, recorded rather than hidden:
 
 Evidence level: unit-tested and locally run (74 tests across the affected suites, 0 failures).
 CI-verified only once the run for each commit is green. Not device-tested, no APK built.
+
+### 2026-12-05 - Loop honesty: the three states the loop had no words for
+
+The loop could already run tools, refuse them, or answer. It could not describe three situations it
+regularly lands in, so each one surfaced as the same thing to the reader: the turn just stopped.
+
+**1. An empty reply was an answer.** `AgentToolWire.decide` returned `Answer("")` when the provider
+produced no text and no call. The turn ended, the tree showed nothing, and the reader had no way to
+tell "it finished" from "it said nothing". Now an empty or whitespace-only reply is its own decision,
+the session asks exactly once more with an instruction that names the situation, and a second empty
+reply ends the turn with a note that says nothing was changed. Source: Hermes
+`agent/empty_response_guard.py` classifies silence and never second-guesses real content, and fails
+open. VN Code keeps that shape but is stricter than the source on one point: Hermes needs two
+consecutive empties with usage present to classify, ours classifies the first and retries once.
+
+**2. The 25-round ceiling threw the turn away.** At `MAX_ROUNDS` the decision was `Refused`, so every
+step already paid for ended in a refusal the reader could not act on. The ceiling now spends one
+final request with tools withheld, asking for what is done, what remains and the next step. A second
+ceiling hit ends the turn with a note rather than a third request. Source: OpenCode
+`packages/core/src/session/runner/llm.ts:277` and `max-steps.ts` append a max-steps prompt and set
+`toolChoice: "none"` while keeping the tool definitions for the cached prefix.
+
+**3. A completion over a failed step was accepted.** `task_complete` ended the turn whatever the last
+tool had returned, so "command not found" could sit directly above a claim of success. The gate now
+reads `ToolResultCheck` for the last dispatched call: a declaration over a failure is refused once
+with a note saying what failed, and the second declaration is honoured, because a model that still
+says done after being told has been heard and looping it is the worse failure. Source: Cline
+`sdk/packages/agents/src/agent-runtime.ts:2410` honours a completing signal only when its own result
+is not an error.
+
+**4. Repetition inside a turn had no guard.** `DispatchReservations` keys on (execution, call id), so
+the same call in the NEXT round of the same turn was not covered. `TurnCallLedger` is turn-scoped:
+the second identical call is allowed but the model is told it already has that result, the third is
+held with a `NOT RUN` reason, a different call breaks the streak, a retry after an observed failure
+is never held, and polls (`job_status` and friends) neither advance nor break it. Thresholds are
+2 and 3. This one is VN Code's own design: Hermes core has no tool-call repetition guard (its
+`hermes_state_loop_guard.py` is about SQLite on an asyncio thread), and the only repetition
+mechanism found in the research is the community `repeat-pause.yaml` plugin, which guards identical
+cron RESULTS rather than tool calls. The owner's own research had already withdrawn OpenClaw's
+note@3/block@20 figures, so no external threshold was copied.
+
+Three existing tests had to change, and one of them was a real find rather than a test to update:
+
+- `AgentToolWireTest.theRoundCapStopsALoop` asserted the old refusal. It now asserts the wrap-up,
+  with the source cited in the test.
+- `CopilotEvalSuiteTest` gained a `wrapUp` grader so the round-cap task grades the new contract.
+- `ChatSessionProviderSwitchTest` failed with "the new provider was asked once but was 2". The
+  cause was the fake transport, not the guard: it answered every provider in OpenAI's SSE dialect,
+  so the Anthropic adapter parsed the reply as nothing at all and the empty-reply guard, correctly,
+  asked again. A transport that answers in a dialect its caller cannot read is not an answer. The
+  fake now emits each provider's own dialect.
+
+Evidence level: unit-tested and locally run (24 new tests in `LoopGuardTest`, 2,808 tests across the
+panel and agent suites, 0 failures). CI-verified only once the run is green. Not device-tested, no
+APK built.

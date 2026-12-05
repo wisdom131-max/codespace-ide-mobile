@@ -24,13 +24,32 @@ import org.junit.Test
  */
 class ChatSessionProviderSwitchTest {
 
-    /** Records every payload and always answers with a fixed reply. */
+    /**
+     * Records every payload and answers with a fixed reply IN THE PROVIDER'S OWN DIALECT.
+     *
+     * 2026-12-05: this used to emit an OpenAI-shaped stream for every provider. The Anthropic
+     * adapter cannot read that, so the reply arrived as nothing at all - and the empty-response
+     * guard, correctly, asked again, which made the payload count 2. The fake was wrong, not the
+     * guard: a transport that answers in a dialect its caller cannot parse is not an answer.
+     */
     private class Capture(private val reply: String) : ChatTransport {
         val payloads = ArrayList<String>()
         override fun stream(url: String, headers: Map<String, String>, payloadJson: String): Flow<String> = flow {
             payloads.add(payloadJson)
-            emit("data: {\"choices\":[{\"delta\":{\"content\":\"" + reply + "\"}}]}\n")
-            emit("data: [DONE]\n")
+            // Both dialects carry max_tokens, so the discriminator is the Anthropic-only system
+            // block shape ("system":[{"type":"text",...]). Getting this wrong made the OpenAI
+            // capture answer in Anthropic SSE, which reads as an empty reply.
+            if (payloadJson.contains("\"system\":[{")) {
+                // One data payload per emit: the engine strips the "data: " prefix from each emitted
+                // string, so a combined "event: ...\ndata: ..." chunk would arrive as prose it
+                // cannot parse and the reply would vanish.
+                emit("data: {\"type\":\"content_block_delta\",\"index\":0," +
+                    "\"delta\":{\"type\":\"text_delta\",\"text\":\"" + reply + "\"}}\n")
+                emit("data: {\"type\":\"message_stop\"}\n")
+            } else {
+                emit("data: {\"choices\":[{\"delta\":{\"content\":\"" + reply + "\"}}]}\n")
+                emit("data: [DONE]\n")
+            }
         }
     }
 
