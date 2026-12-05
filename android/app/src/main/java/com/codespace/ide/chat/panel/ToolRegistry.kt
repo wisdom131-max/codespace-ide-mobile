@@ -267,6 +267,17 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "memory_history",
+            displayName = "Reading memory history",
+            description = "Show what happened to a saved memory: created, updated, superseded or " +
+                "deleted, with the time and the previous value. Leave key empty for the whole " +
+                "timeline. Use it before claiming a memory was never there or never changed.",
+            schema = OBJ + ",\"properties\":{" +
+                "\"key\":{\"type\":\"string\",\"description\":\"The key or id to look up; empty means every memory.\"}" +
+                ",\"limit\":{\"type\":\"integer\",\"description\":\"How many events, newest first. Default 20, max 50.\"}}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
             name = "delete_memory",
             displayName = "Deleting a memory",
             description = "Delete one saved memory by key. There is no undo, so say what is being removed.",

@@ -377,3 +377,22 @@ P4 is integrated with named gaps (failover branch untested, forced card untestab
 
 **Critical defect fixed in this pass:** the approval card was never published, so no card could
 appear and every gated call hung until the ten-minute timeout. See AGENTS.md.
+
+## 2026-12-05 — history the model can read, and a delete that cannot pick wrong
+
+| Gap | State | Evidence |
+|---|---|---|
+| History was written but unreadable by the model | closed | `memory_history` tool; `AgentMemory.historyIn` renders the timeline |
+| A deleted fact took its key with it | closed | `TimelineEvent.subjectKey` plus `MemoryTimeline.attachKey` backfill |
+| A key shared by two scopes deleted an arbitrary one | closed | `deleteIn` considers every match, refuses an ambiguous key, names the ids |
+
+The store already wrote CREATED / UPDATED / SUPERSEDED / DELETED events, but only the Facts screen
+could read them, so the copilot could say a memory "was never there" with nothing able to contradict
+it. Two things were missing besides the reader: the event did not carry the fact's key (so a delete
+left an event nothing could look up), and `deleteIn` took the FIRST fact whose key matched before
+asking whether that one was visible.
+
+Sources: mem0 `mem0/memory/main.py:1960` `history()` (past values of one memory) and `:1904`
+`delete_all` (refuses with no filter). VN Code keeps one timeline document rather than per-memory
+history and refuses ambiguity by id instead of by filter, because a key is what the user and the
+model actually use.

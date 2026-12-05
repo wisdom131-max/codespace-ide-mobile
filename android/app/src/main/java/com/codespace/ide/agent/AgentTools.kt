@@ -145,6 +145,8 @@ P1. plan           — Stage a structured plan / todo list for user review and
     <tool>{"name":"read_memory","arguments":{}}</tool>
 19. delete_memory  — Delete a memory entry
     <tool>{"name":"delete_memory","arguments":{"key":"old"}}</tool>
+19b. memory_history — What happened to a memory (created/updated/deleted, with times)
+    <tool>{"name":"memory_history","arguments":{"key":"build_flavour"}}</tool>
 
 — Connectors (OAuth: Gmail, Calendar, Slack, etc.) —
 20. list_connectors — Show available/connected connectors
@@ -257,7 +259,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "list_files", "search_files",
         "git_commit_push", "git_pull_rebase", "git_branch", "git_status", "git_diff",
         "save_secret", "get_secret", "detect_secrets", "web_fetch", "web_search",
-        "save_memory", "read_memory", "delete_memory",
+        "save_memory", "read_memory", "delete_memory", "memory_history",
         "list_connectors", "connect_service", "use_connector", "request_connector",
         "service_read", "service_write",
         "create_entity", "read_entities", "update_entity", "delete_entity",
@@ -986,6 +988,14 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "delete_memory" -> AgentMemory.delete(
                     args.getString("key"), context,
                     currentMemoryScope(), MemoryScopeState.activeSessionId,
+                )
+                // 2026-12-05: what happened to a memory. Read-only, and it answers from the
+                // timeline the app already writes rather than from anything the model remembers.
+                "memory_history" -> AgentMemory.history(
+                    context,
+                    key = args.optString("key", ""),
+                    limit = args.optInt("limit", 20),
+                    projectId = activeProjectId(context),
                 )
                 "list_connectors" -> AgentConnectorManager.listConnectors(context)
                 "connect_service" -> AgentConnectorManager.connectService(args.getString("service"), args.optJSONArray("scopes"), context)

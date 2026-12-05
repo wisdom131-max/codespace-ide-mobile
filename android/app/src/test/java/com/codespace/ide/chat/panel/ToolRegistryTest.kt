@@ -20,7 +20,7 @@ class ToolRegistryTest {
     private val readOnlyWave = setOf(
         "read_file", "list_files", "search_files",
         "git_status", "git_diff", "detect_secrets",
-        "read_memory", "list_tasks", "read_entities", "list_connectors",
+        "read_memory", "memory_history", "list_tasks", "read_entities", "list_connectors",
         // 2026-12-03: reading saved transcripts changes nothing, so Ask may search history.
         "search_history",
         "recall_context",
@@ -77,8 +77,12 @@ class ToolRegistryTest {
         // 2026-11-12: 120 = 118 (git_log/git_checkpoint/git_restore/git_conflict_resolve added
         // earlier) + service_read/service_write (P3 Item 32).
         // + the seven debug tools.
-        assertEquals("every registered tool is listed exactly once", 138, ToolRegistry.names().size)
-        assertEquals("no duplicate ids", 138, ToolRegistry.names().toSet().size)
+        // 139 on 2026-12-05: memory_history. Both counts are re-derived from the registry, so a
+        // future addition fails here instead of shipping a promise the executor cannot keep.
+        assertEquals("every registered tool is listed exactly once", 139, ToolRegistry.names().size)
+        // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
+        // bumped blind: every name in the list is unique and every one is executable.
+        assertEquals("no duplicate ids", 139, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -224,6 +228,9 @@ class ToolRegistryTest {
             "recall_output" to (listOf("id") to listOf("offset", "limit")),
             "session_log" to (emptyList<String>() to listOf("session", "page")),
             "read_memory" to (emptyList<String>() to emptyList<String>()),
+            // 2026-12-05: memory_history reads the timeline; both arguments are optional, so an
+            // empty call lists the whole history.
+            "memory_history" to (emptyList<String>() to listOf("key", "limit")),
             "list_tasks" to (emptyList<String>() to emptyList<String>()),
             "read_entities" to (listOf("entity") to listOf("filter")),
             "web_fetch" to (listOf("url") to listOf("headers")),

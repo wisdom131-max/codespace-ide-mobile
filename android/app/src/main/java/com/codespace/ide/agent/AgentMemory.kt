@@ -7,6 +7,8 @@ import com.codespace.ide.agent.facts.FactScope
 import com.codespace.ide.agent.facts.FactSource
 import com.codespace.ide.agent.facts.FactStatus
 import com.codespace.ide.agent.facts.FactsStore
+import com.codespace.ide.agent.facts.MemoryTimeline
+import com.codespace.ide.agent.facts.TimelineEventType
 import java.io.File
 
 /**
@@ -102,6 +104,10 @@ object AgentMemory {
         val all = FactsStore.loadFrom(d)
         val updated = all.map { if (it.id == factId) it.copy(legacyKey = key) else it }
         FactsStore.writeTo(d, updated)
+        // 2026-12-05: the store writes its CREATED event before the key exists, so without this the
+        // one event that proves the memory was ever saved had no key to look it up by - and after a
+        // delete that id is all that is left. Backfilled here, where the key is finally known.
+        MemoryTimeline.attachKey(d, factId, key)
     }
 
     private fun scopeSuffix(owner: String): String =
@@ -152,14 +158,118 @@ object AgentMemory {
         scope: MemoryScope = MemoryScope.ALL_SESSIONS,
         sessionId: String = "",
     ): String {
-        val target = FactsStore.loadFrom(d).firstOrNull { it.legacyKey == key || it.id == key }
-            ?: return "No memory found for key '" + key + "'"
+        // 2026-12-05: this used to take the FIRST fact whose key matched, then ask whether that
+        // one happened to be visible. Two facts can share a key across scopes (a session fact and
+        // a user fact), so the first match could be the invisible one and the reply was "no memory
+        // found" while a visible one sat there - or, worse, the wrong scope's fact was deleted.
+        // Now every match is considered, visibility decides, and an ambiguous key deletes nothing.
+        val matches = FactsStore.loadFrom(d).filter { it.legacyKey == key || it.id == key }
+        if (matches.isEmpty()) return "No memory found for key '" + key + "'"
         // M5: a scope that cannot SEE a memory cannot delete it either.
-        if (!sessionAllows(target.sessionOwner, scope, sessionId)) {
-            return "No memory found for key '" + key + "' in this scope."
+        val visible = matches.filter { sessionAllows(it.sessionOwner, scope, sessionId) }
+        if (visible.isEmpty()) return "No memory found for key '" + key + "' in this scope."
+        if (visible.size > 1) {
+            // Deleting an arbitrary one of several would be a silent choice the user did not make.
+            val list = visible.joinToString("\n") { f ->
+                "  id=" + f.id + " scope=" + f.scope.id + " updated=" + f.updatedAt +
+                    " value=" + f.content.take(80)
+            }
+            return "That key matches " + visible.size + " memories in this scope, so nothing was " +
+                "deleted. Ask again with the exact id instead of the key:\n" + list
         }
+        val target = visible.first()
         return if (FactsStore.deleteIn(d, target.id)) "Deleted memory: '" + key + "'"
         else "The delete write failed, so the memory is unchanged."
+    }
+
+    /**
+     * 2026-12-05: what happened to a memory, from the timeline the app already writes.
+     *
+     * Source: mem0 `mem0/memory/main.py:1960` `history(memory_id)`, which returns the past values of
+     * one memory so an edit or a delete is auditable. VN Code already records CREATED / UPDATED /
+     * SUPERSEDED / DELETED events, but only the Facts screen could read them, so the model could
+     * claim a memory "was never there" or "was never changed" with nothing able to contradict it.
+     *
+     * [key] matches either the key a fact was saved under or its id, because after a delete the id
+     * is the only handle left in the store while the key is what the user remembers.
+     */
+    fun history(
+        context: Context,
+        key: String = "",
+        limit: Int = 20,
+        projectId: String? = null,
+    ): String = historyIn(FactsStore.memoryDir(context), key, limit, projectId)
+
+    fun historyIn(
+        d: File,
+        key: String = "",
+        limit: Int = 20,
+        projectId: String? = null,
+    ): String {
+        val want = key.trim()
+        val capped = limit.coerceIn(1, 50)
+        // Read the whole bounded document before filtering: taking [capped] first and then filtering
+        // would answer "no history" whenever the key's events sat past the limit.
+        val all = MemoryTimeline.events(d, projectId, MemoryTimeline.MAX_EVENTS)
+        // A key can also be resolved through the live store: events written before the key was
+        // attached carry only the fact id, and those must not vanish from the answer.
+        val idsForWant = if (want.isEmpty()) emptySet()
+                         else FactsStore.loadFrom(d)
+                             .filter { it.legacyKey.equals(want, true) || it.id == want }
+                             .map { it.id }.toSet()
+        val matched = if (want.isEmpty()) all
+                      else all.filter {
+                          it.subjectKey.equals(want, true) || it.subjectId == want ||
+                              it.subjectId in idsForWant
+                      }
+        if (matched.isEmpty()) {
+            return if (want.isEmpty())
+                "No memory events recorded yet. History starts at the first save, edit or delete."
+            else "No history for '" + want + "'. Nothing was ever saved, edited or deleted under " +
+                "that key or id, so it was never here."
+        }
+        val shown = matched.take(capped)
+        val sb = StringBuilder()
+        sb.append("Memory history")
+        if (want.isNotEmpty()) sb.append(" for '").append(want).append('\'')
+        sb.append(" (").append(shown.size).append(" of ").append(matched.size)
+            .append(if (matched.size == 1) " event" else " events").append(", newest first):\n")
+        for (e in shown) {
+            sb.append("  ").append(when (e.type) {
+                TimelineEventType.CREATED -> "CREATED   "
+                TimelineEventType.ACCEPTED -> "ACCEPTED  "
+                TimelineEventType.UPDATED -> "UPDATED   "
+                TimelineEventType.SUPERSEDED -> "SUPERSEDED"
+                TimelineEventType.DELETED -> "DELETED   "
+                TimelineEventType.REJECTED -> "REJECTED  "
+                TimelineEventType.RECONSIDERED -> "RECONSID."
+            }).append(' ').append(whenMs(e.atMs))
+            sb.append("  ").append(e.subjectKey.ifBlank { e.subjectId })
+            val was = e.previousText?.take(100)
+            val now = e.newText?.take(100)
+            when {
+                was != null && now != null && was != now -> sb.append("  \"").append(was).append("\" -> \"").append(now).append('"')
+                now != null -> sb.append("  \"").append(now).append('"')
+                was != null -> sb.append("  was \"").append(was).append('"')
+            }
+            if (!e.replacementId.isNullOrBlank()) sb.append("  (replaced by ").append(e.replacementId).append(')')
+            sb.append('\n')
+        }
+        if (matched.size > shown.size) sb.append("Showing the newest ").append(shown.size)
+            .append("; raise limit (max 50) to see more.\n")
+        return sb.toString().trim()
+    }
+
+    /** A timestamp a person can read, in the device's own zone. Never a fabricated date. */
+    private fun whenMs(atMs: Long): String {
+        if (atMs <= 0L) return "date unknown"
+        return try {
+            java.time.Instant.ofEpochMilli(atMs)
+                .atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        } catch (t: Throwable) {
+            "date unknown"
+        }
     }
 
     fun get(

@@ -35,6 +35,14 @@ data class TimelineEvent(
     val type: TimelineEventType,
     /** Fact id, or review-candidate id for the review events. */
     val subjectId: String,
+    /**
+     * 2026-12-05: the fact's legacy key ("what the user called it"), when it had one.
+     *
+     * Without this a deleted fact took its key with it: the event survived with a fact id nothing
+     * could resolve any more, so "what happened to the key 'build-flavour'?" had no answer exactly
+     * when it mattered. Empty for review events and for facts saved without a key.
+     */
+    val subjectKey: String = "",
     /** "fact" or "candidate". */
     val subjectKind: String,
     /** When the app performed this operation. */
@@ -113,6 +121,28 @@ object MemoryTimeline {
             .filter { it.scope == FactScope.USER || it.projectId == projectId }
             .take(limit.coerceIn(1, MAX_EVENTS))
 
+    /**
+     * 2026-12-05: teach existing events for [subjectId] the key they belong to.
+     *
+     * The store writes a fact's CREATED event before the caller attaches the key, so that event
+     * carried an id and nothing else. Called once, right after the key is known, it costs one read
+     * and one write of a bounded document. Events already carrying a key are left alone: history is
+     * never rewritten to say something different from what happened.
+     */
+    fun attachKey(d: File, subjectId: String, key: String): Boolean {
+        if (subjectId.isBlank() || key.isBlank()) return false
+        val all = loadFrom(d)
+        var changed = false
+        val updated = all.map { e ->
+            if (e.subjectId == subjectId && e.subjectKey.isBlank()) {
+                changed = true
+                e.copy(subjectKey = key)
+            } else e
+        }
+        if (!changed) return false
+        return AtomicJson.write(fileIn(d), toJson(updated))
+    }
+
     /** Stable identity for an event: same operation on the same subject at the same instant. */
     fun idFor(type: TimelineEventType, subjectId: String, atMs: Long): String =
         type.name + ":" + subjectId + ":" + atMs
@@ -132,6 +162,7 @@ object MemoryTimeline {
             id = idFor(type, fact.id, atMs),
             type = type,
             subjectId = fact.id,
+            subjectKey = fact.legacyKey ?: "",
             subjectKind = "fact",
             atMs = atMs,
             scope = fact.scope,
@@ -187,6 +218,7 @@ object MemoryTimeline {
         o.put("id", e.id)
         o.put("type", e.type.name)
         o.put("subjectId", e.subjectId)
+        if (e.subjectKey.isNotBlank()) o.put("subjectKey", e.subjectKey)
         o.put("subjectKind", e.subjectKind)
         o.put("atMs", e.atMs)
         o.put("scope", e.scope.id)
@@ -214,6 +246,8 @@ object MemoryTimeline {
             id = id,
             type = type,
             subjectId = subject,
+            // Old events predate the field: an absent key is unknown, never invented from the id.
+            subjectKey = o.optString("subjectKey", "").trim(),
             subjectKind = o.optString("subjectKind", "fact").ifBlank { "fact" },
             atMs = o.optLong("atMs", 0L),
             scope = FactScope.parse(o.optString("scope", "")) ?: FactScope.USER,

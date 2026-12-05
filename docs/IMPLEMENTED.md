@@ -2206,3 +2206,38 @@ process is genuinely unknown.
 
 Evidence level: unit-tested (`ReadBeforeWriteTest`, 9 cases) and locally run (4,332 unit tests, 0
 failures). CI-verified only once the run is green. Not device-tested, no APK built.
+
+### 2026-12-05 - Memory history the model can read, and a delete that cannot pick the wrong fact
+
+Three defects in one area, found by asking what happens after a memory is deleted.
+
+**1. History existed but only a screen could read it.** `MemoryTimeline` has recorded CREATED,
+UPDATED, SUPERSEDED and DELETED since Stage 9, and `FactsScreen` renders it. The copilot had no way
+in, so it could claim a memory "was never there" or "was never changed" and nothing could contradict
+it. New read-only tool `memory_history` (key or id optional, limit default 20, max 50) renders the
+events newest first with the operation, the real event time, the key and the previous value. An
+unknown key answers "No history for X. Nothing was ever saved, edited or deleted under that key or
+id, so it was never here" rather than a bare empty list. Source: mem0
+`mem0/memory/main.py:1960` `history()`.
+
+**2. A deleted fact took its key with it.** `FactsStore.saveTo` writes the CREATED event before the
+caller attaches the key, so that event carried only a fact id. After a delete the fact is gone, so
+the one event that proves the memory existed could not be found by the key anyone remembers.
+`TimelineEvent` now carries `subjectKey` (absent on old events, never invented), and
+`MemoryTimeline.attachKey` backfills the events of that fact once the key is known. `historyIn` also
+resolves a key through the live store, so events written before the field existed still match.
+
+**3. A key shared by two scopes deleted an arbitrary fact.** `deleteIn` took the first fact whose key
+matched and then asked whether that one was visible. Two facts can share a key across scopes, so the
+first match could be the invisible one (reply: "no memory found" while a visible one sat there) or,
+worse, the wrong scope's fact was deleted. Every match is now considered, visibility decides, and an
+ambiguous key deletes nothing and returns the ids, scopes, update times and values so the next call
+can be exact. Source: mem0 `delete_all` refusing an unfiltered wipe.
+
+The registry moved from 138 to 139 tools, so both count assertions in `ToolRegistryTest` were
+re-derived rather than bumped blind, `memory_history` was added to the read-only wave (Ask may read
+it), to the argument-expectation table and to `BUILTIN_TOOL_NAMES`, which is what the two contract
+tests exist to catch.
+
+Evidence level: unit-tested (`MemoryHistoryTest`, 15 cases) and locally run (4,347 unit tests, 0
+failures). CI-verified only once the run is green. Not device-tested, no APK built.
