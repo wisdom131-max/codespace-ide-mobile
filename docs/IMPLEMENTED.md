@@ -2335,3 +2335,38 @@ tests cover.
 Evidence level: unit-tested (23 cases in `TurnSnapshotTest`) and locally run (4,370 unit tests, 0
 failures). What is still not covered by a test is the wiring itself (loading the stores, appending the
 tree node, bumping the revision), which needs a `Context`; no Robolectric download is approved.
+
+### 2026-12-06 - The file half of a turn: what the turn wrote, and the plan to put it back
+
+Owner decision: build the revert the way the researched projects do it. Read from source first, and
+the two differ in a way that matters. OpenCode stages the file half and keeps it reversible, then
+truncates messages only on commit, where the projector deletes from the boundary message onwards,
+and refuses while the session is active (`session/revert.ts:23-70`, `session/projector.ts:1171-1200`,
+`session.ts:315-320`). Cline builds ONE plan holding both halves, keeps the boundary user message
+(`slice(0, index + 1)`, `sdk/packages/core/src/session/checkpoint-restore.ts:246-251`), and refuses
+the workspace half rather than half-restoring it (`:414-425`).
+
+VN Code takes Cline's single plan on OpenCode's safety, and this pass delivers the two parts that
+had to exist before any revert can be offered:
+
+- `AgentToolWire.touchedPath(name, argumentsJson)`: the file a mutating call names, or null. Read
+  tools return null on purpose, so a revert never copies a file back because the turn looked at it.
+  Paths only, bounded to 240 characters, never content.
+- `TurnSnapshot.files`: the turn's own write targets, deduplicated in first-write order, capped at
+  20 and stored in the same record as the rest of the boundary. Recorded whether or not the write
+  reported success, because a patch that failed halfway may still have changed the file.
+- `TurnRevert.plan(...)`: a pure decision that copies nothing and deletes nothing. It refuses while
+  a turn is running, refuses when the turn is no longer in the conversation, and refuses the WHOLE
+  plan when any recorded file has no saved copy from before the boundary, because a half-reverted
+  workspace is worse than an untouched one. `keepMessages` is the boundary ask plus everything
+  before it.
+
+Where the content comes from: `.versionhistory/v2` already keeps a copy before each write, so no
+tree is duplicated per turn. The copy chosen is the newest one taken at or before the turn's own
+boundary time; a clock that jumped backwards finds nothing and gets a refusal, never a guess.
+
+Evidence: 15 new tests in `TurnRevertTest` (plan refusals, boundary retention, copy selection,
+all-or-nothing, bounding) and 5 in `AgentToolWireTest` (write tools name a path, read tools never
+do, alias keys, malformed arguments, length cap). NOT delivered in this pass: the applier that
+copies the chosen snapshots back, the conversation truncation itself, and any UI to trigger it. The
+plan is a decision, not an action, and nothing in the app can call it yet.

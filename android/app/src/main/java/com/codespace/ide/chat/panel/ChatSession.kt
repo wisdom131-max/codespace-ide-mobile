@@ -780,6 +780,7 @@ class ChatSession internal constructor(
         // told the model that work from an hour ago had happened in this reply. Both are reset
         // here, at the only point a new turn begins.
         taskSteps.clear()
+        turnFiles.clear()
         evidence = com.codespace.ide.engine.EvidenceLedger()
         currentGoal = userText
         // PROJECT EIGHT 8.59 (catalog 48 wiring): SemanticCacheKey existed and nothing used it.
@@ -1715,6 +1716,15 @@ class ChatSession internal constructor(
     /** What this turn has already done, so a continuation cannot silently repeat itself. */
     private val taskSteps = LinkedHashSet<String>()
 
+    /**
+     * 2026-12-06: the files this turn's own write tools named, for a turn-level revert.
+     *
+     * Recorded whether or not the write reported success: a patch that failed halfway may still
+     * have changed the file, and a revert that cannot put that file back is worse than one that
+     * offers it. Paths only; the content lives in `.versionhistory`.
+     */
+    private val turnFiles = LinkedHashSet<String>()
+
     // ── Loop honesty (2026-12-05). Three counters and one flag, all per turn, all bounded to ONE
     // extra request each. They exist because the loop had no vocabulary for three states it can
     // genuinely be in: an empty reply, a step ceiling, and a completion declared over a failure.
@@ -1845,6 +1855,7 @@ class ChatSession internal constructor(
                             checkpointDigest = cp.digest(),
                             // Counted from the tree that was just written, minus the nodes this
                             // function adds itself, so the number means "steps of work".
+                            files = turnFiles.toList(),
                             stepCount = runCatching {
                                 com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
                                     .count { it.turnId == turnId && it.label != "Checkpoint" && it.label != SNAPSHOT_CHECK_LABEL }
@@ -2794,6 +2805,8 @@ class ChatSession internal constructor(
                 // PROJECT SEVEN 7.4: the row carries a BOUNDED detail. The full arguments stay in the
                 // result path; what the transcript shows cannot exceed the presenter's limit, so a
                 // large call cannot make the pane heavy. The cut is stated in the row itself.
+                com.codespace.ide.chat.panel.AgentToolWire.touchedPath(call.name, call.argumentsJson)
+                    ?.let { turnFiles.add(it) }
                 val treeNodeId = "s" + turnStamp + "r" + toolRound + "c" + (idx + 1)
                 val treeDetail = CopilotPresentation.toolRow(
                     AgentToolWire.stepLabel(call), com.codespace.ide.chat.provider.ToolOutcome.SUCCESS, summary

@@ -52,6 +52,14 @@ internal data class TurnSnapshot(
     val outcomeChars: Int = 0,
     /** Fingerprint of the checkpoint written for this turn: detects drift without a second copy. */
     val checkpointHash: String = "",
+    /**
+     * 2026-12-06: the files this turn's own write tools named, in the order they were first written.
+     *
+     * Paths only, never content: the content already exists in `.versionhistory`, which is what a
+     * revert would copy back. Bounded, because a turn that touched a thousand files must not turn
+     * this record into a file of its own.
+     */
+    val files: List<String> = emptyList(),
 ) {
     /** A snapshot with no turn id cannot be reconciled against anything, so it is not written. */
     val isEmpty: Boolean
@@ -69,6 +77,7 @@ internal data class TurnSnapshot(
         outcomeChars.coerceAtLeast(0).toString(),
         sanitise(checkpointHash),
         stepCount.coerceAtLeast(0).toString(),
+        files.take(MAX_FILES).map { sanitise(it) }.joinToString(LIST),
     ).joinToString(FIELD)
 
     /** A short, contentless fingerprint of a checkpoint's digest. */
@@ -79,6 +88,8 @@ internal data class TurnSnapshot(
         internal const val FIELD = "\u001F"
         internal const val LIST = "\u001E"
         internal const val MAX_STEPS = 12
+        internal const val MAX_FILES = 20
+        internal const val MAX_PATH = 240
         internal const val MAX_STATE = 120
         internal const val MAX_TURN = 80
 
@@ -114,6 +125,10 @@ internal data class TurnSnapshot(
                 outcomeChars = parts.getOrNull(6)?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
                 checkpointHash = parts.getOrNull(7)?.trim()?.take(32) ?: "",
                 stepCount = parts.getOrNull(8)?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                files = parts.getOrNull(9)
+                    ?.split(LIST)?.map { it.trim().take(MAX_PATH) }?.filter { it.isNotEmpty() }
+                    ?.take(MAX_FILES)
+                    ?: emptyList(),
             )
         }
     }
@@ -203,12 +218,17 @@ internal object TurnBoundary {
         outcomeChars: Int = 0,
         checkpointDigest: String = "",
         stepCount: Int = tools.size,
+        files: Collection<String> = emptyList(),
     ): TurnSnapshot = TurnSnapshot(
         turnId = turnId,
         atMs = atMs,
         finish = finish,
         state = state,
         steps = tools.distinct().take(TurnSnapshot.MAX_STEPS),
+        // Deduplicated in first-write order and bounded: a turn that saved the same file twice is
+        // still one file to put back.
+        files = files.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            .take(TurnSnapshot.MAX_FILES),
         stepCount = stepCount.coerceAtLeast(0),
         outcomeChars = outcomeChars.coerceAtLeast(0),
         checkpointHash = TurnSnapshot.fingerprintOf(checkpointDigest),

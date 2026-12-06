@@ -2,11 +2,55 @@ package com.codespace.ide.chat.panel
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Section 6 decision rules, tested without a device, a network, or a shell. */
 class AgentToolWireTest {
+
+    // ── 2026-12-06: which file a mutating call touches ────────────────────────────────────────
+
+    @Test
+    fun aWriteToolNamesItsPath() {
+        assertEquals(
+            "src/main/App.kt",
+            AgentToolWire.touchedPath("write_file", "{\"path\":\"src/main/App.kt\",\"content\":\"x\"}"),
+        )
+        assertEquals(
+            "src/b.kt",
+            AgentToolWire.touchedPath("insert_edit_into_file", "{\"path\":\"src/b.kt\"}"),
+        )
+    }
+
+    @Test
+    fun aReadToolNeverNamesAFileEvenWithAPathArgument() {
+        // A revert must not copy a file back because the turn merely looked at it.
+        assertNull(AgentToolWire.touchedPath("read_file", "{\"path\":\"src/main/App.kt\"}"))
+        assertNull(AgentToolWire.touchedPath("grep_search", "{\"path\":\"src\"}"))
+    }
+
+    @Test
+    fun thePathIsTakenFromWhicheverNameTheToolUses() {
+        assertEquals("a.kt", AgentToolWire.touchedPath("move_path", "{\"filePath\":\"a.kt\",\"to\":\"b.kt\"}"))
+        assertEquals("b.kt", AgentToolWire.touchedPath("apply_patch", "{\"file\":\"b.kt\"}"))
+    }
+
+    @Test
+    fun aCallWithNoPathYieldsNothingRatherThanAnEmptyString() {
+        assertNull(AgentToolWire.touchedPath("write_file", "{}"))
+        assertNull(AgentToolWire.touchedPath("write_file", "not json at all"))
+    }
+
+    @Test
+    fun anAbsurdPathIsBounded() {
+        val long = "d/".repeat(400) + "f.kt"
+        val got = AgentToolWire.touchedPath("write_file", "{\"path\":\"" + long + "\"}")
+        assertNotNull(got)
+        assertTrue(got!!.length <= 240)
+    }
+
 
     private val cmd = """Here you go <tool>{"name":"run_command","arguments":{"command":"ls"}}</tool> done"""
 

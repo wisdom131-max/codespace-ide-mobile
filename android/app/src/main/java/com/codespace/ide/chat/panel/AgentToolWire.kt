@@ -514,6 +514,34 @@ internal object AgentToolWire {
         return if (value.isBlank()) call.name else call.name + ": " + firstLine(value)
     }
 
+    /**
+     * 2026-12-06: the file a mutating call touches, or null.
+     *
+     * A turn-level revert needs to know which files the turn wrote, and the only place that fact
+     * exists is the call arguments. Read-only tools return null on purpose: a revert must never
+     * copy a file back because the turn merely looked at it. Only paths are extracted, never
+     * content, so nothing extra is persisted.
+     */
+    fun touchedPath(name: String, argumentsJson: String): String? {
+        if (name !in WRITE_TOOLS) return null
+        for (key in PATH_KEYS) {
+            val m = Regex("\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(argumentsJson)
+            val raw = m?.groupValues?.get(1)?.trim().orEmpty()
+            if (raw.isNotEmpty()) return raw.take(240)
+        }
+        return null
+    }
+
+    /** The tools whose whole purpose is to change a file on disk. */
+    private val WRITE_TOOLS = setOf(
+        "write_file", "create_file", "insert_edit_into_file", "replace_string_in_file",
+        "multi_replace_string_in_file", "apply_patch", "move_path",
+        "create_directory", "edit_notebook_file",
+    )
+
+    /** Argument names the write tools use for their target, most specific first. */
+    private val PATH_KEYS = listOf("filePath", "path", "file", "target", "to")
+
     /** First non-blank line, clipped: transcripts and cards must not carry a whole dump. */
     fun firstLine(text: String, max: Int = 120): String {
         val line = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: ""
