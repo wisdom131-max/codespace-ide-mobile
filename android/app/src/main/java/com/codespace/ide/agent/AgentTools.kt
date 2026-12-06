@@ -373,6 +373,14 @@ You can use multiple tools in sequence. When done, give a final summary.
         // for every tool - the same approach Cline and Zed take. It costs nothing in the prompt,
         // which is why it comes before any argument description. See ArgumentAliases.
         val args = ArgumentAliases.normalise(name, rawArgs)
+        // 2026-12-06 (guards): two refusals decided BEFORE the approval card, because a card cannot
+        // be the guard for a credential or for a command that cannot be undone. The rule ids and
+        // patterns live in agent/guards and are unit-tested there; this is the only call site.
+        run {
+            val paths = com.codespace.ide.agent.guards.GuardArgs.pathsOf(args)
+            val command = com.codespace.ide.agent.guards.GuardArgs.commandOf(args)
+            com.codespace.ide.agent.guards.Guards.refusal(name, paths, command)?.let { return it }
+        }
         // PROJECT THREE RUNTIME: the plan gets the first and last word on a call, and a failure is
         // offered to the recovery planner once. Both are adapters around the existing gate below,
         // which still owns "may this body run again".

@@ -781,6 +781,7 @@ class ChatSession internal constructor(
         // here, at the only point a new turn begins.
         taskSteps.clear()
         turnFiles.clear()
+        repeatCounts.clear()
         evidence = com.codespace.ide.engine.EvidenceLedger()
         currentGoal = userText
         // PROJECT EIGHT 8.59 (catalog 48 wiring): SemanticCacheKey existed and nothing used it.
@@ -1725,6 +1726,15 @@ class ChatSession internal constructor(
      */
     private val turnFiles = LinkedHashSet<String>()
 
+    /**
+     * 2026-12-06 (repetition tiers): how many times this turn has asked for the same call.
+     *
+     * Keyed by name plus arguments, so re-reading a file after changing it counts as a repeat only
+     * when the call is identical. Cleared with the rest of the turn's ledger. See RepeatTiers for
+     * the numbers and the reason they escalate instead of blocking outright.
+     */
+    private val repeatCounts = HashMap<String, Int>()
+
     // ── Loop honesty (2026-12-05). Three counters and one flag, all per turn, all bounded to ONE
     // extra request each. They exist because the loop had no vocabulary for three states it can
     // genuinely be in: an empty reply, a step ceiling, and a completion declared over a failure.
@@ -2186,7 +2196,14 @@ class ChatSession internal constructor(
                 .latest(java.io.File(ctx.filesDir, "chat-checkpoints"), conversationId)
                 ?.digest()
                 ?.takeIf { it.isNotBlank() }
-                ?.let { "WHERE THIS WORK STANDS\n" + it }
+                // 2026-12-06 (annotated summary): the block said where the work stands but never
+                // said it REPLACES the turns it summarised, so a model could treat it as one note
+                // among many and re-do settled work. The boundary is now stated in the block.
+                ?.let {
+                    "SUMMARY OF EARLIER TURNS (authoritative: the messages before this block were " +
+                        "summarised into it, so treat it as the record, not as a hint)\n" +
+                        "WHERE THIS WORK STANDS\n" + it
+                }
         }.orEmpty()
         val composed = ChatInstructions.build(
             mode, sendTools, offered, wsBlock,
@@ -2954,6 +2971,22 @@ class ChatSession internal constructor(
                 // OWNER DECISION (2026-11-24): the step is persisted to the store above and drawn
                 // inside the turn's collapsed section. It is deliberately NOT appended to the transcript,
                 // which is how tool work used to leak into the chat.
+                // 2026-12-06 (repetition tiers): count the identical call, then let the tier
+                // decide. The positional ledger below still answers a duplicate from the earlier
+                // result; this adds the escalating signal and the hard stop at the top tier.
+                val repeatKey = call.name + "|" + call.argumentsJson
+                val repeatCount = (repeatCounts[repeatKey] ?: 0) + 1
+                repeatCounts[repeatKey] = repeatCount
+                if (RepeatTiers.tier(repeatCount) == RepeatTiers.Tier.BLOCK) {
+                    val refused = RepeatTiers.refusal(repeatCount, AgentToolWire.stepLabel(call))
+                    results.append(AgentToolWire.resultMessage(call, refused))
+                    results.append("\n\n")
+                    resultItems.add(com.codespace.ide.agent.ToolContextTrim.Item(call.name, refused))
+                    continue
+                }
+                RepeatTiers.note(repeatCount, AgentToolWire.stepLabel(call))
+                    .takeIf { it.isNotBlank() }
+                    ?.let { appendRow(ChatRowModel.InfoNote(it, ChatRowModel.NoticeKind.WORK_STEP)) }
                 val already = repeats[idx]?.takeIf { answered.containsKey(it) }
                 if (already != null) {
                     val reused = answered.getValue(already)

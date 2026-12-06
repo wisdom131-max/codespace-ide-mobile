@@ -2408,3 +2408,25 @@ memory created and deleted inside the same millisecond listed CREATED above DELE
 what happened last. Ties now resolve by write order, newest first, using the position in the
 append-only file. `MemoryHistoryTest.aDeletedMemoryStillHasItsHistory` had been passing by luck of
 timing and now proves the rule instead.
+
+### 2026-12-06 - Easy and medium, first half: the guards that decide before the user is asked
+
+Five of the seventeen items, plus one that turned out to be already built. All unit-tested; no APK.
+
+| # | Item | Status | Where |
+|---|---|---|---|
+| 1 | Protected paths at the write gate | DONE | `agent/guards/ProtectedPaths.kt`, called from `AgentTools.executeToolInner` |
+| 6 | Idempotent tool effects | DONE | existing positional ledger, now backed by the tier counter (`repeatCounts`) |
+| 7 | Repetition guard, note then block | DONE | `chat/panel/RepeatTiers.kt` (note at 3, block at 5) |
+| 12 | Annotated summary prefix | DONE | checkpoint block now states it is the authoritative record |
+| 13 | Static security audit rules | DONE | `agent/guards/CommandAudit.kt`, block and warn tiers |
+| 3 | Grace call on budget exhaustion | ALREADY PRESENT | `ChatSession` `ToolDecision.WrapUp` + `wrapUpSpent` |
+
+Two design notes worth keeping. The guard runs BEFORE the approval gate and returns a refusal, because
+a card cannot protect a credential: by the time the user sees it, the model has already asked. And the
+command audit matches a destructive token only where it starts a command segment, so `grep 'rm -rf /'`
+is a read, not a delete; the test pins both directions.
+
+Still open from the list: 2 (tool-pair-aware cut), 5 (per-turn token accounting), 8 (memory fence),
+9 (staged memory approval), 10 (confirmation as state), 11 (edit-format fallback), 14 (auto-resume),
+16 (memory consolidation), 17 (provider breadth). None of those is started.
