@@ -2430,3 +2430,31 @@ is a read, not a delete; the test pins both directions.
 Still open from the list: 2 (tool-pair-aware cut), 5 (per-turn token accounting), 8 (memory fence),
 9 (staged memory approval), 10 (confirmation as state), 11 (edit-format fallback), 14 (auto-resume),
 16 (memory consolidation), 17 (provider breadth). None of those is started.
+
+### 2026-12-06 - Easy and medium, second half: the cut that orphaned a tool result, and the edit that refused
+
+Two more items from the list, both unit-tested, plus one figure re-derived.
+
+**Item 2, the transcript cut.** `ChatTranscript.cap` kept the newest 300 messages with
+`takeLast(MAX_MESSAGES)`, which can start the window on a `tool` result whose assistant call has just
+been dropped. Every provider rejects a result that answers nothing. `windowStart` now advances past
+leading tool results so the first kept message is the ask or answer they belong to, and falls back to
+the plain cut in the pathological case where the whole window is tool results, because an imperfect
+window beats an empty conversation. Five tests, including the case that must not change: a
+conversation inside the cap is untouched.
+
+**Item 11, edit fallbacks.** `ReplaceText` refused on any inexact match. It now tries two narrow,
+meaning-preserving rescues before refusing: line-ending style, and trailing spaces at a line end.
+Both are accepted only on a UNIQUE hit, the fallback returns the file's own substring so surrounding
+lines keep their endings, and the tool result names which matcher worked, so a fallback is never
+silent. Six tests, and the important ones are the refusals: an ambiguous fallback and a genuinely
+absent string both still fail rather than guess.
+
+**Item 17, provider breadth re-derived.** Ten provider families are reachable in code (gemini,
+anthropic, openai, deepseek, mistral, groq, xai, openrouter, ollama, custom); three of them (gemini,
+anthropic, custom) carry declared capabilities and model limits in `ProviderCatalogue`, and the rest
+arrive as OpenAI-compatible or custom endpoints. The earlier comparison marked this "not verified";
+it is now counted from source, and no document claims a number this pass did not re-derive.
+
+Still open: 5 per-turn token accounting, 8 memory fence, 9 staged memory approval, 10 confirmation
+as state, 14 auto-resume, 16 memory consolidation. None started.

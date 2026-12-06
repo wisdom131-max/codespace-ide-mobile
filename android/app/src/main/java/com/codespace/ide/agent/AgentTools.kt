@@ -2134,8 +2134,11 @@ You can use multiple tools in sequence. When done, give a final summary.
             is ReplaceOutcome.Refused -> outcome.reason
             is ReplaceOutcome.Ok -> {
                 writeFile(target.absolutePath, outcome.updated, context)
+                // 2026-12-06: say which matcher found it. A fallback that is not reported is a
+                // silent guess, and the model needs to know its copy of the file was not exact.
+                val how = if (outcome.via == MATCH_EXACT) "" else " via " + outcome.via
                 "Replaced " + outcome.count + " occurrence(s) in " + target.name +
-                    " (" + outcome.updated.length + " chars now)"
+                    " (" + outcome.updated.length + " chars now" + how + ")"
             }
         }
     }

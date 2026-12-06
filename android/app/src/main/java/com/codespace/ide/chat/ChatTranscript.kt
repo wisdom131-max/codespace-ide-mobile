@@ -243,9 +243,31 @@ internal object ChatTranscript {
         return cap(mapped)
     }
 
+    /**
+     * 2026-12-06 - where the kept window starts, without orphaning a tool result.
+     *
+     * A window that begins with a "tool" message is invalid for every provider: the assistant call
+     * that produced it has been dropped, so the result answers nothing. OpenClaw and Goose both
+     * refuse to cut between a call and its result when compacting, and VN Code cut blindly at
+     * `takeLast(MAX_MESSAGES)`, which is exactly that. The start is advanced past leading tool
+     * results, so the first kept message is the ask or the answer they belong to.
+     *
+     * The pathological case (the whole window is tool results) falls back to the plain cut rather
+     * than returning nothing: an imperfect window is better than an empty conversation.
+     */
+    internal fun windowStart(messages: List<StoredMessage>, max: Int = MAX_MESSAGES): Int {
+        if (max <= 0) return messages.size
+        if (messages.size <= max) return 0
+        val plain = messages.size - max
+        var start = plain
+        while (start < messages.size && messages[start].role == "tool") start++
+        return if (start >= messages.size) plain else start
+    }
+
     /** Newest kept; oldest dropped. Per-message text capped, and the cap SAYS so. */
     fun cap(messages: List<StoredMessage>): List<StoredMessage> {
-        val kept = if (messages.size > MAX_MESSAGES) messages.takeLast(MAX_MESSAGES) else messages
+        val start = windowStart(messages)
+        val kept = if (start > 0) messages.drop(start) else messages
         return kept.map { m ->
             if (m.text.length <= MAX_TEXT_CHARS) m
             else m.copy(
