@@ -71,15 +71,20 @@ class PortedRulesTest {
     fun theModesThatCanWriteSaveWithoutBeingAsked() {
         for (mode in listOf(ChatMode.EDIT, ChatMode.AGENT)) {
             val text = ChatModePrompts.instruction(mode)
-            assertTrue(mode.name, text.contains("Save as you go"))
+            // 2026-12-06: the clause used to say "Save as you go ... when it is listed", which the
+            // model could not act on because memory was core in no mode. It now names the
+            // situation, the tool and what not to save.
+            assertTrue(mode.name, text.contains("record it with save_memory without being asked"))
             // The rule must name the mechanism: a capability that is available but not described in
             // the instruction is treated as unimplemented.
             assertTrue(mode.name, text.contains("save_memory"))
         }
-        // Ask is read-only: a save rule there would contradict its own constraint line, and Ask's
-        // prompt sits on the tightest budget, so the rule is deliberately not charged to it.
+        // Ask is read-only: it gets the recall half only, and must never be told to call a write
+        // tool it cannot reach.
         assertFalse(ChatMode.ASK.name,
-            ChatModePrompts.instruction(ChatMode.ASK).contains("Save as you go"))
+            ChatModePrompts.instruction(ChatMode.ASK).contains("save_memory"))
+        assertTrue(ChatMode.ASK.name,
+            ChatModePrompts.instruction(ChatMode.ASK).contains("read_memory"))
     }
 
     /**

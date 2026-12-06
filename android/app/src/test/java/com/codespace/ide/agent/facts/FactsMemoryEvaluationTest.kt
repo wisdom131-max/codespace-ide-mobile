@@ -68,19 +68,35 @@ class FactsMemoryEvaluationTest {
     // ---------------------------------------------------------------- 5. review
 
     @Test
-    fun `an extracted candidate never becomes a fact without review`() {
+    fun `a candidate the promotion rule declines still waits for review`() {
+        // 2026-12-06: a self-statement is now kept without asking (see the next test). What must
+        // not change is the branch for everything else: a statement about the PROJECT can go stale
+        // and mislead another repository, so it still waits for a human.
         val d = tmp.newFolder("review")
-        MemoryExtraction.capture(d, "I prefer tabs over spaces in this project.", verifiedProv)
-        assertEquals(0, FactsStore.loadFrom(d).size)
+        MemoryExtraction.capture(d, "The project uses Kotlin and Gradle.", verifiedProv)
+        assertEquals("nothing reaches the store unreviewed here", 0, FactsStore.loadFrom(d).size)
         val pending = ReviewQueue.pending(ReviewQueue.loadFrom(d))
         assertEquals(1, pending.size)
         assertEquals("the candidate keeps its scope", FactScope.USER, pending.single().scope)
     }
 
     @Test
+    fun `a stated preference is kept without a second ask`() {
+        // The 3-fact problem: a suggestion box nobody opens. A preference the user stated in their
+        // own words is now written, as INFERRED, and no longer sits in the queue.
+        val d = tmp.newFolder("promote")
+        val out = MemoryExtraction.capture(d, "I prefer tabs over spaces in this project.", verifiedProv)
+        assertEquals("the capture reports what it kept", 1, out.promoted)
+        val fact = FactsStore.loadFrom(d).single()
+        assertEquals(FactSource.INFERRED, fact.source)
+        assertEquals(FactConfidence.INFERRED, fact.confidence)
+        assertEquals(0, ReviewQueue.pending(ReviewQueue.loadFrom(d)).size)
+    }
+
+    @Test
     fun `acceptance is the only route in, and it keeps provenance`() {
         val d = tmp.newFolder("accept")
-        MemoryExtraction.capture(d, "We decided to use Room for the local cache.", verifiedProv)
+        MemoryExtraction.capture(d, "The project uses Kotlin and Gradle.", verifiedProv)
         val c = ReviewQueue.pending(ReviewQueue.loadFrom(d)).single()
         val out = ReviewQueue.accept(d, c.id, 1_700_000_100_000L)
         assertTrue("accept failed: $out", out is ReviewQueue.Outcome.Accepted)
@@ -95,13 +111,15 @@ class FactsMemoryEvaluationTest {
     @Test
     fun `rejection blocks a reworded repeat and never saves`() {
         val d = tmp.newFolder("reject")
-        MemoryExtraction.capture(d, "Always run the full suite before pushing.", verifiedProv)
+        // A project statement, because a stated rule is now kept without asking and this test is
+        // about the review branch: rejecting it must still stop a reworded repeat.
+        MemoryExtraction.capture(d, "The project uses Kotlin and Gradle.", verifiedProv)
         val c = ReviewQueue.pending(ReviewQueue.loadFrom(d)).single()
         // Same clock as the capture: a rejection outside the 90-day window is pruned by design.
         ReviewQueue.reject(d, c.id, "not useful", System.currentTimeMillis())
         assertEquals(0, FactsStore.loadFrom(d).size)
         val again = MemoryExtraction.capture(
-            d, "Always run the full suite before pushing anything.", verifiedProv,
+            d, "The project uses Kotlin and Gradle everywhere.", verifiedProv,
         )
         assertEquals("a reworded repeat must not return", 0, again.queued)
         assertEquals(0, ReviewQueue.pending(ReviewQueue.loadFrom(d)).size)
@@ -186,14 +204,16 @@ class FactsMemoryEvaluationTest {
     @Test
     fun `provenance is attributed to the right message or to nothing`() {
         val d = tmp.newFolder("prov")
-        MemoryExtraction.capture(d, "I prefer tabs over spaces in this project.", verifiedProv)
+        // A project statement keeps the review branch, so the candidate's own provenance is what
+        // this test can inspect; the promoted branch is checked in the promotion test.
+        MemoryExtraction.capture(d, "The project uses tabs over spaces.", verifiedProv)
         val c = ReviewQueue.pending(ReviewQueue.loadFrom(d)).single()
         assertEquals("m-2", c.sourceMessageId)
         assertEquals(TimeSource.TRANSCRIPT_VERIFIED, c.timeSource)
 
         // A candidate with no reliable source must carry NO link at all.
         val bare = tmp.newFolder("prov2")
-        MemoryExtraction.capture(bare, "I prefer tabs over spaces in this project.", FactProvenance.NONE)
+        MemoryExtraction.capture(bare, "The project uses tabs over spaces.", FactProvenance.NONE)
         val b = ReviewQueue.pending(ReviewQueue.loadFrom(bare)).single()
         assertNull(b.sourceMessageId)
         assertNull(b.sourceConversationId)

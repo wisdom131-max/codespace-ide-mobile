@@ -2509,3 +2509,33 @@ sessions are the handful `save_memory` wrote explicitly. That is the three.
 Ordered fixes recorded in the report: auto-promote extracted candidates, tell the copilot when a save
 is warranted, raise the recall ceiling with MMR, add a consolidation pass over existing facts, then
 entity links. None of those four is started.
+
+### 2026-12-06 (b) - Memory that actually remembers: promotion, reachability, and a rule the model can act on
+
+Three fixes, all from the memory gap report, all unit-tested.
+
+**1. Extracted candidates are promoted, not parked.** `MemoryPromotion` decides which candidates
+may be kept without a second ask. It auto-accepts only a statement the user made about themselves
+and only when the extraction classified it as a preference, a standing rule or a decision.
+Everything else keeps the old gate: a project statement can go stale and mislead another
+repository, a question is not a statement, and text outside the extraction's bounds is not trusted.
+An auto-accepted fact is still written `INFERRED`, so the screen never claims the user approved it.
+`ReviewQueue.acceptNew` promotes the batch in one pass and never revives a candidate the owner
+rejected. This is the fix for "only 3 things across sessions": the queue had no promotion path but
+the Facts screen.
+
+**2. The write tool was unreachable outside Agent mode.** `save_memory` was exposed with
+`modes = EXEC_MODES`, which is Agent only, so Edit could never record anything and Ask never could
+either. It is now offered in Edit and Agent, and it is core in both, because the prompt tells the
+model to reach for it unprompted. Ask stays read-only by contract and gets the recall half of the
+rule only. Its description no longer claims "Every call passes the approval gate", which stopped
+being true when the owner removed that card, and the registry's stale "Hidden: memory writes"
+comment is corrected. Offer targets move with it: Edit 22, Agent 31, Ask unchanged at 12.
+
+**3. The memory rule named a tool the model could not act on.** The old clause said "record a
+decision or fact with save_memory when it is listed", and memory was core in no mode, so it was
+usually not listed. Hermes carries a dedicated memory-guidance block and mem0 decides what to keep
+with a prompt of its own; the same outcome here is a clause that names the situation, the tool and
+what NOT to save, plus a recall clause naming `read_memory`/`memory_search`.
+
+Evidence: unit-tested only. No APK, no device.

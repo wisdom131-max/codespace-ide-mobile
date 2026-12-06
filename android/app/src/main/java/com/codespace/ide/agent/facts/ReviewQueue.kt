@@ -265,6 +265,24 @@ object ReviewQueue {
      * Accept: the ONLY path from candidate to fact. Idempotent - accepting twice saves once, and a
      * failed write leaves the candidate PENDING rather than claiming success.
      */
+    /**
+     * 2026-12-06: accept the pending candidates whose text is in [texts], in one pass.
+     *
+     * Exists because [enqueue] reports counts, not ids, and a promotion rule that had to re-derive
+     * ids from a second read would be guessing. Only PENDING candidates are touched, so a candidate
+     * the owner already rejected is never revived by a later identical statement being captured.
+     *
+     * @return how many were promoted.
+     */
+    fun acceptNew(d: File, texts: Set<String>, now: Long = System.currentTimeMillis()): Int {
+        if (texts.isEmpty()) return 0
+        var promoted = 0
+        for (c in pending(loadFrom(d))) {
+            if (c.text in texts && accept(d, c.id, now) is Outcome.Accepted) promoted++
+        }
+        return promoted
+    }
+
     fun accept(d: File, id: String, now: Long = System.currentTimeMillis()): Outcome {
         val all = loadFrom(d)
         val c = all.firstOrNull { it.id == id } ?: return Outcome.NotFound

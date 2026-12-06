@@ -242,21 +242,23 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
 
-        // --- Hidden: memory writes; read is exposed ---
+        // --- Memory: the write is offered in the action modes, recall is offered everywhere ---
         ToolSpec(
             name = "save_memory",
             displayName = "Saving a fact",
             description = "Save one durable fact that later conversations can read with " +
                 "read_memory and find with memory_search. scope=\"user\" follows the user across " +
                 "projects, scope=\"project\" stays in this project only. Credentials are refused. " +
-                "Every call passes the approval gate.",
+                "The write lands immediately, so save only what the user actually stated.",
             schema = OBJ + ",\"required\":[\"key\",\"value\"],\"properties\":{" +
                 "\"key\":{\"type\":\"string\",\"description\":\"Memory key; the same key overwrites.\"},\"value\":{\"type\":\"string\"}" +
                 ",\"scope\":{\"type\":\"string\",\"enum\":[\"user\",\"project\"]}" +
                 ",\"category\":{\"type\":\"string\",\"enum\":[\"preference\",\"workflow\"," +
                 "\"convention\",\"architecture\",\"build\",\"test\",\"constraint\",\"general\"]}" +
                 ",\"citation\":{\"type\":\"string\"}}}",
-            modes = EXEC_MODES,
+            // 2026-12-06: Agent only meant Edit could never record anything, which is where most of
+            // the work happens. Ask stays read-only by contract, so recall is all it gets.
+            modes = EXEC_MODES + ChatMode.EDIT,
         ),
         ToolSpec(
             name = "read_memory",

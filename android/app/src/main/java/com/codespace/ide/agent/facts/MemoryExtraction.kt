@@ -35,6 +35,8 @@ object MemoryExtraction {
         val skippedReason: String? = null,
         /** Candidates handed to the review queue. */
         val queued: Int = 0,
+        /** Candidates the promotion rule kept without asking (2026-12-06). */
+        val promoted: Int = 0,
     )
 
     private val TRANSIENT = setOf(
@@ -107,18 +109,31 @@ object MemoryExtraction {
     ): Result {
         val found = candidates(text, category)
         if (found.isEmpty()) return Result(skippedReason = "no durable statement")
-        // STAGE 8: detection is not permission. Every candidate goes to the review queue and stays
-        // there until a person accepts it. Nothing here can create a fact.
+        // STAGE 8 said detection is not permission, and the queue was the only promotion path,
+        // which left automatic memory as a suggestion box nobody opened: three facts across
+        // sessions. 2026-12-06 keeps the gate but narrows it: MemoryPromotion decides which
+        // candidates may be kept without a second ask, and everything it declines still waits in
+        // the queue exactly as before. The fact is written INFERRED either way.
         val queued = try {
             ReviewQueue.enqueue(d, found, provenance, scope, projectId, now)
         } catch (_: Throwable) {
             return Result(skippedReason = "queue error")
+        }
+        val keep = found
+            .filter { MemoryPromotion.decide(it.text, it.kind.name, scope) == MemoryPromotion.Decision.AUTO_ACCEPT }
+            .map { it.text.trim() }
+            .toSet()
+        val promoted = try {
+            ReviewQueue.acceptNew(d, keep, now)
+        } catch (_: Throwable) {
+            0
         }
         return Result(
             duplicates = queued.duplicates,
             rejected = queued.rejectedBefore,
             skippedReason = if (queued.full) "review queue is full" else null,
             queued = queued.added,
+            promoted = promoted,
         )
     }
 }

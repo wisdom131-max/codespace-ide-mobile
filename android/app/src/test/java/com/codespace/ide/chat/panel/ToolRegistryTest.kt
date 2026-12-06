@@ -390,12 +390,12 @@ class ToolRegistryTest {
     }
 
     @Test
-    fun stateChangingMemoryIsOnlyOfferedInAgentMode() {
-        // 2026-10-31: VS Code exposes a Memory tool, so saving is offered where its approval
-        // gate exists. Reading stays available everywhere; deleting is never offered.
+    fun savingIsOfferedInTheActionModesAndDeletingOnlyInAgent() {
+        // 2026-10-31 tied saving to where its approval gate existed. The owner removed that card on
+        // 2026-12-06, so saving now follows the work: Edit and Agent. Ask stays read-only.
         assertTrue(ToolRegistry.allows(ChatMode.AGENT, "save_memory"))
+        assertTrue("Edit is where most of the work happens", ToolRegistry.allows(ChatMode.EDIT, "save_memory"))
         assertFalse(ToolRegistry.allows(ChatMode.ASK, "save_memory"))
-        assertFalse(ToolRegistry.allows(ChatMode.EDIT, "save_memory"))
         // 2026-10-31: deletion unlocked into Agent only; Ask and Edit still cannot reach it.
         assertTrue(ToolRegistry.allows(ChatMode.AGENT, "delete_memory"))
         assertFalse(ToolRegistry.allows(ChatMode.EDIT, "delete_memory"))

@@ -55,11 +55,12 @@ class MemoryExtractionTest {
     }
 
     @Test
-    fun `extraction queues a candidate and saves nothing`() {
+    fun `a declined candidate is queued with its provenance and saves nothing`() {
         val d = tmp.newFolder("m")
-        val r = MemoryExtraction.capture(d, "I prefer the Gradle wrapper for builds.", prov)
-        // STAGE 8: detection is not permission.
+        // A project statement, because a stated preference is now kept without asking.
+        val r = MemoryExtraction.capture(d, "The project uses the Gradle wrapper for builds.", prov)
         assertEquals(1, r.queued)
+        assertEquals(0, r.promoted)
         assertEquals(0, r.accepted.size)
         assertEquals(0, FactsStore.loadFrom(d).size)
         val q = ReviewQueue.loadFrom(d).single()
@@ -92,9 +93,12 @@ class MemoryExtractionTest {
     @Test
     fun `a contradictory statement routes through supersession`() {
         val d = tmp.newFolder("m")
-        MemoryExtraction.capture(d, "We decided to use SQLite for storage.", prov)
-        MemoryExtraction.capture(d, "We decided to use Room for storage.", prov.copy(sourceMessageId = "m5"))
-        // Both reach the queue as separate candidates; nothing is saved until review.
+        // Two statements that are close in meaning but not near-identical: the queue dedupes a
+        // reworded repeat, and that is a different property (asserted in the rejection test).
+        MemoryExtraction.capture(d, "The project uses SQLite for storage.", prov)
+        MemoryExtraction.capture(d, "The app targets Android 14 at runtime.", prov.copy(sourceMessageId = "m5"))
+        // Both reach the queue as separate candidates; nothing is saved until review. The
+        // contradiction is settled by supersession at read time, not by overwriting at capture.
         assertEquals(2, ReviewQueue.pending(ReviewQueue.loadFrom(d)).size)
         assertEquals(0, FactsStore.loadFrom(d).size)
     }

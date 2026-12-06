@@ -153,7 +153,7 @@ class MemoryTimelineTest {
     fun `accepting a candidate records an acceptance with the candidate provenance`() {
         val d = dir()
         MemoryExtraction.capture(
-            d, "I prefer tabs over spaces in this project.",
+            d, "The project uses tabs over spaces.",
             FactProvenance(
                 sourceConversationId = "conv-2",
                 sourceConversationAt = 4_000L,
@@ -173,7 +173,7 @@ class MemoryTimelineTest {
     @Test
     fun `rejection and reconsideration are recorded without accepting`() {
         val d = dir()
-        MemoryExtraction.capture(d, "I prefer tabs over spaces in this project.", FactProvenance.NONE)
+        MemoryExtraction.capture(d, "The project uses tabs over spaces.", FactProvenance.NONE)
         val c = ReviewQueue.loadFrom(d).single()
         assertTrue(ReviewQueue.reject(d, c.id, "not now") is ReviewQueue.Outcome.Rejected)
         assertTrue(ReviewQueue.reconsider(d, c.id))
@@ -187,7 +187,7 @@ class MemoryTimelineTest {
     @Test
     fun `a repeated review action cannot duplicate its event`() {
         val d = dir()
-        MemoryExtraction.capture(d, "I prefer tabs over spaces in this project.", FactProvenance.NONE)
+        MemoryExtraction.capture(d, "The project uses tabs over spaces.", FactProvenance.NONE)
         val c = ReviewQueue.loadFrom(d).single()
         ReviewQueue.reject(d, c.id)
         ReviewQueue.reject(d, c.id)

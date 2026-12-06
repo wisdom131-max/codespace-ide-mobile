@@ -51,8 +51,25 @@ internal object ChatModePrompts {
      * when the tool is absent would buy a `tool_search` round trip (a whole second request, which is
      * exactly the quota cost this report is about) or a silent skip.
      */
-    const val SAVE_RULE: String = " (5) Save as you go: record a decision or fact with save_memory " +
-        "when it is listed; otherwise state it in one line, without waiting to be asked."
+    /**
+     * 2026-12-06: the old rule said "record a decision or fact with save_memory when it is listed",
+     * which was a rule the model could not act on: memory was not core in any mode, so it was
+     * usually not listed. Hermes carries a dedicated MEMORY_GUIDANCE block rather than folding this
+     * into an execution rule, and mem0 decides what to keep with a prompt of its own; the same
+     * outcome here is one clause that names the situation and the tools, and says what NOT to save.
+     */
+    const val SAVE_RULE: String = " (5) Memory: when the user states a preference, a decision, a " +
+        "standing rule or a fact about the project, record it with save_memory without being asked. " +
+        "Do not save questions, guesses, or anything the user only asked about. Call read_memory or " +
+        "memory_search before asking the user to repeat something they already told you."
+
+    /**
+     * Ask mode cannot write, so it gets the half of the rule it can act on. Naming save_memory here
+     * would be the same flaw the old rule had: an instruction with no reachable tool behind it.
+     */
+    const val RECALL_RULE: String = " (5) Memory: call read_memory or memory_search before asking " +
+        "the user to repeat something they already told you, and say plainly when nothing has been " +
+        "saved yet."
 
     /**
      * GAP (2026-12-05, the video's step 3 and Anthropic's context-engineering article): the prompt
@@ -78,7 +95,8 @@ internal object ChatModePrompts {
     fun instruction(mode: ChatMode): String = when (mode) {
         ChatMode.ASK ->
             "Answer questions about the open project. Be concise and concrete. " +
-                "Explain what you would change instead of changing it. " + PORTED_RULES + constraints(mode)
+                "Explain what you would change instead of changing it. " + PORTED_RULES + RECALL_RULE +
+                constraints(mode)
 
         ChatMode.EDIT ->
             "You are editing this project. Make the smallest correct change that satisfies " +

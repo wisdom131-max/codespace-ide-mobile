@@ -160,7 +160,8 @@ internal object ToolOffer {
         // said the contract was asserted by DynamicToolsTest. Both had gone stale. The owner raised
         // the targets on 2026-12-03 so relevance can admit more than one request-specific tool, and
         // the live numbers are core + 3 in Ask and core + 6 in Edit and Agent, asserted by
-        // ToolOfferAllowanceTest: ASK 9 core / 12 target, EDIT 15 / 21, AGENT 24 / 30. Limitation
+        // ToolOfferAllowanceTest: ASK 10 core / 13 target, EDIT 16 / 22, AGENT 25 / 31 (the counts
+        // moved by one on 2026-12-06 when save_memory joined ASK_CORE). Limitation
         // L23 (a request needing two tools such as zip_extract and zip_list) is therefore resolved
         // in Edit and Agent and has three slots to work with in Ask. Read the numbers from
         // ToolMetaIndex.target rather than from this comment.

@@ -285,6 +285,10 @@ internal object ToolMetaIndex {
     private val EDIT_CORE = ASK_CORE + listOf(
         "replace_string_in_file", "create_file", "multi_replace_string_in_file", "get_changed_files",
         "diff_files", "checksum",
+        // 2026-12-06: memory writes were offered in Agent only, so the prompt rule could not be
+        // acted on in Edit, and it was never core anywhere, so it was usually not listed either.
+        // A rule the model cannot act on is not a rule. Ask stays read-only: recall only there.
+        "save_memory",
     )
     private val AGENT_CORE = EDIT_CORE + listOf(
         // 2026-11-11 (Wave 1 Group A): write_file was only ever advertised because the protocol
@@ -311,7 +315,8 @@ internal object ToolMetaIndex {
      */
     fun target(mode: ChatMode): Int = when (mode) {
         ChatMode.ASK -> 12
-        ChatMode.EDIT -> 21
-        ChatMode.AGENT -> 30
+        // 2026-12-06: save_memory joined EDIT_CORE (and so AGENT_CORE), moving both by one.
+        ChatMode.EDIT -> 22
+        ChatMode.AGENT -> 31
     }
 }

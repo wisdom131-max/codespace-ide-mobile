@@ -7,14 +7,15 @@ import org.junit.Test
 /**
  * OWNER DECISION (2026-12-03): a mode may admit more than one request-specific tool.
  * Ask was capped at one (core 9 / target 10) and now admits three; Edit and Agent admit six.
+ * 2026-12-06: save_memory joined EDIT_CORE (and so AGENT_CORE), moving Edit and Agent by one.
  */
 class ToolOfferAllowanceTest {
 
     @Test
     fun everyModeGetsTheOwnersAllowance() {
         assertEquals("Ask: 9 core + 3", 12, ToolMetaIndex.target(ChatMode.ASK))
-        assertEquals("Edit: 15 core + 6", 21, ToolMetaIndex.target(ChatMode.EDIT))
-        assertEquals("Agent: 24 core + 6", 30, ToolMetaIndex.target(ChatMode.AGENT))
+        assertEquals("Edit: 16 core + 6", 22, ToolMetaIndex.target(ChatMode.EDIT))
+        assertEquals("Agent: 25 core + 6", 31, ToolMetaIndex.target(ChatMode.AGENT))
     }
 
     @Test
