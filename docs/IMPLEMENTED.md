@@ -2485,3 +2485,27 @@ key corrects the existing entry and says so.
 Still open: 9 staged memory approval, 10 confirmation as state, 14 auto-resume. Item 14 is not
 buildable as written: the owner removed the resume surface permanently on 2026-11-23 ("it lies"), so
 re-adding an automatic resume needs their word first.
+
+### 2026-12-06 - Memory writes without an approval card, and where the memory system actually loses things
+
+**Owner decision.** A memory save no longer needs an approval card. `save_memory` joins
+`ChatPermissionStore.SAFE_TOOLS`, which is the one place permission classification lives, and
+`delete_memory` deliberately does not: adding a fact and removing one the owner relies on are not the
+same act. The stale comment in `MemoryTools.kt` that claimed the gate was untouched is corrected, and
+`MemoryToolsTest` now pins both halves instead of pinning the old rule.
+
+**The research.** `docs/MEMORY-GAP-REPORT.md` compares VN Code's whole memory stack with the twelve
+researched projects, axis by axis, with every VN claim carrying its file and every research claim
+carrying its source-tree origin, and with the research tree's own "not verified" items kept as not
+verified.
+
+**The finding that matters.** Recall was never the problem. `FactRetrieval.blockFor` runs on every
+request, ranks with embeddings when the model is installed, applies decay, and fills six budgeted
+slots. The loss happens on the way in: `MemoryExtraction.capture` enqueues candidates into
+`ReviewQueue` and the ONLY promotion path is the Facts screen. Nothing promotes them at turn end, so
+automatic memory is a suggestion box the owner never opens, and the only facts that survive across
+sessions are the handful `save_memory` wrote explicitly. That is the three.
+
+Ordered fixes recorded in the report: auto-promote extracted candidates, tell the copilot when a save
+is warranted, raise the recall ceiling with MMR, add a consolidation pass over existing facts, then
+entity links. None of those four is started.

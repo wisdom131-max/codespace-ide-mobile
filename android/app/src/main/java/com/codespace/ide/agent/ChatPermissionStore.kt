@@ -52,6 +52,12 @@ object ChatPermissionStore {
         "file_stat", "disk_usage", "coverage_read", "entity_schema_read", "memory_search",
         // Wave 1 Group C: listing and reporting only - neither starts nor stops anything.
         "terminal_list", "job_status",
+        // OWNER DECISION 2026-12-06: "I don't like that approval stuff for memory, it can save
+        // memory without me using an approval card, so it works like others." A memory write is
+        // local, does not execute anything, and is reversible through delete_memory, so it is the
+        // same class as a read for gating purposes. Deletion is deliberately NOT added: removing a
+        // fact the owner relies on still asks.
+        "save_memory",
     )
 
     private fun prefs(context: Context): SharedPreferences =

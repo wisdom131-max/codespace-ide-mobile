@@ -180,8 +180,17 @@ class MemoryToolsTest {
     }
 
     @Test
-    fun theToolIsStillGatedAndNeverReadOnly() {
-        // Permission classification lives in one place; this pins the classification itself.
-        assertFalse(com.codespace.ide.agent.ChatPermissionStore.SAFE_TOOLS.contains("save_memory"))
+    fun aMemoryWriteNeedsNoApprovalCardAndADeleteStillDoes() {
+        // OWNER DECISION 2026-12-06: "it can save memory without me using a approval card so it
+        // works like others". The classification still lives in one place, so this pins both
+        // halves: the write is ungated, the delete is not.
+        assertTrue(
+            "a memory write must behave like the other non-executing tools",
+            com.codespace.ide.agent.ChatPermissionStore.SAFE_TOOLS.contains("save_memory"),
+        )
+        assertFalse(
+            "removing a fact the owner relies on still asks",
+            com.codespace.ide.agent.ChatPermissionStore.SAFE_TOOLS.contains("delete_memory"),
+        )
     }
 }

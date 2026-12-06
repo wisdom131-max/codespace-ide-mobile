@@ -22,9 +22,11 @@ import java.io.File
  *   category preference | workflow | convention | architecture | build | test | constraint | general
  *   citation the file or URL the fact can be rechecked against
  *
- * The approval gate is untouched: `save_memory` is not in `ChatPermissionStore.SAFE_TOOLS`, so a
- * manual or safe flow still asks the human before anything is written. This object decides WHAT to
- * write, never WHETHER the call was allowed.
+ * Gating (owner decision 2026-12-06): `save_memory` IS in `ChatPermissionStore.SAFE_TOOLS`, so a
+ * memory write needs no approval card and behaves like the other non-executing tools. The owner's
+ * reason, verbatim: "it can save memory without me using a approval card so it works like others".
+ * `delete_memory` is still gated, because removing a fact is not the same act as adding one. This
+ * object decides WHAT to write, never WHETHER the call was allowed.
  */
 object MemoryTools {
 
