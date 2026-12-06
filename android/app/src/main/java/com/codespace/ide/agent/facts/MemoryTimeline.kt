@@ -115,10 +115,23 @@ object MemoryTimeline {
         return AtomicJson.write(fileIn(d), toJson(next))
     }
 
-    /** Timeline for one scope, newest first, bounded. */
+    /**
+     * Timeline for one scope, newest first, bounded.
+     *
+     * 2026-12-06: two events in the same millisecond are ordered by WHEN THEY WERE WRITTEN, newest
+     * first. Sorting on the timestamp alone left the tie in file order, so a memory created and
+     * deleted in the same millisecond showed CREATED above DELETED - the opposite of what happened
+     * last. The file is append-only oldest-first, so the position in it is the write order.
+     */
     fun events(d: File, projectId: String?, limit: Int = 50): List<TimelineEvent> =
         loadFrom(d)
-            .filter { it.scope == FactScope.USER || it.projectId == projectId }
+            .withIndex()
+            .filter { it.value.scope == FactScope.USER || it.value.projectId == projectId }
+            .sortedWith(
+                compareByDescending<IndexedValue<TimelineEvent>> { it.value.atMs }
+                    .thenByDescending { it.index },
+            )
+            .map { it.value }
             .take(limit.coerceIn(1, MAX_EVENTS))
 
     /**

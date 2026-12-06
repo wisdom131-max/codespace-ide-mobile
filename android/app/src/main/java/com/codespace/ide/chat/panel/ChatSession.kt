@@ -1922,6 +1922,127 @@ class ChatSession internal constructor(
         }
     }
 
+    // ── 2026-12-06: reverting one turn ────────────────────────────────────────────────────────────
+
+    /** The plan the user has been shown but not yet confirmed. Cleared on apply, cancel or a new plan. */
+    private var pendingRevert: com.codespace.ide.chat.snapshot.RevertPlan? = null
+
+    /**
+     * `/revert`, `/revert go`, `/revert cancel`.
+     *
+     * Two steps on purpose: the first call only PLANS and shows what would happen, because a revert
+     * puts files back and removes conversation. Nothing is copied or deleted until the user says go,
+     * which is the same gate the per-file restore in the timeline uses.
+     */
+    fun handleRevertCommand(argument: String = "") {
+        when (argument.trim().lowercase()) {
+            "go", "yes", "apply" -> { applyPendingRevert(); return }
+            "cancel", "no", "stop" -> {
+                val had = pendingRevert != null
+                pendingRevert = null
+                note(if (had) "Revert cancelled. Nothing was changed." else "Nothing was waiting to be reverted.")
+                return
+            }
+        }
+        val ctx = appContext
+        if (ctx == null) {
+            note("No app context, so nothing can be reverted.")
+            return
+        }
+        scope.launch {
+            val loaded = try {
+                transcripts?.load(projectId, conversationId)
+            } catch (t: Throwable) {
+                null
+            }
+            if (loaded == null) {
+                note("Could not read the saved conversation, so nothing was reverted.")
+                return@launch
+            }
+            val snapshots = com.codespace.ide.chat.snapshot.TurnSnapshotStore
+                .load(java.io.File(ctx.filesDir, "chat-turns"), conversationId, 20)
+            val boundary = snapshots.lastOrNull()
+            if (boundary == null) {
+                note("No finished turn has a boundary record yet, so there is nothing to revert.")
+                return@launch
+            }
+            val plan = com.codespace.ide.chat.snapshot.TurnRevert.plan(
+                snapshot = boundary,
+                projectRoot = com.codespace.ide.security.TrustState.activeProjectRoot(ctx)
+                    ?.let { java.io.File(it) },
+                messageTurnIds = loaded.messages.map { it.turnId },
+                busy = ui.value.streaming,
+            )
+            if (!plan.canApply) {
+                pendingRevert = null
+                note("Revert refused: " + plan.refusals.joinToString(" "))
+                return@launch
+            }
+            pendingRevert = plan
+            note(
+                plan.describe() + " Files are restored from the copies taken before that turn, and " +
+                    "the previous content is saved first so this can be undone. Send /revert go to " +
+                    "apply, or /revert cancel to keep everything.",
+            )
+        }
+    }
+
+    private fun applyPendingRevert() {
+        val plan = pendingRevert
+        if (plan == null) {
+            note("Nothing is waiting to be reverted. Send /revert first.")
+            return
+        }
+        val ctx = appContext
+        if (ctx == null) {
+            note("No app context, so nothing was reverted.")
+            return
+        }
+        scope.launch {
+            // The files go back first: if that half fails, the conversation must not be shortened
+            // around a workspace that was never restored.
+            val result = com.codespace.ide.chat.snapshot.TurnRevert.apply(
+                plan, com.codespace.ide.security.TrustState.activeProjectRoot(ctx)
+                    ?.let { java.io.File(it) },
+            )
+            if (!result.ok && result.restored.isEmpty()) {
+                pendingRevert = null
+                note(result.describe())
+                return@launch
+            }
+            val loaded = try {
+                transcripts?.load(projectId, conversationId)
+            } catch (t: Throwable) {
+                null
+            }
+            var kept = 0
+            if (loaded != null) {
+                val survivors = com.codespace.ide.chat.snapshot.TurnTruncate
+                    .survivors(loaded.messages, plan.turnId)
+                kept = survivors.size
+                if (survivors.size != loaded.messages.size) {
+                    transcripts?.save(projectId, conversationId, survivors) { }
+                    val steps = com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
+                    val keep = com.codespace.ide.chat.snapshot.TurnTruncate
+                        .keptStepIndices(steps.map { it.turnId }, com.codespace.ide.chat.snapshot
+                            .TurnTruncate.survivingTurns(survivors))
+                    com.codespace.ide.chat.ThinkingTreeStore.writeTo(
+                        java.io.File(ctx.filesDir, "chat"), projectId, conversationId,
+                        keep.map { steps[it] },
+                    )
+                    com.codespace.ide.chat.snapshot.TurnSnapshotStore
+                        .dropAfter(java.io.File(ctx.filesDir, "chat-turns"), conversationId, plan.boundaryMs)
+                    ui.value = ui.value.copy(
+                        rows = com.codespace.ide.chat.ChatTranscript.messagesToRows(survivors),
+                        treeRevision = ui.value.treeRevision + 1,
+                    )
+                }
+            }
+            pendingRevert = null
+            note(result.describe() + " The conversation now keeps " + kept + " messages.")
+        }
+    }
+
     private fun checkpointKey(): String = "checkpoint/" + conversationId
 
     /**

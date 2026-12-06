@@ -40,6 +40,8 @@ internal data class RevertPlan(
      * boundary could not be located, in which case the conversation half is not planned either.
      */
     val keepMessages: Int = -1,
+    /** The boundary's own time, so later boundaries can be dropped with the turn they describe. */
+    val boundaryMs: Long = 0L,
 ) {
     /** Applicable only when nothing refused: a partial revert is never applied. */
     val canApply: Boolean
@@ -52,6 +54,30 @@ internal data class RevertPlan(
             keepMessages + " messages."
         else -> "Revert turn " + turnId + ": restores " + restores.size +
             (if (restores.size == 1) " file" else " files") + ", keeps " + keepMessages + " messages."
+    }
+}
+
+/** One file put back, and the copy of what it held before, so the revert is itself undoable. */
+internal data class RestoredFile(
+    val path: String,
+    val safetyCopy: File?,
+)
+
+internal data class RevertResult(
+    val restored: List<RestoredFile> = emptyList(),
+    val failures: List<String> = emptyList(),
+) {
+    val ok: Boolean
+        get() = failures.isEmpty()
+
+    fun describe(): String = when {
+        !ok && restored.isEmpty() -> "Nothing was restored: " + failures.joinToString(" ")
+        !ok -> "Restored " + restored.size + " of " + (restored.size + failures.size) +
+            " files. " + failures.joinToString(" ")
+        restored.isEmpty() -> "No files needed restoring."
+        else -> "Restored " + restored.size + (if (restored.size == 1) " file" else " files") +
+            " from before that turn. The previous content was saved first, so this can be undone " +
+            "from the file's timeline."
     }
 }
 
@@ -89,7 +115,7 @@ internal object TurnRevert {
         if (snapshot.files.isEmpty()) {
             // A turn that wrote nothing still has a conversation half. Restoring no files is the
             // correct outcome here, not a refusal.
-            return RevertPlan(snapshot.turnId, emptyList(), emptyList(), boundary + 1)
+            return RevertPlan(snapshot.turnId, emptyList(), emptyList(), boundary + 1, snapshot.atMs)
         }
         val restores = ArrayList<FileRestore>(snapshot.files.size)
         val refusals = ArrayList<String>()
@@ -101,7 +127,53 @@ internal object TurnRevert {
                 restores.add(FileRestore(path, copy))
             }
         }
-        return RevertPlan(snapshot.turnId, restores, refusals, boundary + 1)
+        return RevertPlan(snapshot.turnId, restores, refusals, boundary + 1, snapshot.atMs)
+    }
+
+    /**
+     * Apply a plan: put each saved copy back, having first saved what is there now.
+     *
+     * The safety capture is the reason this is reversible, exactly as the per-file restore in
+     * `TimelinePanel` does it: `VersionHistoryV2.captureSnapshot` runs BEFORE the overwrite, so the
+     * content being replaced becomes the newest entry in that file's own timeline. A failure is
+     * reported per file and never hidden; a partially applied plan says so.
+     */
+    fun apply(plan: RevertPlan, projectRoot: File?): RevertResult {
+        if (!plan.canApply) {
+            return RevertResult(failures = listOf("The plan was refused, so nothing was restored."))
+        }
+        if (plan.restores.isEmpty()) return RevertResult()
+        if (projectRoot == null) {
+            return RevertResult(failures = listOf("No project is open, so no file could be restored."))
+        }
+        val restored = ArrayList<RestoredFile>(plan.restores.size)
+        val failures = ArrayList<String>()
+        for (item in plan.restores) {
+            val target = if (File(item.path).isAbsolute) File(item.path) else File(projectRoot, item.path)
+            try {
+                if (!item.snapshot.isFile) {
+                    failures.add(item.path + ": the saved copy is gone.")
+                    continue
+                }
+                val bytes = item.snapshot.readBytes()
+                target.parentFile?.mkdirs()
+                // Safety first: the content about to be replaced must itself be recoverable.
+                val safety = runCatching {
+                    VersionHistoryV2.captureSnapshot(projectRoot, target.absolutePath)
+                }.getOrNull()
+                target.writeBytes(bytes)
+                // A write that cannot be read back is not a restore.
+                val written = target.readBytes()
+                if (written.size != bytes.size || !written.contentEquals(bytes)) {
+                    failures.add(item.path + ": the copy was written but did not read back the same.")
+                } else {
+                    restored.add(RestoredFile(item.path, safety))
+                }
+            } catch (t: Throwable) {
+                failures.add(item.path + ": " + (t.message ?: t.javaClass.simpleName))
+            }
+        }
+        return RevertResult(restored, failures)
     }
 
     /**

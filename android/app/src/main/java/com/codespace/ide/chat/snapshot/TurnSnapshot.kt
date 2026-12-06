@@ -184,6 +184,24 @@ internal object TurnSnapshotStore {
 
     fun latest(root: File, conversationId: String): TurnSnapshot? = load(root, conversationId).lastOrNull()
 
+    /**
+     * Forget every boundary recorded after [boundaryMs]. Called only when the turn that followed
+     * has been reverted, so the record cannot claim a turn the conversation no longer contains.
+     */
+    fun dropAfter(root: File, conversationId: String, boundaryMs: Long): Boolean {
+        if (boundaryMs <= 0L) return false
+        val f = file(root, conversationId)
+        val all = readLines(f)
+        val kept = all.filter { it.atMs <= boundaryMs }
+        if (kept.size == all.size) return false
+        return try {
+            f.writeText(kept.joinToString("\n") { it.encode() } + (if (kept.isEmpty()) "" else "\n"))
+            true
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
     fun forTurn(root: File, conversationId: String, turnId: String): TurnSnapshot? =
         load(root, conversationId).lastOrNull { it.turnId == turnId }
 

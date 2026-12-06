@@ -2370,3 +2370,41 @@ all-or-nothing, bounding) and 5 in `AgentToolWireTest` (write tools name a path,
 do, alias keys, malformed arguments, length cap). NOT delivered in this pass: the applier that
 copies the chosen snapshots back, the conversation truncation itself, and any UI to trigger it. The
 plan is a decision, not an action, and nothing in the app can call it yet.
+
+### 2026-12-06 - The revert itself: files back, conversation trimmed, and a command to ask for it
+
+The planning half shipped in `26968af0`. This is the half that acts.
+
+**Files** (`TurnRevert.apply`): each chosen copy is written back, but the content being replaced is
+captured first through `VersionHistoryV2.captureSnapshot`, exactly as the per-file restore in
+`TimelinePanel` does it, so a revert is itself undoable from that file's timeline. Every write is
+read back and compared; a write that does not read back the same is a failure, not a success. A
+plan that was refused changes nothing at all.
+
+**Conversation** (`TurnTruncate`, pure and tested): the boundary is the ASK, not the last row of the
+turn, which is Cline's `findUserRunMessage` + `slice(0, index + 1)`
+(`sdk/packages/core/src/session/checkpoint-restore.ts:246-251`). The first version of this kept the
+turn's own answer, which is the thing a revert exists to remove; the test caught it and the rule is
+now pinned by three assertions. Tree steps of reverted turns are dropped, steps with no turn (the
+contract's own bookkeeping) survive, and boundaries recorded after the reverted turn are removed so
+the record cannot describe a turn the conversation no longer holds.
+
+**Order of operations** follows OpenCode's safety rather than its mechanism: files are restored
+first, and the conversation is only trimmed if that half did not fail outright, so the chat is never
+shortened around a workspace that was never put back (`session/revert.ts:23-70`).
+
+**Trigger**: `/revert` in the composer, in two steps. The first call only PLANS and says what would
+happen; `/revert go` applies, `/revert cancel` keeps everything. This matches the confirmation gate
+the per-file restore already uses, and it needed no new dialog. It refuses while a turn is streaming.
+
+Evidence: 11 new tests in `TurnTruncateTest` (boundary retention, unknown turn, tree pruning,
+boundary pruning, copy restored, safety copy written, refused plan changes nothing, missing copy
+reported, missing folders created, empty plan applies) plus the existing 15 planner cases, 4,385+
+unit tests locally, 0 failures. NOT verified: the command path in `ChatSession` needs an Android
+`Context` and is not unit-tested; no device testing and no APK, as instructed.
+
+One more defect fell out of this work: `MemoryTimeline.events` sorted on the timestamp alone, so a
+memory created and deleted inside the same millisecond listed CREATED above DELETED, the opposite of
+what happened last. Ties now resolve by write order, newest first, using the position in the
+append-only file. `MemoryHistoryTest.aDeletedMemoryStillHasItsHistory` had been passing by luck of
+timing and now proves the rule instead.

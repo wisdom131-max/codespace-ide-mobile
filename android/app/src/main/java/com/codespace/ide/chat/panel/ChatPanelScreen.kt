@@ -664,6 +664,8 @@ private fun ChatBody(
                     // transcript, so the list cannot drift from what the agent can really call.
                     // 2026-11-12 (/tools picker): grouped catalogue instead of one flat list, so
                     // "which tools do I have for X" is answerable without reading 110 names.
+                    // 2026-12-06: /revert plans first and applies only on "/revert go".
+                    "revert" -> session.handleRevertCommand()
                     "tools" -> session.note(
                         ToolCatalogue.describe(
                             mode = chatMode,

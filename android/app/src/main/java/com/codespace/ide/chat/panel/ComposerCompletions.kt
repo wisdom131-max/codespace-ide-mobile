@@ -36,6 +36,8 @@ internal object ComposerCompletions {
         ComposerCompletion("/attach", "Attach files from the project", command = "attach"),
         // 2026-11-05 (tool discovery): ask what this chat can actually call.
         ComposerCompletion("/tools", "List the tools this chat can call", command = "tools"),
+        // 2026-12-06: revert the last finished turn. Two steps: the first shows the plan.
+        ComposerCompletion("/revert", "Undo the last turn: put its files back and trim the chat", command = "revert"),
     )
 
     internal val participants = listOf(
