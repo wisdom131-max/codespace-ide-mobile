@@ -203,9 +203,13 @@ class FactsPromptBudgetTest {
 
     @Test
     fun fitMemoryKeepsACompleteLineWhenItFits() {
+        // 2026-12-06: the block is fenced as DATA now, so the markers are part of the budget. A line
+        // is still kept whole when the room allows for the fence plus that line.
         val mem = "## facts\n- one short fact"
-        val out = ChatInstructions.fitMemory(mem, 200)
-        assertEquals("\n\n" + mem, out)
+        val out = ChatInstructions.fitMemory(mem, 400)
+        assertTrue("the line survives whole", out.contains("- one short fact"))
+        assertTrue("it is fenced", out.contains(MemoryFence.OPEN))
+        assertTrue("the fence is closed", out.trimEnd().endsWith(MemoryFence.CLOSE))
     }
 
     @Test

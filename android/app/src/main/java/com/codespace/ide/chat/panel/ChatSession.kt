@@ -1866,6 +1866,11 @@ class ChatSession internal constructor(
                             // Counted from the tree that was just written, minus the nodes this
                             // function adds itself, so the number means "steps of work".
                             files = turnFiles.toList(),
+                            // 2026-12-06: the provider's own numbers for this turn, when it gave
+                            // any. Unreported stays unreported rather than becoming a zero.
+                            tokensIn = tokens.lastTurn.inputTokens,
+                            tokensOut = tokens.lastTurn.outputTokens,
+                            tokensReported = tokens.lastTurn.reported,
                             stepCount = runCatching {
                                 com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
                                     .count { it.turnId == turnId && it.label != "Checkpoint" && it.label != SNAPSHOT_CHECK_LABEL }

@@ -60,6 +60,16 @@ internal data class TurnSnapshot(
      * this record into a file of its own.
      */
     val files: List<String> = emptyList(),
+    /**
+     * 2026-12-06: what the provider reported for this turn, or nothing.
+     *
+     * [tokensReported] is the honest half: a turn that reported no usage is written with the flag
+     * false, never as a turn that cost zero tokens. No price is derived from these, because the app
+     * holds no price table.
+     */
+    val tokensIn: Int = 0,
+    val tokensOut: Int = 0,
+    val tokensReported: Boolean = false,
 ) {
     /** A snapshot with no turn id cannot be reconciled against anything, so it is not written. */
     val isEmpty: Boolean
@@ -78,6 +88,9 @@ internal data class TurnSnapshot(
         sanitise(checkpointHash),
         stepCount.coerceAtLeast(0).toString(),
         files.take(MAX_FILES).map { sanitise(it) }.joinToString(LIST),
+        tokensIn.coerceAtLeast(0).toString(),
+        tokensOut.coerceAtLeast(0).toString(),
+        if (tokensReported) "1" else "0",
     ).joinToString(FIELD)
 
     /** A short, contentless fingerprint of a checkpoint's digest. */
@@ -129,6 +142,9 @@ internal data class TurnSnapshot(
                     ?.split(LIST)?.map { it.trim().take(MAX_PATH) }?.filter { it.isNotEmpty() }
                     ?.take(MAX_FILES)
                     ?: emptyList(),
+                tokensIn = parts.getOrNull(10)?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                tokensOut = parts.getOrNull(11)?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                tokensReported = parts.getOrNull(12)?.trim() == "1",
             )
         }
     }
@@ -237,6 +253,9 @@ internal object TurnBoundary {
         checkpointDigest: String = "",
         stepCount: Int = tools.size,
         files: Collection<String> = emptyList(),
+        tokensIn: Int = 0,
+        tokensOut: Int = 0,
+        tokensReported: Boolean = false,
     ): TurnSnapshot = TurnSnapshot(
         turnId = turnId,
         atMs = atMs,
@@ -247,6 +266,9 @@ internal object TurnBoundary {
         // still one file to put back.
         files = files.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             .take(TurnSnapshot.MAX_FILES),
+        tokensIn = tokensIn.coerceAtLeast(0),
+        tokensOut = tokensOut.coerceAtLeast(0),
+        tokensReported = tokensReported,
         stepCount = stepCount.coerceAtLeast(0),
         outcomeChars = outcomeChars.coerceAtLeast(0),
         checkpointHash = TurnSnapshot.fingerprintOf(checkpointDigest),

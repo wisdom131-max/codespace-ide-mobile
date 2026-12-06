@@ -156,8 +156,24 @@ internal object ChatInstructions {
      */
     fun fitMemory(memory: String, remaining: Int): String {
         if (memory.isBlank() || remaining <= 0) return ""
-        val withSeparator = "\n\n" + memory.trim()
+        // 2026-12-06 (item 8): memory enters the prompt fenced as DATA, and the fence is part of the
+        // budget rather than added on top, so the markers can never be the part that gets cut off.
+        val head = MemoryFence.head()
+        val tail = MemoryFence.tail()
+        val withSeparator = "\n\n" + head + memory.trim() + tail
         if (withSeparator.length <= remaining) return withSeparator
+        // Too big: keep the markers, cut the body. An unterminated fence would let memory text run
+        // into the instructions that follow it, which is exactly what the fence exists to prevent.
+        val bodyRoom = remaining - 2 - head.length - tail.length
+        if (bodyRoom <= 0) return ""
+        val sb0 = StringBuilder()
+        for (line in memory.trim().lines()) {
+            if (sb0.length + line.length + 1 > bodyRoom) break
+            if (sb0.isNotEmpty()) sb0.append('\n')
+            sb0.append(line)
+        }
+        if (sb0.isEmpty()) return ""
+        return "\n\n" + head + sb0 + tail
         // Too big for the room left: cut at the last complete line that still fits.
         val budget = remaining - 2
         if (budget <= 0) return ""

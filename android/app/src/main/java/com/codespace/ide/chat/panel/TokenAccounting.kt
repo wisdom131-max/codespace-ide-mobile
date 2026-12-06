@@ -51,9 +51,23 @@ internal class TokenAccounting {
         turnReported = true
     }
 
+    /**
+     * 2026-12-06 - the turn's own numbers, so a boundary record can carry them.
+     *
+     * The session totals answer "what has this chat cost"; they cannot answer "what did THIS turn
+     * report", which is what a per-turn record needs. [reported] is kept separate from the counts so
+     * a turn that reported nothing is never written as a turn that cost zero.
+     */
+    internal data class TurnReport(val inputTokens: Int, val outputTokens: Int, val reported: Boolean)
+
+    /** The turn in progress, or the last finished one. Never folds anything into the totals. */
+    var lastTurn: TurnReport = TurnReport(0, 0, false)
+        private set
+
     /** Fold the turn into the session totals. Idempotent: a second call without beginTurn adds nothing. */
     fun endTurn() {
         if (!inTurn) return
+        lastTurn = TurnReport(turnInput, turnOutput, turnReported)
         totals = if (turnReported) {
             totals.copy(
                 inputTokens = totals.inputTokens + turnInput,

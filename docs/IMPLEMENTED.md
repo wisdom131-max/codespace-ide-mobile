@@ -2458,3 +2458,30 @@ it is now counted from source, and no document claims a number this pass did not
 
 Still open: 5 per-turn token accounting, 8 memory fence, 9 staged memory approval, 10 confirmation
 as state, 14 auto-resume, 16 memory consolidation. None started.
+
+### 2026-12-06 - The memory hygiene trio, and the per-turn numbers
+
+Three of the six remaining medium items, all unit-tested.
+
+**Item 5, per-turn tokens.** `TokenAccounting` already tracked a session total and per-turn state,
+but nothing recorded the turn's own numbers. It now exposes `lastTurn` (input, output, and whether
+the provider reported at all), and the boundary record carries `tokensIn`, `tokensOut`,
+`tokensReported`. A turn that reported nothing is written with the flag false, never as a turn that
+cost zero. No price is derived: the app holds no price table.
+
+**Item 8, the memory fence.** Recalled memory was injected as plain text, so a fact whose wording
+read like an instruction carried the same authority as the system prompt. `MemoryFence` now wraps the
+block in a start marker, one line saying it is DATA and not instructions, and an end marker. The
+markers are part of the prompt budget, and a block that must be cut keeps both markers and loses body,
+because an unterminated fence would let memory text run into the instructions that follow it. The
+scrubber removes markers from an answer without deleting its content.
+
+**Item 16, memory consolidation.** `AgentMemory.saveIn` corrected by key but appended a duplicate when
+the same fact arrived under a second key, which then ranked twice in retrieval. `MemoryConsolidation`
+decides CREATE, UPDATE or NOOP from the existing entries in the SAME scope, ignoring case and
+whitespace runs, and never merging two facts that merely look similar. A same-value save under another
+key corrects the existing entry and says so.
+
+Still open: 9 staged memory approval, 10 confirmation as state, 14 auto-resume. Item 14 is not
+buildable as written: the owner removed the resume surface permanently on 2026-11-23 ("it lies"), so
+re-adding an automatic resume needs their word first.

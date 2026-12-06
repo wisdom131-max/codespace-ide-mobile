@@ -70,11 +70,30 @@ object AgentMemory {
             return "A memory needs a key, e.g. {\"key\":\"build_command\",\"value\":\"...\"}."
         }
         val owner = MemoryScopeFilter.attributionFor(scope, sessionId)
-        val existing = FactsStore.loadFrom(d).firstOrNull { it.legacyKey == cleanKey }
+        val all = FactsStore.loadFrom(d)
+        val existing = all.firstOrNull { it.legacyKey == cleanKey }
         if (existing != null) {
             val err = FactsStore.updateIn(d, existing.id, content = value, category = category)
             if (err != null) return "Memory not saved: " + err
             return "Memory updated: '" + cleanKey + "'" + scopeSuffix(owner)
+        }
+        // 2026-12-06 (item 16): the same fact under a second key used to append a duplicate, which
+        // then ranked twice in retrieval. mem0 consolidates on write; this does the narrow version:
+        // an entry with the same normalised value in the SAME scope is the record, and this save
+        // becomes a correction of it. Scope is respected, so a project fact never absorbs a user one.
+        val sameValue = com.codespace.ide.agent.facts.MemoryConsolidation.decide(
+            // This path writes a USER fact with no project, so only those are candidates: a project
+            // fact with the same wording is a different record and must not be absorbed.
+            existing = all.filter { it.scope == FactScope.USER && it.projectId == null }
+                .map { Triple(it.id, it.legacyKey.orEmpty(), it.content) },
+            key = cleanKey,
+            value = value,
+        )
+        if (sameValue.decision == com.codespace.ide.agent.facts.MemoryConsolidation.Decision.UPDATE && sameValue.existingId != null) {
+            val err = FactsStore.updateIn(d, sameValue.existingId, content = value, category = category)
+            if (err != null) return "Memory not saved: " + err
+            return "Memory updated: '" + (sameValue.existingKey ?: cleanKey) + "' already held this " +
+                "value, so it was corrected instead of duplicated" + scopeSuffix(owner)
         }
         return when (val r = FactsStore.saveTo(
             d = d,
