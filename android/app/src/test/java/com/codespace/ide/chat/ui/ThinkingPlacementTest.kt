@@ -147,4 +147,41 @@ class ThinkingPlacementTest {
         )
         assertEquals(1, ThinkingPlacement.plan(rows, stored, running = false).size)
     }
+
+    // 2026-12-07 (owner): "the thinking tree from the old messages moves downward to the new one".
+    // The tree's turn id used to carry the tool ROUND, so one message that ran three tool batches
+    // was stored as three turns while the transcript held ONE run of work notes for it.
+    @Test
+    fun `several tool rounds inside one message stay one section`() {
+        val rows = listOf(
+            user("research A"), work("Searching the web"), work("Fetching a URL"), work("Fetching a URL"), reply("answer A"),
+            user("research B"), work("Searching the web"), reply("answer B"),
+        )
+        // The stored steps of message A all carry ONE turn id, however many rounds it ran.
+        val stored = listOf(
+            step("a1", "tA", "Searching the web"), step("a2", "tA", "Fetching a URL"),
+            step("a3", "tA", "Fetching a URL"), step("aC", "tA", "Checkpoint"),
+            step("b1", "tB", "Searching the web"), step("bC", "tB", "Checkpoint"),
+        )
+        val sections = ThinkingPlacement.plan(rows, stored, running = false)
+        assertEquals("one section per message, not one merged block", 2, sections.size)
+        assertEquals(4, sections[0].tree.size)
+        assertEquals("tA", sections[0].tree.first().turnId)
+        assertEquals("tB", sections[1].tree.first().turnId)
+    }
+
+    @Test
+    fun `an older section keeps its anchor when a new message starts running`() {
+        val rows = listOf(
+            user("research A"), work("Searching the web"), reply("answer A"),
+            user("research B"), work("Searching the web"),
+        )
+        val stored = listOf(
+            step("a1", "tA", "Searching the web"), step("aC", "tA", "Checkpoint"),
+            step("b1", "tB", "Searching the web"),
+        )
+        val finished = ThinkingPlacement.plan(rows.take(3), stored.take(2), running = false)
+        val whileRunning = ThinkingPlacement.plan(rows, stored, running = true)
+        assertEquals("the finished turn must not move when the next one starts", finished, whileRunning)
+    }
 }

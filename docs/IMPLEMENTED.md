@@ -2778,3 +2778,18 @@ carried a label and a detail that restated it. `Step` and `TreeStep` gained `com
 filled from the call and its summary through `excerpt` and `redact` - bounded to 1,200 characters
 with the cut stated, and credential shapes masked before anything is written to disk. Trees written
 before this parse with both fields empty.
+
+### The tree turn id is the message, not the tool round (2026-12-07, owner video)
+
+1ddc44ad fixed one way the thinking tree merged into a single block (a turn with only a checkpoint).
+The owner's report that older trees "move downward to the new one" had a second, independent cause in
+`ChatSession`: the tree's turn id was `t<stamp>r<round>`. One user message that ran three tool
+batches was therefore stored as three turns, while the transcript held one run of work notes for it,
+so the run count and the stored-turn count disagreed and `ThinkingPlacement` gave up and drew every
+turn as one section.
+
+The id is now `t<stamp>`: a turn is one user message. The node id still carries the round, so two
+steps in different rounds cannot collide, and the checkpoint already shared the turn id through
+`lastTreeTurnId`. Nothing parses the id; snapshot and revert key on the checkpoint's own turn id.
+Trees stored under the old form keep their per-round ids and still render, because the planner's
+fallback is unchanged. Unit-tested only; not device-tested.

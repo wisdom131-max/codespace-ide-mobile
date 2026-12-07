@@ -48,4 +48,14 @@ class EmptyReplyNoticeTest {
         )
         assertTrue("an outcome the owner must act on stays visible", ChatRowGuard.isDrawnAsCard(outcome))
     }
+
+    @Test
+    fun theTreeTurnIdIsTheMessageStampNotTheToolRound() {
+        // 2026-12-07 (owner): a round in the id split one message into several stored turns.
+        val text = source()
+        val at = text.indexOf("lastTreeTurnId = \"t\"")
+        assertTrue("the assignment must exist", at > 0)
+        val line = text.substring(at, text.indexOf('\n', at))
+        assertFalse("the tree turn id must not carry the tool round: " + line, line.contains("toolRound"))
+    }
 }

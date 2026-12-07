@@ -3093,7 +3093,14 @@ class ChatSession internal constructor(
                 // same node instead of a new one. Bounded and idempotent inside the store.
                 appContext?.let { ctx ->
                     runCatching {
-                        lastTreeTurnId = "t" + turnStamp + "r" + toolRound
+                        // 2026-12-07 (owner: "the thinking tree from the old messages moves downward to
+                        // the new one"): the id carried the tool ROUND as well as the message stamp, so
+                        // one message that ran three tool batches stored THREE turns (t..r1, r2, r3)
+                        // while the transcript held ONE run of work notes for it. The counts disagreed,
+                        // ThinkingPlacement fell back to a single merged section, and every older turn
+                        // slid into the newest one. A turn is a user message: the stamp alone. The NODE
+                        // id above keeps the round, so two steps in different rounds never collide.
+                        lastTreeTurnId = "t" + turnStamp
                         com.codespace.ide.chat.ThinkingTreeStore.append(
                             ctx, projectId, conversationId,
                             com.codespace.ide.chat.ThinkingTreeStore.Step(
