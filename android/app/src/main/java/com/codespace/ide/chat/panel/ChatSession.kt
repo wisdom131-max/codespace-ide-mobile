@@ -1143,14 +1143,19 @@ class ChatSession internal constructor(
         } else {
             emptyList()
         }
+        // 2026-12-07 (stage E): the cache breakpoint goes on the head that cannot change between
+        // turns - the mode instruction - and this turn's tool offer, workspace, checkpoint, facts
+        // and clock ride the uncached tail. Same text, same order; only the boundary moved.
+        val instruction = buildInstruction(
+            mode, toolPlan.sendTools, wsBlock, offer.names, memoryAtSend,
+            nativeToolWire = nativeDeclarations.isNotEmpty(),
+            blocks = taskBlock(),
+        )
+        val instructionParts = com.codespace.ide.chat.panel.PromptPrefix.split(mode, instruction)
         val cfg = EngineConfig(
             modelId = sel.modelId,
             // U4-d: the mode rides the provider's own system slot (see ChatModePrompts).
-            systemInstruction = buildInstruction(
-                mode, toolPlan.sendTools, wsBlock, offer.names, memoryAtSend,
-                nativeToolWire = nativeDeclarations.isNotEmpty(),
-                blocks = taskBlock(),
-            ),
+            systemInstruction = instructionParts.first,
             providerId = sel.providerId,
             baseUrl = liveBaseUrl,
             apiKey = key ?: "",   // no-key presets (Ollama): blank key, header omitted
@@ -1173,7 +1178,9 @@ class ChatSession internal constructor(
             // cost more than the text list it replaces and blow the payload budget. Only when the
             // plan says tools may be sent, so a tool-less mode still sends nothing.
             // PROJECT EIGHT 8.10: the clock rides here, outside the cached prefix.
-            volatileSystemTail = com.codespace.ide.engine.ClockNote.now(),
+            volatileSystemTail = com.codespace.ide.chat.panel.PromptPrefix.tail(
+                instructionParts.second, com.codespace.ide.engine.ClockNote.now(),
+            ),
             toolDeclarations = nativeDeclarations,
             // OWNER FIX (2026-11-29): this was never set, so it stayed at its default of 0 while
             // the schemas WERE on the wire. The engine then treated the turn as tool-less: a
@@ -3224,14 +3231,23 @@ class ChatSession internal constructor(
             // the config is the whole mechanism - nothing about the engine call changes.
             val refreshed = if (ToolLoadout.version() != loadoutVersionAtSend) {
                 loadoutVersionAtSend = ToolLoadout.version()
-                cfg.copy(systemInstruction = buildInstruction(
+                val rebuilt = buildInstruction(
                     mode, true, wsBlockForRefresh, offeredAtSend, memoryAtSend,
                     // cfg is THIS send's config, so its declarations are exactly what went
                     // on the wire. nativeDeclarations is a local of the send function and is
                     // not in scope in this continuation path.
                     nativeToolWire = cfg.toolDeclarations.isNotEmpty(),
                     blocks = taskBlock(),
-                ))
+                )
+                // 2026-12-07 (stage E): the same split, so a continuation keeps the cached head it
+                // already paid for and only its volatile tail changes.
+                val parts = com.codespace.ide.chat.panel.PromptPrefix.split(mode, rebuilt)
+                cfg.copy(
+                    systemInstruction = parts.first,
+                    volatileSystemTail = com.codespace.ide.chat.panel.PromptPrefix.tail(
+                        parts.second, cfg.volatileSystemTail,
+                    ),
+                )
             } else cfg
             // P4.6/4.7: a chain of ten tools used to send all ten results again, unbounded, on a
             // phone. Past the ceiling the OLDER results are compressed with an explicit marker and
