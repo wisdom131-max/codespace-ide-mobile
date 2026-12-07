@@ -100,7 +100,7 @@ tree, **[unverified]** stated as a limit rather than a fact.
 | Section shares | Fixed percentages 20/25/40/10/5 | Not present | VN is alone here |
 | History trigger | 10 messages, deterministic | Budget-driven (Hermes preflight) | VN is more predictable, the sources are more adaptive |
 | Prompt shapes | One shape per mode | Three shapes by remaining room (OpenClaw) | VN is missing the ladder |
-| Cut safety | Never split a turn, newest survives | Never split a call/result pair (OpenClaw) | VN protects turns, not tool pairs; pair awareness was shipped separately for compaction |
+| Cut safety | Never split a turn, newest survives, cut moves to the first user message | Never split a call/result pair (OpenClaw) | Same outcome by a different rule: a pair cannot be split because it lives inside one turn. Not a gap; earlier note corrected below |eparately for compaction |
 | Summary shape | Ledger at the head | Fixed six-section skeleton (OpenClaw), annotated prefix (Hermes) | VN is missing the skeleton and the per-clause annotation |
 | Micro-compaction | Not present | Merge adjacent turns (Hermes) | Missing |
 | Provider-native compaction | Not present | Hermes native path | Missing |
@@ -112,15 +112,21 @@ tree, **[unverified]** stated as a limit rather than a fact.
 
 ## 4. What to build, in order
 
-1. Tool-pair-aware cut in `ContextSplice`, so a call and its result are never separated at the
-   window boundary. This is the cheapest real gap and it is the rule OpenClaw states outright.
-2. A second and third prompt shape chosen by remaining room, following OpenClaw, rather than one
-   shape per mode.
-3. A fixed summary skeleton, and a prefix clause that is annotated with why it exists, following
+1. A second and third prompt shape chosen by remaining room, following OpenClaw, rather than one
+   shape per mode. This is the largest verified gap: every mode sends one fixed prompt whether the
+   window is nearly empty or nearly full.
+2. A fixed summary skeleton, and a prefix clause that is annotated with why it exists, following
    OpenClaw and Hermes. The annotation matters: Hermes keeps the incident that produced each clause
    so a later edit cannot quietly remove the reason.
-4. Micro-compaction of adjacent turns, following Hermes.
-5. Relevance pruning across the prompt, not only memory, following Goose.
+3. Micro-compaction of adjacent turns, following Hermes.
+4. Relevance pruning across the prompt, not only memory, following Goose.
+5. Image cost in the token estimate, following Hermes.
+
+CORRECTION (2026-12-07, after reading `ContextSplice.plan` again): the tool-pair cut was listed
+first here and it should not have been. The rule already moves the cut forward to the first USER
+message, so a window never opens mid-turn, and a call and its result live inside one turn. VN Code
+already satisfies OpenClaw's pair rule through its turn rule. It was not a gap and no work is
+needed for it.
 
 Not recommended for this device: a tree-sitter repo map. Aider's and Continue's approaches assume a
 desktop index; on the TECNO the cost is in the index build, not the prompt.
