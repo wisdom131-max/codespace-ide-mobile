@@ -2563,3 +2563,23 @@ The store's rules are proved on the JVM through a directory-taking `*In` half, t
 `FactsStore` and `ChatTranscript` use, so no new test dependency was added.
 
 Evidence: unit-tested only. No APK, no device.
+
+### 2026-12-06 (d) - Hard item 18: the tool run says where it stopped; Hard item 19 was already built
+
+**Item 19, verified present rather than rebuilt.** `RuntimeLifecycle.onRelease` already parks the
+session manager instead of closing it when the last window goes while a turn is streaming, and
+`ChatRuntime.scheduleIdleReap` closes a parked manager only once nothing is streaming. That is the
+panel-first behaviour the item asked for, it is pure and unit-tested (`RuntimeLifecycleTest`), and the
+comment on it records the owner's 2026-11-14 approval. Nothing was changed here.
+
+**Item 18, built.** The turn boundary record answers what a turn ended up doing; it could not answer
+what a crash leaves behind, which is which call was in flight and whether it landed. `ToolRunJournal`
+writes each step twice, once before the executor is reached and once when it returns, and the journal
+is durable. A step left `STARTED`, or finished `UNCERTAIN`, is the honest answer to "where did it
+stop": on the next load the app reports that step once, marks it `REPORTED` so the finding does not
+repeat, and repeats nothing, because the same rule that governs a lost provider response governs a
+lost process. A null return from the executor is journalled `UNCERTAIN`, never as a failure or a
+success. The journal keeps the tool name and the call id and has no field for arguments at all, since
+an argument can carry a token or a file body.
+
+Evidence: 10 new tests plus the full local suite. No APK, no device.

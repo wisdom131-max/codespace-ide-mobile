@@ -439,6 +439,20 @@ class ChatSession internal constructor(
                 // 2026-12-06 (item 10): a card that was pending when the process stopped is stated
                 // once and then cleared. The call never ran, so this reports a question that went
                 // unanswered, never a tool that was executed.
+                // Hard item 18: a turn that stopped inside a tool step says so once, and the step is
+                // settled so the finding does not repeat on every load. Nothing is re-run.
+                appContext?.let { ctx ->
+                    runCatching {
+                        val dir = java.io.File(ctx.filesDir, "chat/toolrun")
+                        com.codespace.ide.chat.provider.ToolRunJournal.unfinishedIn(dir)?.let { rec ->
+                            appendRow(ChatRowModel.InfoNote(
+                                com.codespace.ide.chat.provider.ToolRunJournal.describe(rec),
+                                ChatRowModel.NoticeKind.WORK_STEP,
+                            ))
+                            com.codespace.ide.chat.provider.ToolRunJournal.settleIn(dir, rec)
+                        }
+                    }
+                }
                 appContext?.let { ctx ->
                     runCatching {
                         com.codespace.ide.agent.approval.PendingApprovalStore.load(ctx)?.let { p ->
@@ -2261,6 +2275,33 @@ class ChatSession internal constructor(
         }
     }
 
+    /**
+     * Hard item 18 (2026-12-06): one durable line per tool step, written before and after the
+     * executor. Only the tool name and the call id are kept, never the arguments, because an
+     * argument can carry a token or a file body.
+     */
+    private fun journalStep(
+        ctx: android.content.Context,
+        index: Int,
+        callId: String,
+        tool: String,
+        step: com.codespace.ide.chat.provider.ToolRunJournal.Step,
+    ) {
+        runCatching {
+            com.codespace.ide.chat.provider.ToolRunJournal.appendIn(
+                java.io.File(ctx.filesDir, "chat/toolrun"),
+                com.codespace.ide.chat.provider.ToolRunJournal.Record(
+                    turnId = "t" + turnSerial,
+                    index = index,
+                    callId = callId,
+                    tool = tool,
+                    step = step,
+                    at = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
     /** P0.6: a visible, honest note from outside the turn loop (handoff refusal, recovery). */
     /**
      * P0.4 (2026-11-19): ONE idempotent way to end a stream. Every terminal path (completion,
@@ -2875,8 +2916,19 @@ class ChatSession internal constructor(
                     } else if (!DispatchReservations.reserve(attempts.of(gen)?.execId ?: activeExecId, callId)) {
                         "Skipped: this exact call already ran in this turn, so it was not run again."
                     } else {
+                        // Hard item 18 (2026-12-06): write the step down BEFORE the executor is
+                        // reached. A process that dies inside a side effect leaves a STARTED record,
+                        // which is the only honest evidence that something may have landed.
+                        journalStep(ctx, idx, callId.orEmpty(), name, com.codespace.ide.chat.provider.ToolRunJournal.Step.STARTED)
                         val produced = com.codespace.ide.agent.AgentTools.executeTool(
                             name, org.json.JSONObject(argsJson), ctx, callId = callId)
+                        // A null return is not a failure and not a success: the executor came back
+                        // without an answer, which is exactly UNCERTAIN.
+                        journalStep(
+                            ctx, idx, callId.orEmpty(), name,
+                            if (produced == null) com.codespace.ide.chat.provider.ToolRunJournal.Step.UNCERTAIN
+                            else com.codespace.ide.chat.provider.ToolRunJournal.classify(produced),
+                        )
                         TurnCallLedger.recordOutcome(name, produced)
                         if (repeat.note == null) produced else repeat.note + "\n\n" + produced
                     }
