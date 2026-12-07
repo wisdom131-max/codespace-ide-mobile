@@ -24,9 +24,12 @@ internal object ToolDiscovery {
             "   you need in plain words, for example {\"query\":\"zip extract\"}. Search by what the job\n" +
             "   needs, not by a guessed tool name.\n" +
             "3. If the search returns names, load the ones you need with load:[...], then use them in\n" +
-            "   this same turn. Do not stop after loading.\n" +
+            "   this same turn. Do not stop after loading. A tool you have not loaded is not callable:\n" +
+            "   calling a deferred tool before loading it fails.\n" +
             "4. Never say a capability is unavailable, or that you have no tool for it, before you have\n" +
-            "   searched. If the search returns nothing, say what you searched for.\n" +
+            "   searched. If the search returns nothing, say what you searched for. Do not search again\n" +
+            "   for a tool a search already returned, and do not retry the same search with different\n" +
+            "   words: an empty result means the capability is not here.\n" +
             "5. If the work you are continuing is no longer visible, call recall_context before\n" +
             "   guessing or asking the user to repeat themselves. It reads the checkpoints written\n" +
             "   when earlier turns finished.\n" +
