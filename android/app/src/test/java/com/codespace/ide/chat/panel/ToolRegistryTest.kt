@@ -118,11 +118,15 @@ class ToolRegistryTest {
         // 2026-12-07 (owner): "i want all modes to be able to recall and use memory". Saving a fact
         // is a local, reversible write that executes nothing, so it is the ONE write Ask may reach.
         val ask = ToolRegistry.exposedNames(ChatMode.ASK).toSet()
-        assertEquals(readOnlyWave + setOf("save_memory"), ask)
+        // 2026-12-07 (owner, "implement the delete_memory to all"): removing a fact is part of using
+        // memory, so Ask reaches it too. Both are local, reversible-in-intent memory actions that
+        // execute nothing.
+        assertEquals(readOnlyWave + setOf("save_memory", "delete_memory"), ask)
         // Nothing that changes the project or runs anything may appear in Ask.
         assertFalse("Ask must never gain an edit tool", ask.contains("write_file"))
         assertFalse("Ask must never gain execution", ask.contains("run_command"))
-        assertFalse("deletion is not a memory write", ask.contains("delete_memory"))
+        assertTrue("2026-12-07: deletion is a memory action every mode may reach",
+            ask.contains("delete_memory"))
     }
 
     @Test
@@ -385,8 +389,11 @@ class ToolRegistryTest {
         // Unlocked 2026-10-31 at the owner's instruction, but not widened: the weaker modes
         // still cannot reach them, so "unlocked" means "Agent plus the approval gate".
         for (mode in listOf(ChatMode.ASK, ChatMode.EDIT)) {
+            // 2026-12-07 (owner): delete_memory left this list. It destroys a fact, but a mode that
+            // can save one must be able to take it back, and the owner asked for that directly. The
+            // project-destroying tools stay Agent-only.
             for (dangerous in listOf(
-                "git_pull_rebase", "delete_entity", "upload_file", "delete_memory", "cancel_task",
+                "git_pull_rebase", "delete_entity", "upload_file", "cancel_task",
             )) {
                 assertFalse(dangerous + " must not be offered in " + mode, ToolRegistry.allows(mode, dangerous))
             }
@@ -394,6 +401,8 @@ class ToolRegistryTest {
         for (dangerous in listOf("git_pull_rebase", "delete_entity", "upload_file", "delete_memory")) {
             assertTrue(ToolRegistry.allows(ChatMode.AGENT, dangerous))
         }
+        assertTrue("2026-12-07: memory deletion is reachable in every mode",
+            ToolRegistry.allows(ChatMode.ASK, "delete_memory"))
     }
 
     @Test
@@ -407,12 +416,12 @@ class ToolRegistryTest {
             assertTrue(mode.name + " must be able to recall", ToolRegistry.allows(mode, "read_memory"))
             assertTrue(mode.name + " must be able to search", ToolRegistry.allows(mode, "memory_search"))
         }
-        assertFalse("deletion destroys a fact; it stays in Agent", ToolRegistry.allows(ChatMode.ASK, "delete_memory"))
-        assertFalse(ToolRegistry.allows(ChatMode.EDIT, "delete_memory"))
-        // 2026-10-31: deletion unlocked into Agent only; Ask and Edit still cannot reach it.
+        // 2026-12-07 (owner): the 2026-10-31 rule that deletion was Agent-only is superseded. A mode
+        // that can save a fact must be able to take it back, so all three may delete. The tool still
+        // tells the model to read first, and the approval path is unchanged.
+        assertTrue("every mode may delete", ToolRegistry.allows(ChatMode.ASK, "delete_memory"))
+        assertTrue(ToolRegistry.allows(ChatMode.EDIT, "delete_memory"))
         assertTrue(ToolRegistry.allows(ChatMode.AGENT, "delete_memory"))
-        assertFalse(ToolRegistry.allows(ChatMode.EDIT, "delete_memory"))
-        assertFalse(ToolRegistry.allows(ChatMode.ASK, "delete_memory"))
     }
 
     @Test

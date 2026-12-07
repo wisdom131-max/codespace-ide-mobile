@@ -2716,3 +2716,26 @@ and a test also pins that it claims no turn budget, so a later pass cannot quiet
 The catalogue tripwire moved from 27,000 to 27,500, carrying the number the test printed (27,048) as
 that file's own note requires. The separate PROMPT budget is unchanged and still passes, so the set
 of tools a request receives is the same as before.
+
+### delete_memory in every mode (2026-12-07, owner instruction)
+
+The last memory tool that was not reachable everywhere now is. `delete_memory` moved into
+`ASK_CORE`, so all three modes inherit it; its `modes` went from `EXEC_MODES` to `READ_ALL`; its
+description opens with when-to-use and says to read the key with `read_memory` first, because
+deletion has no undo; and `SAVE_RULE` names it, since a tool the instruction never mentions counts as
+unimplemented in this project.
+
+Four consequences, all recorded rather than absorbed:
+
+- Core sets became 11 / 17 / 26 and the targets 14 / 23 / 32, keeping each mode's extras at 3 / 6 / 6.
+- `ASK_CAP` moved 6,400 to 6,700. Ask's fixed prompt measured 6,212 after the change, which left 188
+  for memory against the 400 the floor requires. The cap was raised rather than the rule trimmed,
+  because the rule is what makes the tool reachable.
+- Three tests pinned the 2026-10-31 decision that deletion was Agent-only. That decision is
+  superseded, and the tests now assert the opposite with the date and the reason, rather than the
+  assertion being deleted.
+- Two target literals (13 / 22 / 31) went stale the moment a core set changed, so those assertions
+  read `ToolMetaIndex.target(mode)` now and cannot drift again.
+
+The approval path is unchanged: a delete still goes through the same gate as any other state-changing
+call, and the tool's own description tells the model to read before destroying.

@@ -285,6 +285,11 @@ internal object ToolMetaIndex {
         // recall and use memory, and a tool that is only offered when relevance happens to score it
         // is a tool the model does not reach for unprompted.
         "save_memory",
+        // 2026-12-07 (owner: "implement the delete_memory to all"): the same requirement covers
+        // deleting, and it was the one memory tool left Agent-only. It is the only destructive
+        // memory action, so it is core but its description says to read first and to name what it
+        // removes; the approval path is unchanged.
+        "delete_memory",
     )
     private val EDIT_CORE = ASK_CORE + listOf(
         "replace_string_in_file", "create_file", "multi_replace_string_in_file", "get_changed_files",
@@ -315,8 +320,11 @@ internal object ToolMetaIndex {
      */
     fun target(mode: ChatMode): Int = when (mode) {
         // 2026-12-07: save_memory is in ASK_CORE, so every core set and target moved by one.
-        ChatMode.ASK -> 13
-        ChatMode.EDIT -> 22
-        ChatMode.AGENT -> 31
+        // 2026-12-07 (same day, delete_memory): it is in ASK_CORE too now, so all three moved again
+        // by one - 10/16/25 core became 11/17/26, and each target keeps its extras (Ask 3, Edit 6,
+        // Agent 6).
+        ChatMode.ASK -> 14
+        ChatMode.EDIT -> 23
+        ChatMode.AGENT -> 32
     }
 }

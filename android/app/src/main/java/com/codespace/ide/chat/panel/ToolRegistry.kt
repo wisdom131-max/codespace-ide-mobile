@@ -298,10 +298,14 @@ internal object ToolRegistry {
         ToolSpec(
             name = "delete_memory",
             displayName = "Deleting a memory",
-            description = "Delete one saved memory by key. There is no undo, so say what is being removed.",
+            description = "USE THIS only when the user asks to forget, correct or replace a saved " +
+                "fact. Read the key with read_memory first if you are not certain which one it is. " +
+                "There is no undo, so say what is being removed.",
             schema = OBJ + ",\"required\":[\"key\"],\"properties\":{\"key\":{\"type\":\"string\",\"description\":\"Exact key as read_memory " +
                 "showed it. Deleting is permanent; read first if unsure.\"}}}",
-            modes = EXEC_MODES,
+            // 2026-12-07 (owner): every mode, not Agent only. A memory a mode can save is a memory
+            // that mode must be able to remove.
+            modes = READ_ALL,
         ),
 
         // --- Exposed: connector/plugin inventory is read-only ---

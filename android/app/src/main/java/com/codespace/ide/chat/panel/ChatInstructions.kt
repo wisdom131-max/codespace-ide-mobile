@@ -28,7 +28,11 @@ internal object ChatInstructions {
      * This is the fallback used while the model window is unknown, which is why the floor alone
      * was not enough to fix it.
      */
-    const val ASK_CAP = 6_400 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
+    // 2026-12-07 (delete_memory in every mode): 6,400 -> 6,700. Ask's fixed prompt measured 6,212
+    // after delete_memory became core and the memory rule named it, which left 188 for memory
+    // against the 400 the floor requires. The cap is raised rather than the rule trimmed because the
+    // rule is what makes the tool reachable at all.
+    const val ASK_CAP = 6_700 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
     const val AGENT_CAP = 12500
 
     fun capFor(mode: ChatMode): Int =

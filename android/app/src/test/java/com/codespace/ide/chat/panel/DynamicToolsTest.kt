@@ -84,10 +84,12 @@ class ToolOfferTest {
     @Test
     fun everyModeOffersAtMostItsTarget() {
         val request = "refactor the settings screen"
-        // 2026-12-07: save_memory is in ASK_CORE, so Ask is 13; Edit 22 and Agent 31 are unchanged.
-        assertEquals(true, ToolOffer.plan(ChatMode.ASK, request).names.size <= 13)
-        assertEquals(true, ToolOffer.plan(ChatMode.EDIT, request).names.size <= 22)
-        assertEquals(true, ToolOffer.plan(ChatMode.AGENT, request).names.size <= 31)
+        // 2026-12-07: read from ToolMetaIndex rather than literals. delete_memory joined every core
+        // set the same day save_memory did, and a hardcoded 13/22/31 went stale the moment it did.
+        for (mode in listOf(ChatMode.ASK, ChatMode.EDIT, ChatMode.AGENT)) {
+            assertTrue(mode.name + " offer must stay inside its target",
+                ToolOffer.plan(mode, request).names.size <= ToolMetaIndex.target(mode))
+        }
     }
 
     @Test

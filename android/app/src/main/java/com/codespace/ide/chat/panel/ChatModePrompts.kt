@@ -69,7 +69,9 @@ internal object ChatModePrompts {
     const val SAVE_RULE: String = " (5) Memory: when the user states a preference, a decision, a " +
         "standing rule or a fact about the project, record it with save_memory without being asked. " +
         "Do not save questions, guesses, or anything the user only asked about. Call read_memory or " +
-        "memory_search before asking the user to repeat something they already told you."
+        "memory_search before asking the user to repeat something they already told you. When the " +
+        "user asks you to forget or correct a saved fact, read it first, then delete it with " +
+        "delete_memory and say which one went."
 
     // 2026-12-07 (owner): every mode can recall AND save, so there is one memory rule again. The
     // split into RECALL_RULE existed only while Ask had no reachable write tool.
