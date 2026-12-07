@@ -55,8 +55,10 @@ internal object ToolRegistry {
         ToolSpec(
             name = "run_command",
             displayName = "Running a command",
-            description = "Run a shell command inside the Ubuntu session. Returns the combined " +
-                "output text; it does not report an exit code. Changes nothing outside the project.",
+            description = "USE THIS for git, builds, package managers and anything the file tools " +
+                "cannot do, in the Ubuntu session. Prefer read_file, write_file or list_files when " +
+                "one of them does the job. Returns the combined output text; it does not report an " +
+                "exit code. Changes nothing outside the project.",
             schema = OBJ + ",\"required\":[\"command\"],\"properties\":{" +
                 // OWNER ITEM (2026-12-04): it runs inside the Ubuntu session, not on the Android
                 // host, and it reports no exit code - both facts change how a model reads a result.
@@ -69,16 +71,28 @@ internal object ToolRegistry {
         ToolSpec(
             name = "read_file",
             displayName = "Reading a file",
-            description = "Read a text file and return its contents. Reports an explicit not-found " +
-                "or denied message instead of empty text.",
-            schema = OBJ + ",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\"}}}",
+            // 2026-12-07 (VS Code prompt stack, read at 133ed4ce): their descriptions open with
+            // when-to-use, which is the part this app's were missing. Also a real defect fixed:
+            // the executor has honoured `offset` since the three-part sample shipped, and told the
+            // model "ask for a specific offset" in its own output, while the schema never declared
+            // it - so the paging it described could not be requested. Declared now, nothing else
+            // about the read changed.
+            description = "USE THIS to see what a file contains before you change it. A large file " +
+                "arrives as an opening, a middle and an ending with an outline of what was cut, so " +
+                "page with offset rather than reading it again from the top. Reports an explicit " +
+                "not-found or denied message instead of empty text.",
+            schema = OBJ + ",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\"},\"offset\":" +
+                "{\"type\":\"integer\",\"description\":\"Character position to start from, " +
+                "named by the outline or the truncation line of an earlier read. Omit for the start.\"}}}",
             modes = READ_ALL,
         ),
         ToolSpec(
             name = "write_file",
             displayName = "Writing a file",
-            description = "Write a file. In Edit mode the write is STAGED for review and nothing " +
-                "touches disk until the user applies it; in Agent mode it writes behind the approval gate.",
+            description = "USE THIS to create a file or replace one whole. For a small change to an " +
+                "existing file use replace_string_in_file instead. In Edit mode the write is STAGED " +
+                "for review and nothing touches disk until the user applies it; in Agent mode it " +
+                "writes behind the approval gate.",
             schema = OBJ + ",\"required\":[\"path\",\"content\"],\"properties\":{" +
                 // OWNER ITEM (2026-12-04): the two questions a model gets wrong here are whether
                 // content replaces the whole file and whether a missing file is created.

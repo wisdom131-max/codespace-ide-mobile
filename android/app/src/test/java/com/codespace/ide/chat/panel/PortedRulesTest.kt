@@ -124,7 +124,7 @@ class PortedRulesTest {
     fun everyModeStatesTheReadBudget() {
         for (mode in ChatMode.values()) {
             assertTrue(mode.name + " must state the read budget",
-                ChatModePrompts.instruction(mode).contains("2000 lines"))
+                ChatModePrompts.instruction(mode).contains("ask again with the offset"))
         }
     }
 

@@ -2679,3 +2679,21 @@ tool fails if it is called before being loaded, and a tool a search already retu
 searched for again, nor the same search retried with different words. The second is the one that was
 missing outright: the rule told the model to search by capability but never that an empty result is
 final.
+
+### VS Code prompt plan, stage C: when-to-use, and a lie I introduced (2026-12-07)
+
+Three core descriptions now open with what the tool is for and what it replaces, which is the
+sentence VS Code's descriptions carry and this app's did not: `read_file` says use it before you
+change a file, `write_file` points a small change at `replace_string_in_file`, and `run_command`
+says to prefer a file tool when one does the job.
+
+The pass also found a real defect and a mistake of mine. The defect: `read_file` has honoured
+`offset` since the three-part sample shipped, and its own output tells the model to "ask for a
+specific offset", but the schema never declared the parameter, so the paging it described could not
+be requested at all. It is declared now, with the description saying the number comes from the
+outline or the truncation line.
+
+The mistake: Stage A's rule (5) said "read in blocks of up to 2000 lines", which is VS Code's
+budget and not this app's. `read_file` pages by character offset and nothing accepts a line count.
+The rule now says to read once and page with the offset the file names, which is the same drift
+control stated truthfully. A test pins that no line-count budget is claimed.

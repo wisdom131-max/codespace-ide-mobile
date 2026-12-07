@@ -32,7 +32,8 @@ internal object ChatModePrompts {
         // 2026-12-07 (VS Code prompt stack, read at 133ed4ce): three drift controls VS Code states in
         // its instruction and this app only enforced in code. Kept short because every character is
         // charged to every send, and mode-agnostic for the same reason the four above are.
-        "(5) Read in large blocks: ask for up to 2000 lines at a time instead of paging line by line. " +
+        "(5) Read a file once, then page deliberately: a large file arrives with an outline and a " +
+        "truncation line, so ask again with the offset they name instead of re-reading from the top. " +
         "(6) After three failed attempts to fix the same file, stop and ask the user what to do " +
         "next instead of trying a fourth. " +
         "(7) Never leave a todo item unchecked or ambiguous: mark it done, or say why it is not."
