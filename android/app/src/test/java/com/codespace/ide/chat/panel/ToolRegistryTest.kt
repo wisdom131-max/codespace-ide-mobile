@@ -19,6 +19,9 @@ class ToolRegistryTest {
 
     private val readOnlyWave = setOf(
         "read_file", "list_files", "search_files",
+        // 2026-12-07 (owner: "I want ask mode to be able to do research too"): fetching a page is
+        // read-only egress, the same class as web_search, so it belongs in the read wave.
+        "web_fetch",
         "git_status", "git_diff", "detect_secrets",
         "read_memory", "memory_history", "list_tasks", "read_entities", "list_connectors",
         // 2026-12-03: reading saved transcripts changes nothing, so Ask may search history.
@@ -460,12 +463,19 @@ class ToolRegistryTest {
     }
 
     @Test
-    fun webEgressIsAgentOnly() {
-        assertTrue(ToolRegistry.allows(ChatMode.AGENT, "web_fetch"))
-        assertFalse(ToolRegistry.allows(ChatMode.ASK, "web_fetch"))
-        assertFalse(ToolRegistry.allows(ChatMode.EDIT, "web_fetch"))
-        assertTrue("unlocked 2026-10-31: searching is read-only egress", ToolRegistry.allows(ChatMode.ASK, "web_search"))
-        assertTrue(ToolRegistry.allows(ChatMode.AGENT, "web_search"))
+    fun webEgressIsReadOnlyInEveryMode() {
+        // 2026-12-07 (owner: "I want ask mode to be able to do research too"): this used to assert
+        // that fetching was Agent-only. Search was already read-only egress in every mode; fetching
+        // is the same act, one step further, and it changes nothing on the device or in the project.
+        // Searching without fetching is the half of research that answers from snippets.
+        for (mode in ChatMode.values()) {
+            assertTrue(mode.name + " may fetch a page", ToolRegistry.allows(mode, "web_fetch"))
+            assertTrue(mode.name + " may search the web", ToolRegistry.allows(mode, "web_search"))
+        }
+        // What stays gated is anything that leaves the machine to CHANGE something.
+        assertTrue("a write to a remote service is not a read",
+            !ToolRegistry.allows(ChatMode.ASK, "connector_write") ||
+                ToolRegistry.exposedNames(ChatMode.ASK).none { it == "connector_write" })
     }
 
     @Test
