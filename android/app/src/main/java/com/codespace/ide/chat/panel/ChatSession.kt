@@ -354,6 +354,9 @@ class ChatSession internal constructor(
      * NONE means there is nothing to resume, so the bar stays gone.
      */
     private val _resumeUi = kotlinx.coroutines.flow.MutableStateFlow(TurnResume.Action.NONE)
+
+    /** 2026-12-06 (item 14): what the evidence says about continuing a restored turn. */
+    @Volatile private var resumeDecision: TurnResume.Decision = TurnResume.Decision.NONE
     internal val resumeUi: kotlinx.coroutines.flow.StateFlow<TurnResume.Action> = _resumeUi
 
     /** True between "Continue" and the first event of the continuation stream. */
@@ -430,6 +433,10 @@ class ChatSession internal constructor(
                 restoreFinish(loaded.messages)
                 seedEngineFrom(loaded.messages)
                 loaded.note?.let { appendRow(ChatRowModel.InfoNote(it)) }
+                // 2026-12-06 (item 14): the decision is acted on HERE, after the rows are applied
+                // and the engine has been seeded from them, because a continuation built before
+                // seeding would address an empty conversation.
+                if (resumeDecision == TurnResume.Decision.AUTO_CONTINUE) resumeAfterRestore(loaded.messages)
                 restoreFinished = true
                 // STAGE 4 (2026-12-05): a restored turn is checked against the boundary recorded when
                 // it finished. This runs AFTER the rows are applied, so it can only report on what was
@@ -520,6 +527,24 @@ class ChatSession internal constructor(
         // conversation whose last reply finished never offers one.
         _resumeUi.value = TurnResume.afterRestore(
             messages.lastOrNull { it.role == "assistant" }?.complete,
+        )
+        // 2026-12-06 (item 14): the flag names the boundary; the journal and the approval record say
+        // whether anything is still in doubt. Both are read here, before any turn can start.
+        resumeDecision = TurnResume.plan(
+            lastAssistantComplete = messages.lastOrNull { it.role == "assistant" }?.complete,
+            stepInDoubt = appContext?.let { ctx ->
+                runCatching {
+                    com.codespace.ide.chat.provider.ToolRunJournal.unfinishedIn(
+                        java.io.File(ctx.filesDir, "chat/toolrun"),
+                    ) != null
+                }.getOrDefault(false)
+            } ?: false,
+            approvalPending = appContext?.let { ctx ->
+                runCatching {
+                    com.codespace.ide.agent.approval.PendingApprovalStore.load(ctx) != null
+                }.getOrDefault(false)
+            } ?: false,
+            streaming = ui.value.streaming,
         )
     }
 
@@ -892,6 +917,37 @@ class ChatSession internal constructor(
      * with the already-delivered text, so the request that produced the side effects is never
      * sent again. Returns false when there is nothing to resume or a turn is already running.
      */
+    /**
+     * 2026-12-06 (item 14): continue a turn the process killed, without a bar and without a guess.
+     *
+     * This is the shape Hermes and LangGraph use: resume to the persisted boundary. The partial answer
+     * is the continuation prefix, so the model appends to it instead of writing a second answer, and
+     * the turn is replaced rather than duplicated. It runs only when [TurnResume.plan] found nothing in
+     * doubt; if the send cannot start, the app says so in one line instead of pretending it continued.
+     */
+    private fun resumeAfterRestore(messages: List<com.codespace.ide.chat.StoredMessage>) {
+        if (ui.value.streaming) return
+        val partial = messages.lastOrNull { it.role == "assistant" && !it.complete }?.text.orEmpty()
+        _resumeUi.value = TurnResume.Action.NONE
+        // NO explanation row (owner decision 2026-11-24: that text was showing up inside the thinking
+        // tree). The continuation itself is the visible evidence that the turn carried on, and a row
+        // saying so would be the same grey box the owner removed.
+        continuationInFlight = true
+        _continuationUi.value = ContinuationState.CONTINUING
+        lastFinish = com.codespace.ide.engine.FinishReason.UNKNOWN
+        sendCore(
+            TurnResume.RESUME_INSTRUCTION,
+            confirmOverBudget = false,
+            reuseStaged = true,
+            replaceTurn = true,
+            continuationPrefix = if (partial.isBlank()) "" else partial + SEAM,
+        )
+        // sendCore refuses a blank instruction or an in-flight turn. If it did not start, the flags are
+        // released and nothing is claimed: silence plus the restored partial reply is honest, and a row
+        // announcing a resume that did not happen would be the exact lie this item exists to avoid.
+        if (!ui.value.streaming) continuationInFlight = false
+    }
+
     fun resumeInterruptedTurn(): Boolean {
         if (!TurnResume.canResume(_resumeUi.value, ui.value.streaming)) return false
         _resumeUi.value = TurnResume.Action.NONE

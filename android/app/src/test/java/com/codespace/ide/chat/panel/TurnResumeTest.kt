@@ -43,6 +43,88 @@ class TurnResumeTest {
         assertFalse(TurnResume.canResume(TurnResume.Action.NONE, streaming = false))
     }
 
+    // ── 2026-12-06 (item 14): the decision is made from evidence, not one flag ──
+
+    @Test
+    fun anInterruptedTurnWithNothingInDoubtContinuesByItself() {
+        assertEquals(
+            TurnResume.Decision.AUTO_CONTINUE,
+            TurnResume.plan(
+                lastAssistantComplete = false,
+                stepInDoubt = false,
+                approvalPending = false,
+                streaming = false,
+            ),
+        )
+    }
+
+    @Test
+    fun aFinishedReplyIsNeverContinued() {
+        assertEquals(
+            TurnResume.Decision.NONE,
+            TurnResume.plan(
+                lastAssistantComplete = true,
+                stepInDoubt = false,
+                approvalPending = false,
+                streaming = false,
+            ),
+        )
+    }
+
+    @Test
+    fun aConversationWithNoAssistantMessageIsNeverContinued() {
+        assertEquals(
+            TurnResume.Decision.NONE,
+            TurnResume.plan(null, false, false, streaming = false),
+        )
+    }
+
+    @Test
+    fun aStepInDoubtIsReportedAndNeverContinued() {
+        // The rule that governs a lost provider response governs a lost process.
+        assertEquals(
+            TurnResume.Decision.REPORT_ONLY,
+            TurnResume.plan(
+                lastAssistantComplete = false,
+                stepInDoubt = true,
+                approvalPending = false,
+                streaming = false,
+            ),
+        )
+    }
+
+    @Test
+    fun aPendingApprovalIsTheUsersDecisionNotTheApps() {
+        assertEquals(
+            TurnResume.Decision.REPORT_ONLY,
+            TurnResume.plan(
+                lastAssistantComplete = false,
+                stepInDoubt = false,
+                approvalPending = true,
+                streaming = false,
+            ),
+        )
+    }
+
+    @Test
+    fun aRunningTurnIsNeverContinuedAgain() {
+        assertEquals(
+            TurnResume.Decision.NONE,
+            TurnResume.plan(
+                lastAssistantComplete = false,
+                stepInDoubt = false,
+                approvalPending = false,
+                streaming = true,
+            ),
+        )
+    }
+
+    @Test
+    fun theResumeInstructionForbidsRepeatingACompletedStep() {
+        assertTrue(TurnResume.RESUME_INSTRUCTION.contains("Continue that reply"))
+        assertTrue(TurnResume.RESUME_INSTRUCTION.contains("Do not repeat any step that already completed"))
+    }
+
     @Test
     fun theBarSaysNothingWasResent() {
         assertTrue(TurnResume.TITLE.contains("Nothing has been resent"))

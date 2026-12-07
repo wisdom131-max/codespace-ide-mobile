@@ -2583,3 +2583,36 @@ success. The journal keeps the tool name and the call id and has no field for ar
 an argument can carry a token or a file body.
 
 Evidence: 10 new tests plus the full local suite. No APK, no device.
+
+### 2026-12-06 (e) - Item 14: auto-resume, built the way the researched projects do it
+
+**What the research actually does.** Hermes exports `{turn_id, current_turn_user_idx}` with the exact
+message list its turn addresses, on every envelope and after every history rewrite, and on restart
+`session_rescue` / `auto_resume` resumes to that boundary. LangGraph commits a checkpoint at the
+superstep boundary and records a node's writes BEFORE the checkpoint commits, so a crash mid-node
+cannot lose completed work; an interruption is a first-class stop-and-persist and the resume continues
+with a value. Both resume from a PERSISTED BOUNDARY. That is why neither can claim an interruption it
+cannot prove: it is not a guess about whether the answer looked finished, it is a record of where the
+turn stopped.
+
+**Why the removed bar lied.** It keyed on the stored `complete = false` flag alone. A natural stop, a
+content filter and a provider ending all leave that flag false, so the app asserted the reply had been
+cut short when nothing had been. The flag is a boundary marker; it was being used as a verdict.
+
+**What VN Code now does.** `TurnResume.plan` decides from the same evidence the research relies on, in
+VN Code's own records: the stored `complete` flag names the boundary, `ToolRunJournal` names every step
+and whether it is in doubt, and `PendingApprovalStore` says whether a decision was waiting. An
+interrupted turn with no step in doubt continues by itself: the partial answer becomes the continuation
+prefix so the model appends instead of writing a second answer, and the turn is replaced rather than
+duplicated. No explanation row is written, because the owner's 2026-11-24 decision stands: that text
+was showing up inside the thinking tree, and the continuation itself is the visible evidence. A step
+left in doubt, or a pending approval, is reported by the records those items already write and is never
+continued, because the user's decision and an unknown side effect are not the app's to assume. If the
+send cannot start, nothing is claimed and nothing is added.
+
+**Still true.** The Resume bar stays removed: nothing is offered, nothing is pressed. This continues on
+its own or it reports.
+
+Evidence: 8 new pure tests (15 in the file), full local suite. NOT verified: the restore path needs a
+Context and is not unit-tested end to end, so the in-app behaviour on a real process death is unproven
+until a device run. No APK, no device testing.
