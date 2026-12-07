@@ -139,3 +139,27 @@ desktop index; on the TECNO the cost is in the index build, not the prompt.
 - `docs/IMPLEMENTED.md` records the earlier context work (splice, checkpoint, summary ledger,
   recall_context, ToolOutputArchive, SectionBudget); those items are cited here only through the
   code that implements them.
+
+### Item 1 (prompt-shape ladder): RETIRED, with the measurement that retired it (2026-12-07)
+
+OpenClaw drops named prompt blocks through three shapes (FULL/COMPACT/MINIMAL) as room runs out. The
+proposal here was the same rule keyed off remaining room. Two probes killed it:
+
+1. With the real offer, all three modes fit their caps: Ask 6,400 cap / 5,139 prompt / 1,261
+   headroom; Edit 12,500 / 8,999 / 3,501; Agent 12,500 / 10,575 / 1,925. Nothing needs dropping.
+2. The full text tool protocol costs 2,645 / 4,689 / 6,297 chars against 319 / 476 / 593 for the
+   compact form, and it almost never rides a request. `ChatSession` builds `nativeDeclarations` from
+   `ToolRegistry.exposed(mode).filter { it.name in offer.names }` whenever `toolPlan.sendTools` is
+   true, with no provider check, and `AnthropicAdapter`, `OpenAIAdapter` and `GeminiAdapter` all
+   consume `config.toolDeclarations`. So `nativeToolWire` is true for every tool-sending request and
+   `ChatInstructions` takes `AgentToolWire.compactNames`.
+
+`AgentToolWire.protocol` remains reachable in exactly one state: tools on, but `offer.names` empty, so
+the filtered declaration list is blank while `visible` is not. The prompt then documents the visible
+names in full. That is a corner, not a regime, and a ladder keyed off remaining room would fire in it
+only if the corner were also near the cap. Building three shapes to serve it would add a rule that no
+mode exercises in normal use, which the owner's instruction rules out ("only where each is actually
+right rather than building it for completeness").
+
+What would reopen this: a provider that cannot take native declarations at all, or an offer that
+stays empty while tools are enabled. Neither exists in the current code.
