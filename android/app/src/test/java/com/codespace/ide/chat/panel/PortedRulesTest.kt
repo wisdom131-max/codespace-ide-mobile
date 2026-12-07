@@ -58,7 +58,7 @@ class PortedRulesTest {
     fun thePortedBlockStaysSmall() {
         // Every character is charged to every send. This is a tripwire, not a target.
         assertTrue("ported rules grew to " + ChatModePrompts.PORTED_RULES.length,
-            ChatModePrompts.PORTED_RULES.length < 700)
+            ChatModePrompts.PORTED_RULES.length < 1_000)
     }
 
     /**
@@ -112,5 +112,37 @@ class PortedRulesTest {
         val examples = ChatModePrompts.EXAMPLES
         assertTrue(examples.contains("tool result is the only evidence"))
         assertTrue(!examples.contains("saved") && !examples.contains("applied"))
+    }
+
+    // ── 2026-12-07 (VS Code prompt stack, read at 133ed4ce): three drift controls ──────────────
+    // VS Code states these in its instruction; Hermes and OpenClaw enforce the same outcomes in
+    // code (repetition_guard, RunawayStreamWatch, estop). This app already refuses a repeated call
+    // through TurnCallLedger and verifies before retrying through SideEffectRecovery, so the model
+    // was reaching the right outcome without being told the rule. These assert it is now told.
+
+    @Test
+    fun everyModeStatesTheReadBudget() {
+        for (mode in ChatMode.values()) {
+            assertTrue(mode.name + " must state the read budget",
+                ChatModePrompts.instruction(mode).contains("2000 lines"))
+        }
+    }
+
+    @Test
+    fun everyModeCapsTheSameFileAtThreeAttempts() {
+        for (mode in ChatMode.values()) {
+            val text = ChatModePrompts.instruction(mode)
+            assertTrue(mode.name + " must cap a repeated fix", text.contains("three failed attempts"))
+            assertTrue(mode.name + " must say to ask instead of a fourth try",
+                text.contains("instead of trying a fourth"))
+        }
+    }
+
+    @Test
+    fun everyModeForbidsAnAmbiguousTodo() {
+        for (mode in ChatMode.values()) {
+            assertTrue(mode.name + " must forbid an ambiguous todo",
+                ChatModePrompts.instruction(mode).contains("unchecked or ambiguous"))
+        }
     }
 }

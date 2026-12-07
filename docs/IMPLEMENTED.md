@@ -2661,3 +2661,21 @@ and is labelled as one: providers tokenise by pixels and their own tiling, and t
 per-provider table, so pretending otherwise would be the invented measurement the owner forbids.
 
 Evidence: 4 new tests, engine module green. No APK, no device.
+
+### VS Code prompt plan, stages A and B (2026-12-07)
+
+Stage A adds three drift controls to `ChatModePrompts.PORTED_RULES`, so every mode states them: read
+in blocks of up to 2000 lines, stop after three failed attempts on the same file and ask instead of
+trying a fourth, and never leave a todo unchecked or ambiguous. The sourcing matters: VS Code states
+these in its instruction, while Hermes and OpenClaw reach the same outcomes in code through
+`repetition_guard`, `RunawayStreamWatch` and `estop`. This app already refuses a repeated call
+(`TurnCallLedger`) and verifies before retrying (`SideEffectRecovery`), so the model was reaching the
+right outcome without being told the rule; it is told now. `PortedRulesTest` grew three cases and its
+length bound moved from 700 to 1000, and `FactsPromptBudgetTest` still passes, so Ask keeps its memory
+room after the added characters.
+
+Stage B adds two clauses to `ToolDiscovery.RULE`, both from VS Code's tool-search prompt: a deferred
+tool fails if it is called before being loaded, and a tool a search already returned must not be
+searched for again, nor the same search retried with different words. The second is the one that was
+missing outright: the rule told the model to search by capability but never that an empty result is
+final.
