@@ -436,6 +436,20 @@ class ChatSession internal constructor(
                 // actually restored, and it writes its finding into that turn's own tree section - not
                 // a transcript row, because the owner's rule is no grey boxes in the chat.
                 appContext?.let { ctx -> runCatching { checkTurnSnapshots(ctx, loaded.messages) } }
+                // 2026-12-06 (item 10): a card that was pending when the process stopped is stated
+                // once and then cleared. The call never ran, so this reports a question that went
+                // unanswered, never a tool that was executed.
+                appContext?.let { ctx ->
+                    runCatching {
+                        com.codespace.ide.agent.approval.PendingApprovalStore.load(ctx)?.let { p ->
+                            appendRow(ChatRowModel.InfoNote(
+                                com.codespace.ide.agent.approval.PendingApprovalStore.describe(p),
+                                ChatRowModel.NoticeKind.WORK_STEP,
+                            ))
+                        }
+                        com.codespace.ide.agent.approval.PendingApprovalStore.clear(ctx)
+                    }
+                }
                 persistTranscript()
             }
             // Every row change (send, delta, completion, clear) schedules a save; the

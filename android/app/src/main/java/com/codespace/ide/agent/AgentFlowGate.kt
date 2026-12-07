@@ -120,14 +120,30 @@ object AgentFlowGate {
         // Section 6: an explicit "allow for this session" answer is honoured WITHOUT
         // touching the persisted permission level - it dies with the process.
         val sessionAllowed = !forced && isSessionAllowed(toolName, argsSummary)
-        return awaitDecision(
-            toolName = toolName,
-            argsSummary = argsSummary,
-            autoApproved = autoApproved,
-            sessionAllowed = sessionAllowed,
-            onTrust = onTrust,
-            persistAlways = { ChatPermissionStore.allowTool(context, toolName) },
-        )
+        // 2026-12-06 (item 10): a card is durable state, not a dialog that dies with the process.
+        // The record is written when the card is actually published (inside awaitDecision, so an
+        // auto-approved call never touches the disk) and removed the moment it settles.
+        return try {
+            awaitDecision(
+                toolName = toolName,
+                argsSummary = argsSummary,
+                autoApproved = autoApproved,
+                sessionAllowed = sessionAllowed,
+                onTrust = onTrust,
+                persistAlways = { ChatPermissionStore.allowTool(context, toolName) },
+                onPublish = {
+                    com.codespace.ide.agent.approval.PendingApprovalStore.record(
+                        context, toolName, argsSummary,
+                    )
+                },
+                onSettled = {
+                    com.codespace.ide.agent.approval.PendingApprovalStore.clear(context)
+                },
+            )
+        } finally {
+            // A cancelled wait must not leave a record claiming a question is still open.
+            com.codespace.ide.agent.approval.PendingApprovalStore.clear(context)
+        }
     }
 
     /**
@@ -149,6 +165,10 @@ object AgentFlowGate {
          * without a ten-minute sleep; production always takes the default, which is unchanged.
          */
         timeoutMs: Long = 600_000L,
+        /** Called once, immediately before the card is published. Null in context-free tests. */
+        onPublish: (() -> Unit)? = null,
+        /** Called when the wait settles, whatever the verdict. */
+        onSettled: (() -> Unit)? = null,
     ): ApprovalVerdict {
         if (!mustAsk(toolName, autoApproved, sessionAllowed)) {
             // No card: the policy authorized this call. Distinct from a user decision.
@@ -179,6 +199,9 @@ object AgentFlowGate {
                 onAlwaysAllow = alwaysAllow,
                 onTrust = onTrust,
             )
+            // 2026-12-06: the record is written AFTER the card exists, so the file can never claim a
+            // question that the UI never showed.
+            runCatching { onPublish?.invoke() }
             // CH09 (P4h): the old await() suspended FOREVER — a lost card left the
             // chat loading with Stop as the only escape. 10 minutes with no response
             // = the call is abandoned with an honest TIMEOUT verdict.
@@ -196,6 +219,7 @@ object AgentFlowGate {
                 throw c
             } finally {
                 pending.value = null
+                runCatching { onSettled?.invoke() }
             }
         }
     }

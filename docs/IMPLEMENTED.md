@@ -2539,3 +2539,27 @@ with a prompt of its own; the same outcome here is a clause that names the situa
 what NOT to save, plus a recall clause naming `read_memory`/`memory_search`.
 
 Evidence: unit-tested only. No APK, no device.
+
+### 2026-12-06 (c) - Item 10: the pending approval is durable state, not a dialog
+
+The gate already published a pending call into `AgentFlowGate.pending`, a process-wide Compose
+state, so a rotation was never the defect. What was lost is everything else: the record lived only
+while a coroutine was suspended on a `CompletableDeferred`, so a process death, a crash or a
+cancelled wait left the transcript showing a turn that simply stopped, with no statement that the app
+had been waiting for a decision on a named tool.
+
+`PendingApprovalStore` writes one record when the card is actually published and removes it the
+moment it settles, whatever the verdict. Its existence therefore means exactly one thing: a decision
+was pending when this process last stopped. On the next session load the app says so in one line and
+clears it, and that line states that nothing ran. Nothing is resumed and nothing is re-run, because
+the call never executed.
+
+One slot is correct rather than a limitation: the gate serialises approvals with a mutex, so at most
+one card can be pending at a time. The record is written after the card exists, so the file can never
+claim a question the UI never showed, and a record older than a day is treated as history rather than
+a live question. A corrupt or empty file is treated as absent, never guessed at.
+
+The store's rules are proved on the JVM through a directory-taking `*In` half, the same shape
+`FactsStore` and `ChatTranscript` use, so no new test dependency was added.
+
+Evidence: unit-tested only. No APK, no device.
