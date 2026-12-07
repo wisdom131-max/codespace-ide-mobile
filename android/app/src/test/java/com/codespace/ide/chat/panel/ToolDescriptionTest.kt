@@ -41,4 +41,21 @@ class ToolDescriptionTest {
         assertTrue(ask.contains("ask again with the offset"))
         assertTrue("no line-count budget may be claimed", !ask.contains("2000 lines"))
     }
+
+    @Test
+    fun delegateStatesTheThreeLimitsItEnforces() {
+        // 2026-12-07: the executor refused on all three and told nobody until it refused.
+        val text = spec("delegate").description
+        assertTrue("tool must be in this mode's set", text.contains("outside this mode is refused"))
+        assertTrue("no nested plan", text.contains("may not start its own plan"))
+        assertTrue("writes still need approval", text.contains("needs the owner's approval"))
+    }
+
+    @Test
+    fun delegateDoesNotClaimAnIterationBudget() {
+        // This app's children run declared steps, not a loop, so a remaining-turns figure would be
+        // an invented capability. VS Code can state one because its children loop.
+        val text = spec("delegate").description
+        assertTrue("no invented turn budget", !text.contains("turns") && !text.contains("iterations"))
+    }
 }

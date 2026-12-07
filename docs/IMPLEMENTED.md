@@ -2697,3 +2697,22 @@ The mistake: Stage A's rule (5) said "read in blocks of up to 2000 lines", which
 budget and not this app's. `read_file` pages by character offset and nothing accepts a line count.
 The rule now says to read once and page with the offset the file names, which is the same drift
 control stated truthfully. A test pins that no line-count budget is claimed.
+
+### VS Code prompt plan, stage D: the budget does not map, the limits do (2026-12-07)
+
+VS Code gives a child agent a count: "You have {remainingTurns} of {maxExecutionTurns} allotted
+iterations remaining." That control exists because its subagent runs its own loop.
+
+VN Code's does not. `delegateOnce` reads the `steps` array the parent supplied and executes each
+declared step; a step that tries to start a plan is refused by name. There is no iteration count,
+because there are no iterations. Writing one into the prompt would be an invented capability of the
+kind this project forbids, so stage D is recorded as not applicable rather than built.
+
+What was actually missing in the same path is disclosure. The executor refused three ways and told
+nobody until it refused: a step whose tool is not in the mode's set, a step that starts its own plan,
+and a step that writes without the owner's approval. The `delegate` description states all three now,
+and a test also pins that it claims no turn budget, so a later pass cannot quietly reintroduce one.
+
+The catalogue tripwire moved from 27,000 to 27,500, carrying the number the test printed (27,048) as
+that file's own note requires. The separate PROMPT budget is unchanged and still passes, so the set
+of tools a request receives is the same as before.

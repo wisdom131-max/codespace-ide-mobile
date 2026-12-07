@@ -87,7 +87,13 @@ class ToolDocBudgetTest {
         // reproduces 23,725 on commit 5c095520 where the recorded value was 23,843, so it reads
         // about 118 low and the true value is near 26,400. The margin above that is deliberate; a
         // future raise must replace this note with the number the test itself printed.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 27000)
+        // 2026-12-07: raised from 27,000 to 27,500, and this note carries the number the test
+        // itself printed as the entry above required: 27,048. The growth is three when-to-use
+        // openers (read_file, write_file, run_command), the `offset` parameter read_file always
+        // honoured but never declared, and the three limits `delegate` already enforced silently.
+        // The PROMPT budget below is asserted separately and still passes, so what reached a request
+        // is the same set of tools as before, with truer descriptions.
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 27500)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

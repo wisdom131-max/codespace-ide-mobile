@@ -720,8 +720,16 @@ internal object ToolRegistry {
         ToolSpec(
             name = "delegate",
             displayName = "Delegating to sub-agents",
-            description = "Hand steps to sub-agents. Each step names its tool, and the batch runs " +
-                "inside the tools this mode already permits, never more.",
+            // 2026-12-07 (VS Code prompt stack, read at 133ed4ce): their subagent prompt states the
+            // child's execution budget up front. This app's children do not loop - delegateOnce takes
+            // declared steps and runs each one - so there is no iteration count to give. What was
+            // missing is the three limits the executor already enforces and refused with, silently:
+            // a step's tool must be in this mode's set, a step may not start its own plan, and a
+            // writing step needs the owner's approval. Stated here, enforced where it already was.
+            description = "USE THIS to hand several steps to sub-agents instead of doing them one by " +
+                "one. Each step names its role, title and tool, and the batch stays inside this " +
+                "mode's tools. Limits: a tool outside this mode is refused, a step may not start its " +
+                "own plan, and a writing step still needs the owner's approval.",
             schema = OBJ + ",\"required\":[\"steps\"],\"properties\":{\"steps\":{\"type\":\"array\",\"description\":\"Array of {role, title, tool} steps to delegate.\"," +
                 "\"items\":{\"type\":\"object\",\"properties\":{" +
                 "\"title\":{\"type\":\"string\"},\"tool\":{\"type\":\"string\"}," +
