@@ -397,6 +397,9 @@ class ChatEngineImpl(
                 systemChars = config.systemInstruction.length,
                 toolChars = config.toolDeclarations.sumOf { it.toString().length },
                 messageChars = window.sumOf { it.text.length },
+                // 2026-12-07 (gap 5): attachments are sent, so they are counted. An image is an
+                // estimate; a text attachment is measured.
+                attachmentChars = ContextMeter.attachmentCharsOf(attachments),
                 reservedChars = config.maxResponseTokens * 4,
             ),
             windowTokens = config.maxPayloadChars / 4,

@@ -2650,3 +2650,14 @@ render says it was cut. `SummaryLedger.render` now uses it, which is the path th
 
 Evidence: 5 new tests in `SummarySkeletonTest`, the engine module's 732 tests pass, and the existing
 `render` is untouched so anything pinned against the flat form still holds.
+
+### Context-window gap 5: attachments are counted, as the estimate they are (2026-12-07)
+
+The meter summed `message.text` only. Attachments were sent to the provider and counted nowhere, so
+a screenshot the provider bills for was invisible in both the panel and the budget. `Segments` now
+carries `attachmentChars`, filled by `ContextMeter.attachmentCharsOf`: a text attachment is measured
+by its own length, an image is charged `IMAGE_CHARS` (4,000 characters). That figure is an ESTIMATE
+and is labelled as one: providers tokenise by pixels and their own tiling, and this app holds no
+per-provider table, so pretending otherwise would be the invented measurement the owner forbids.
+
+Evidence: 4 new tests, engine module green. No APK, no device.

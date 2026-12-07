@@ -19,7 +19,31 @@ object ContextMeter {
         val messageChars: Int = 0,
         val toolResultChars: Int = 0,
         val reservedChars: Int = 0,
+        /**
+         * 2026-12-07 (context-window gap 5): images and documents the user attached.
+         *
+         * They were sent and never counted: the meter summed `message.text` only, so a screenshot
+         * that the provider bills for was invisible in both the panel and the budget. The number here
+         * is an ESTIMATE, not a measurement: providers tokenise an image by pixels and by their own
+         * tiling, and this app holds no per-provider table. [IMAGE_CHARS] is a documented stand-in
+         * chosen to be conservative for a phone screenshot, and it is labelled as an estimate
+         * wherever it is shown.
+         */
+        val attachmentChars: Int = 0,
     )
+
+    /**
+     * The stand-in cost of one attachment, in characters of text, used only where a provider gives no
+     * figure of its own. A phone screenshot is the common case; text attachments are counted by their
+     * own length instead, because that one IS measurable.
+     */
+    const val IMAGE_CHARS = 4_000
+
+    /** Characters to count for the attachments of one request. Text is measured, an image is not. */
+    fun attachmentCharsOf(attachments: List<ChatAttachment>): Int = attachments.sumOf { a ->
+        val text = a.textData
+        if (!text.isNullOrBlank()) text.length else IMAGE_CHARS
+    }
 
     data class Section(val label: String, val tokens: Int, val percent: Int)
 
@@ -157,7 +181,7 @@ object ContextMeter {
         val parts = listOf(
             "System Instructions" to tokens(segments.systemChars),
             "Tool Definitions" to tokens(segments.toolChars),
-            "Messages" to tokens(segments.messageChars),
+            "Messages" to tokens(segments.messageChars + segments.attachmentChars),
             "Tool Results" to tokens(segments.toolResultChars),
         )
         val reserved = tokens(segments.reservedChars)
