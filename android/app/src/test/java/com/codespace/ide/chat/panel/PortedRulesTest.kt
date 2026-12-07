@@ -69,7 +69,7 @@ class PortedRulesTest {
      */
     @Test
     fun theModesThatCanWriteSaveWithoutBeingAsked() {
-        for (mode in listOf(ChatMode.EDIT, ChatMode.AGENT)) {
+        for (mode in ChatMode.entries) {
             val text = ChatModePrompts.instruction(mode)
             // 2026-12-06: the clause used to say "Save as you go ... when it is listed", which the
             // model could not act on because memory was core in no mode. It now names the
@@ -79,10 +79,8 @@ class PortedRulesTest {
             // the instruction is treated as unimplemented.
             assertTrue(mode.name, text.contains("save_memory"))
         }
-        // Ask is read-only: it gets the recall half only, and must never be told to call a write
-        // tool it cannot reach.
-        assertFalse(ChatMode.ASK.name,
-            ChatModePrompts.instruction(ChatMode.ASK).contains("save_memory"))
+        // 2026-12-07: Ask can reach save_memory now, so it carries the same rule. The old assertion
+        // that Ask must NOT name it existed only while the tool was unreachable there.
         assertTrue(ChatMode.ASK.name,
             ChatModePrompts.instruction(ChatMode.ASK).contains("read_memory"))
     }

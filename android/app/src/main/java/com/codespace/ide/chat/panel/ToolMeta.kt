@@ -281,14 +281,14 @@ internal object ToolMetaIndex {
     private val ASK_CORE = listOf(
         "read_file", "list_files", "file_search", "grep_search", "read_project_structure",
         "get_errors", "tool_search", "web_search", "vncode_askQuestions",
+        // 2026-12-07: memory is core in EVERY mode. The owner's requirement is that all modes can
+        // recall and use memory, and a tool that is only offered when relevance happens to score it
+        // is a tool the model does not reach for unprompted.
+        "save_memory",
     )
     private val EDIT_CORE = ASK_CORE + listOf(
         "replace_string_in_file", "create_file", "multi_replace_string_in_file", "get_changed_files",
         "diff_files", "checksum",
-        // 2026-12-06: memory writes were offered in Agent only, so the prompt rule could not be
-        // acted on in Edit, and it was never core anywhere, so it was usually not listed either.
-        // A rule the model cannot act on is not a rule. Ask stays read-only: recall only there.
-        "save_memory",
     )
     private val AGENT_CORE = EDIT_CORE + listOf(
         // 2026-11-11 (Wave 1 Group A): write_file was only ever advertised because the protocol
@@ -314,8 +314,8 @@ internal object ToolMetaIndex {
      * 6 in Edit and Agent, so the targets are core + that number.
      */
     fun target(mode: ChatMode): Int = when (mode) {
-        ChatMode.ASK -> 12
-        // 2026-12-06: save_memory joined EDIT_CORE (and so AGENT_CORE), moving both by one.
+        // 2026-12-07: save_memory is in ASK_CORE, so every core set and target moved by one.
+        ChatMode.ASK -> 13
         ChatMode.EDIT -> 22
         ChatMode.AGENT -> 31
     }

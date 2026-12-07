@@ -63,13 +63,9 @@ internal object ChatModePrompts {
         "Do not save questions, guesses, or anything the user only asked about. Call read_memory or " +
         "memory_search before asking the user to repeat something they already told you."
 
-    /**
-     * Ask mode cannot write, so it gets the half of the rule it can act on. Naming save_memory here
-     * would be the same flaw the old rule had: an instruction with no reachable tool behind it.
-     */
-    const val RECALL_RULE: String = " (5) Memory: call read_memory or memory_search before asking " +
-        "the user to repeat something they already told you, and say plainly when nothing has been " +
-        "saved yet."
+    // 2026-12-07 (owner): every mode can recall AND save, so there is one memory rule again. The
+    // split into RECALL_RULE existed only while Ask had no reachable write tool.
+
 
     /**
      * GAP (2026-12-05, the video's step 3 and Anthropic's context-engineering article): the prompt
@@ -95,7 +91,7 @@ internal object ChatModePrompts {
     fun instruction(mode: ChatMode): String = when (mode) {
         ChatMode.ASK ->
             "Answer questions about the open project. Be concise and concrete. " +
-                "Explain what you would change instead of changing it. " + PORTED_RULES + RECALL_RULE +
+                "Explain what you would change instead of changing it. " + PORTED_RULES + SAVE_RULE +
                 constraints(mode)
 
         ChatMode.EDIT ->

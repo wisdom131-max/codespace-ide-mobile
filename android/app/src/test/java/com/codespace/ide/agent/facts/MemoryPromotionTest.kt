@@ -100,19 +100,24 @@ class MemoryPromotionTest {
     }
 
     @Test
-    fun askIsNeverToldToCallAToolItCannotReach() {
-        // Ask is read-only by contract. Naming save_memory there would repeat the old flaw: an
-        // instruction with no reachable tool behind it.
-        val p = ChatModePrompts.instruction(ChatMode.ASK)
-        assertFalse("Ask must not be told to save", p.contains("save_memory"))
-        assertFalse("and it must not be offered", ToolRegistry.allows(ChatMode.ASK, "save_memory"))
+    fun noModeIsToldToCallAToolItCannotReach() {
+        // The rule and the reachability must agree in BOTH directions: a named tool must be
+        // offerable, and a mode that can save must be told that saving is its job.
+        for (mode in ChatMode.entries) {
+            val names = ChatModePrompts.instruction(mode).contains("save_memory")
+            val reachable = ToolRegistry.allows(mode, "save_memory")
+            assertTrue(
+                mode.name + " names save_memory=" + names + " but reachable=" + reachable,
+                names == reachable,
+            )
+        }
     }
 
     @Test
     fun theMemoryWriteIsCoreWhereItIsOffered() {
         // The old rule said "when it is listed", and memory was core in no mode, so it usually was
         // not listed. A rule the model cannot act on is not a rule.
-        for (mode in listOf(ChatMode.EDIT, ChatMode.AGENT)) {
+        for (mode in ChatMode.entries) {
             assertTrue(
                 mode.name + " must offer save_memory as core",
                 ToolMetaIndex.core(mode).contains("save_memory"),

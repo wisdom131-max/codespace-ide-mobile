@@ -114,8 +114,15 @@ class ToolRegistryTest {
         ChatMode.values().flatMap { ToolRegistry.exposedNames(it) }.toSet()
 
     @Test
-    fun askExposesTheReadOnlyWaveAndNothingElse() {
-        assertEquals(readOnlyWave, ToolRegistry.exposedNames(ChatMode.ASK).toSet())
+    fun askExposesTheReadWaveAndTheMemoryWriteOnly() {
+        // 2026-12-07 (owner): "i want all modes to be able to recall and use memory". Saving a fact
+        // is a local, reversible write that executes nothing, so it is the ONE write Ask may reach.
+        val ask = ToolRegistry.exposedNames(ChatMode.ASK).toSet()
+        assertEquals(readOnlyWave + setOf("save_memory"), ask)
+        // Nothing that changes the project or runs anything may appear in Ask.
+        assertFalse("Ask must never gain an edit tool", ask.contains("write_file"))
+        assertFalse("Ask must never gain execution", ask.contains("run_command"))
+        assertFalse("deletion is not a memory write", ask.contains("delete_memory"))
     }
 
     @Test
@@ -390,12 +397,18 @@ class ToolRegistryTest {
     }
 
     @Test
-    fun savingIsOfferedInTheActionModesAndDeletingOnlyInAgent() {
-        // 2026-10-31 tied saving to where its approval gate existed. The owner removed that card on
-        // 2026-12-06, so saving now follows the work: Edit and Agent. Ask stays read-only.
-        assertTrue(ToolRegistry.allows(ChatMode.AGENT, "save_memory"))
-        assertTrue("Edit is where most of the work happens", ToolRegistry.allows(ChatMode.EDIT, "save_memory"))
-        assertFalse(ToolRegistry.allows(ChatMode.ASK, "save_memory"))
+    fun savingIsOfferedInEveryModeAndDeletingOnlyInAgent() {
+        // 2026-10-31 tied saving to where its approval gate existed; the owner removed that card on
+        // 2026-12-06. 2026-12-07: "i want all modes to be able to recall and use memory and anything
+        // related to memory tools", so saving is offered everywhere recall is. Deleting stays in
+        // Agent: it is the one memory action that destroys something.
+        for (mode in ChatMode.entries) {
+            assertTrue(mode.name + " must be able to save", ToolRegistry.allows(mode, "save_memory"))
+            assertTrue(mode.name + " must be able to recall", ToolRegistry.allows(mode, "read_memory"))
+            assertTrue(mode.name + " must be able to search", ToolRegistry.allows(mode, "memory_search"))
+        }
+        assertFalse("deletion destroys a fact; it stays in Agent", ToolRegistry.allows(ChatMode.ASK, "delete_memory"))
+        assertFalse(ToolRegistry.allows(ChatMode.EDIT, "delete_memory"))
         // 2026-10-31: deletion unlocked into Agent only; Ask and Edit still cannot reach it.
         assertTrue(ToolRegistry.allows(ChatMode.AGENT, "delete_memory"))
         assertFalse(ToolRegistry.allows(ChatMode.EDIT, "delete_memory"))

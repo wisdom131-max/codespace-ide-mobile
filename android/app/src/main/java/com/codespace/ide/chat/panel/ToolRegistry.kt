@@ -256,9 +256,11 @@ internal object ToolRegistry {
                 ",\"category\":{\"type\":\"string\",\"enum\":[\"preference\",\"workflow\"," +
                 "\"convention\",\"architecture\",\"build\",\"test\",\"constraint\",\"general\"]}" +
                 ",\"citation\":{\"type\":\"string\"}}}",
-            // 2026-12-06: Agent only meant Edit could never record anything, which is where most of
-            // the work happens. Ask stays read-only by contract, so recall is all it gets.
-            modes = EXEC_MODES + ChatMode.EDIT,
+            // OWNER DECISION 2026-12-07: "i want all modes to be able to recall and use memory and
+            // anything related to memory tools". Saving a fact is a local, reversible write that
+            // executes nothing, so it is offered wherever recall is. Ask's read-only contract is
+            // about the PROJECT, not about what the user asked the app to remember.
+            modes = READ_ALL,
         ),
         ToolSpec(
             name = "read_memory",

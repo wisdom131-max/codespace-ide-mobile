@@ -84,8 +84,8 @@ class ToolOfferTest {
     @Test
     fun everyModeOffersAtMostItsTarget() {
         val request = "refactor the settings screen"
-        // 2026-12-06: save_memory joined EDIT_CORE (and so AGENT_CORE), so Edit is 22 and Agent 31.
-        assertEquals(true, ToolOffer.plan(ChatMode.ASK, request).names.size <= 12)
+        // 2026-12-07: save_memory is in ASK_CORE, so Ask is 13; Edit 22 and Agent 31 are unchanged.
+        assertEquals(true, ToolOffer.plan(ChatMode.ASK, request).names.size <= 13)
         assertEquals(true, ToolOffer.plan(ChatMode.EDIT, request).names.size <= 22)
         assertEquals(true, ToolOffer.plan(ChatMode.AGENT, request).names.size <= 31)
     }

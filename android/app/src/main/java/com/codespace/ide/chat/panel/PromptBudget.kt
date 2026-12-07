@@ -38,7 +38,14 @@ internal object PromptBudget {
      * This costs nothing on a real provider: the floor only binds below a ~11.7k-token window
      * (0.12 * window * 4 >= 5,600), and every window at or above that is capped by the ceiling.
      */
-    private const val ASK_FLOOR = 5_600
+    /**
+     * 2026-12-07: the memory rule was added to Ask (all modes may now save), and the tool definition
+     * that makes the rule reachable is part of the fixed prompt, so the measured Ask fixed text is
+     * 5,543 chars. At the old 5,600 floor that left 57 chars for facts and `fitMemory` dropped every
+     * one of them - the exact silent failure this floor exists to prevent, and the reason the number
+     * is raised to leave the same ~450 the comment below describes.
+     */
+    private const val ASK_FLOOR = 6_400
     private const val ASK_CEILING = 8_000
     private const val AGENT_FLOOR = 12_500
     private const val AGENT_CEILING = 24_000

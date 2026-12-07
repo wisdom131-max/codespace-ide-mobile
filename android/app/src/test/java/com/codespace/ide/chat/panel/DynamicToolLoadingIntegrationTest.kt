@@ -39,11 +39,20 @@ class DynamicToolLoadingIntegrationTest {
         assertTrue("search_files should survive relevance", "search_files" in ask.names)
         // 2026-12-03: L23 is closed. The target is core + the owner's allowance (ASK 3, EDIT 6,
         // AGENT 6), so more than one request-specific tool can be admitted per turn.
-        assertTrue("the offer is bounded by the mode target", ask.names.size <= 12)
+        assertTrue("the offer is bounded by the mode target", ask.names.size <= 13)
         // Safety: nothing that writes is offered in ASK.
         val exposed = ToolRegistry.exposed(ChatMode.ASK).associateBy { it.name }
         assertTrue(ask.names.all { exposed.containsKey(it) })
-        assertTrue(ask.names.none { ToolMetaIndex.metaFor(exposed.getValue(it)).destructive })
+        // 2026-12-07 (owner): "all modes must be able to recall and use memory". A memory write
+        // changes stored state, so it is destructive by this flag's own definition; it is the ONE
+        // such tool Ask may reach, because it touches neither the project nor a command. Everything
+        // else that changes the project or executes must still be absent.
+        assertTrue(
+            "Ask may carry only the memory write among state-changing tools",
+            ask.names.none { name ->
+                name != "save_memory" && ToolMetaIndex.metaFor(exposed.getValue(name)).destructive
+            },
+        )
 
         // On-demand: a tool the offer left out is still discoverable and loadable.
         val rows = ToolCatalogue.entries(ChatMode.ASK)

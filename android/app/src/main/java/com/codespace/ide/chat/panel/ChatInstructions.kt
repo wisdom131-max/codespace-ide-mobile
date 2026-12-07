@@ -21,7 +21,14 @@ package com.codespace.ide.chat.panel
 internal object ChatInstructions {
 
     /** The measured caps the budget tests assert. Ask is tight; everything else is generous. */
-    const val ASK_CAP = 5600 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
+    /**
+     * 2026-12-07: raised from 5,600 with the floor. Ask now carries the memory rule and the
+     * save_memory definition that makes it reachable, so its measured fixed text is 5,543 chars;
+     * at the old cap that left 57 chars for facts and every remembered fact was silently dropped.
+     * This is the fallback used while the model window is unknown, which is why the floor alone
+     * was not enough to fix it.
+     */
+    const val ASK_CAP = 6_400 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
     const val AGENT_CAP = 12500
 
     fun capFor(mode: ChatMode): Int =

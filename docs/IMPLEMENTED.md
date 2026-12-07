@@ -2616,3 +2616,25 @@ its own or it reports.
 Evidence: 8 new pure tests (15 in the file), full local suite. NOT verified: the restore path needs a
 Context and is not unit-tested end to end, so the in-app behaviour on a real process death is unproven
 until a device run. No APK, no device testing.
+
+### All modes recall and use memory (2026-12-07)
+
+Owner: "every mode in VN Code must be able to recall and use memory and all memory-related tools".
+
+Verified before the change: read_memory, memory_history and memory_search were already READ_ALL;
+save_memory was AGENT+EDIT and delete_memory AGENT only. So the write half was missing from Ask.
+
+Now: save_memory is READ_ALL and is in ASK_CORE (so EDIT and AGENT inherit it through EDIT_CORE), and
+every mode's instruction carries the same memory clause, which names save_memory, read_memory and
+memory_search. delete_memory stays AGENT only: it is the one memory action that destroys something and
+cannot be undone, and Ask is the mode where a mistaken delete is least recoverable. Say the word and it
+opens everywhere too.
+
+Cost, measured rather than assumed: adding the tool definition and the clause pushed Ask's fixed prompt
+to 5,543 chars against a 5,600 cap, leaving 57 for facts, which the budget test caught (facts are dropped
+below 400). The Ask fallback cap is now 6,400 and PromptBudget's Ask floor matches it. Ask's safety
+assertion in the tool integration test now carries an explicit, documented exception for the memory
+write, because save_memory is destructive by the index's definition ("changes the user's stored state")
+and is the only such tool Ask may reach.
+
+Evidence: 4,470 unit tests, 0 failures locally. No APK, no device.
