@@ -21,7 +21,7 @@ import org.junit.Test
  */
 class FactsPromptBudgetTest {
 
-    private val askCap = 6_700 // 2026-12-07: ChatInstructions.ASK_CAP, raised with delete_memory in every mode (measured 6,212 fixed prompt, 488 left for memory). PromptBudget.ASK_FLOOR / ChatInstructions.ASK_CAP: fixed prompt plus room for memory
+    private val askCap = 7_200 // 2026-12-07: ChatInstructions.ASK_CAP, raised with delete_memory in every mode (measured 6,212 fixed prompt, 488 left for memory). PromptBudget.ASK_FLOOR / ChatInstructions.ASK_CAP: fixed prompt plus room for memory
 
     /** Below this the memory block is not a block: it is a truncated fragment or nothing. */
     private val MIN_MEMORY_ROOM = 400

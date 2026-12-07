@@ -14,9 +14,10 @@ class ToolOfferAllowanceTest {
     @Test
     fun everyModeGetsTheOwnersAllowance() {
         // 2026-12-07 (delete_memory): every core set moved by one; the extras did not change.
-        assertEquals("Ask: 11 core + 3", 14, ToolMetaIndex.target(ChatMode.ASK))
-        assertEquals("Edit: 17 core + 6", 23, ToolMetaIndex.target(ChatMode.EDIT))
-        assertEquals("Agent: 26 core + 6", 32, ToolMetaIndex.target(ChatMode.AGENT))
+        // 2026-12-07 (web_fetch): core 12/18/27; extras unchanged at 3/6/6.
+        assertEquals("Ask: 12 core + 3", 15, ToolMetaIndex.target(ChatMode.ASK))
+        assertEquals("Edit: 18 core + 6", 24, ToolMetaIndex.target(ChatMode.EDIT))
+        assertEquals("Agent: 27 core + 6", 33, ToolMetaIndex.target(ChatMode.AGENT))
     }
 
     @Test

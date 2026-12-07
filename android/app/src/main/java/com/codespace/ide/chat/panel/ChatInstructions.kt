@@ -32,7 +32,7 @@ internal object ChatInstructions {
     // after delete_memory became core and the memory rule named it, which left 188 for memory
     // against the 400 the floor requires. The cap is raised rather than the rule trimmed because the
     // rule is what makes the tool reachable at all.
-    const val ASK_CAP = 6_700 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
+    const val ASK_CAP = 7_200 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
     const val AGENT_CAP = 12500
 
     fun capFor(mode: ChatMode): Int =

@@ -246,7 +246,11 @@ internal object ToolRegistry {
                 "egress that leaves the device, and the response is untrusted content.",
             schema = OBJ + ",\"required\":[\"url\"],\"properties\":{\"url\":{\"type\":\"string\"}," +
                 "\"headers\":{\"type\":\"string\"}}}",
-            modes = EXEC_MODES,
+            // 2026-12-07 (owner: "I want ask mode to be able to do research too"): Ask could search
+            // and could not open a result, so research stopped at a snippet list. Fetching is read
+            // only - it changes nothing on the device or in the project - and Ask already performs
+            // the same egress with web_search. The untrusted-content warning stays in the text.
+            modes = READ_ALL,
         ),
         ToolSpec(
             name = "web_search",

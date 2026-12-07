@@ -290,6 +290,9 @@ internal object ToolMetaIndex {
         // memory action, so it is core but its description says to read first and to name what it
         // removes; the approval path is unchanged.
         "delete_memory",
+        // 2026-12-07 (owner: research in Ask): searching without fetching is the half of research
+        // that produces confident wrong answers from snippets, so the pair travels together.
+        "web_fetch",
     )
     private val EDIT_CORE = ASK_CORE + listOf(
         "replace_string_in_file", "create_file", "multi_replace_string_in_file", "get_changed_files",
@@ -323,8 +326,9 @@ internal object ToolMetaIndex {
         // 2026-12-07 (same day, delete_memory): it is in ASK_CORE too now, so all three moved again
         // by one - 10/16/25 core became 11/17/26, and each target keeps its extras (Ask 3, Edit 6,
         // Agent 6).
-        ChatMode.ASK -> 14
-        ChatMode.EDIT -> 23
-        ChatMode.AGENT -> 32
+        // 2026-12-07 (web_fetch in ASK_CORE): core 12/18/27, so every target moved by one again.
+        ChatMode.ASK -> 15
+        ChatMode.EDIT -> 24
+        ChatMode.AGENT -> 33
     }
 }
