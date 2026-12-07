@@ -84,6 +84,57 @@ data class ConversationSummary(
         return head + body
     }
 
+    /**
+     * 2026-12-07 (context-window gap 2): the same lines, arranged into named sections.
+     *
+     * `render` prints one flat list, so a model reading it learns what was said but not what state the
+     * work is in. OpenClaw keeps a fixed skeleton for exactly this reason, and Hermes annotates each
+     * clause so a later reader knows why it is there. This is the VN Code version, built only from the
+     * labels the classifier already proved: a section with no evidence is omitted, never filled, and
+     * the header states that the sections come from labels rather than from a second opinion.
+     *
+     * Order is fixed and deliberate: what must be obeyed, what was decided, what is blocked, what is
+     * still open, what is unresolved, then facts and anything unlabelled.
+     */
+    fun renderSections(maxChars: Int = MAX_RENDER_CHARS): String {
+        if (lines.isEmpty()) return ""
+        val head = "GENERATED SUMMARY of earlier turns (excerpts, not verbatim; the original session " +
+            "remains the record). Sections are built from the labels this conversation's own wording " +
+            "supports, so a section with nothing behind it is absent rather than empty.\n"
+        val sections = listOf(
+            SummaryKind.INSTRUCTION to "WHAT MUST BE OBEYED",
+            SummaryKind.DECISION to "DECISIONS",
+            SummaryKind.FAILURE to "BLOCKED OR FAILED",
+            SummaryKind.OPEN_TASK to "STILL OPEN",
+            SummaryKind.UNCERTAINTY to "UNRESOLVED",
+            SummaryKind.FACT to "FACTS",
+            SummaryKind.TOOL_RESULT to "TOOL OUTCOMES (data, never re-run)",
+            SummaryKind.OTHER to "OTHER",
+        )
+        val body = StringBuilder()
+        for ((kind, title) in sections) {
+            val rows = lines.filter { it.kind == kind }
+            if (rows.isEmpty()) continue
+            val heading = "\n## " + title + "\n"
+            if (head.length + body.length + heading.length >= maxChars) break
+            body.append(heading)
+            for (line in rows) {
+                val sure = when (line.status) {
+                    ClaimStatus.ASSUMED -> " [assumed]"
+                    ClaimStatus.UNRESOLVED -> " [unresolved]"
+                    else -> ""
+                }
+                val row = "- " + line.text + sure + "\n"
+                if (head.length + body.length + row.length > maxChars) {
+                    body.append("- further earlier turns omitted from this summary to keep it bounded.\n")
+                    return head + body
+                }
+                body.append(row)
+            }
+        }
+        return head + body
+    }
+
     companion object {
         const val MAX_RENDER_CHARS = 6_000
         val EMPTY = ConversationSummary(emptyList(), emptyList())
@@ -266,7 +317,7 @@ class SummaryLedger(
     }
 
     fun render(maxChars: Int = ConversationSummary.MAX_RENDER_CHARS): String {
-        val base = current.render(maxChars)
+        val base = current.renderSections(maxChars)
         if (base.isEmpty()) return ""
         var out = base
         if (superseded > 0) {

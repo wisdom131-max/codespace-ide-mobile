@@ -2638,3 +2638,15 @@ write, because save_memory is destructive by the index's definition ("changes th
 and is the only such tool Ask may reach.
 
 Evidence: 4,470 unit tests, 0 failures locally. No APK, no device.
+
+### Context-window gap 2: the summary has sections, and only earned ones (2026-12-07)
+
+The flat excerpt list told a model what was said but not what state the work was in. `renderSections`
+arranges the same lines into a fixed order: what must be obeyed, decisions, blocked or failed, still
+open, unresolved, facts, tool outcomes, then anything unlabelled. A section appears only when a line
+of that kind exists, so nothing is invented to fill a heading, and the header says the sections come
+from the conversation's own labels rather than a second opinion. The bound still applies, and a cut
+render says it was cut. `SummaryLedger.render` now uses it, which is the path the provider receives.
+
+Evidence: 5 new tests in `SummarySkeletonTest`, the engine module's 732 tests pass, and the existing
+`render` is untouched so anything pinned against the flat form still holds.
