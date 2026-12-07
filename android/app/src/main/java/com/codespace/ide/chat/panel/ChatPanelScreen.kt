@@ -408,6 +408,8 @@ private fun ChatBody(
                                     label = it.label,
                                     detail = it.detail,
                                     ok = it.ok,
+                                    command = it.command,
+                                    output = it.output,
                                 )
                             }
                     }.getOrDefault(emptyList())

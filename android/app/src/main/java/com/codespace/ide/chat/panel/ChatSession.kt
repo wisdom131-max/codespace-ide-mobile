@@ -2669,8 +2669,14 @@ class ChatSession internal constructor(
                         // One retry, then the truth. A silent empty reply read as "it stopped".
                         if (emptyReplyRetries < 1) {
                             emptyReplyRetries++
+                            // 2026-12-07 (owner video, grey box): this is true for one request and
+                            // wrong as soon as the retry works, yet it stayed in the transcript as a
+                            // permanent grey card. It is process, not an outcome, so it is a work step
+                            // and lives in the turn's tree. The twice-in-a-row message below IS an
+                            // outcome the owner must act on, so that one keeps its card.
                             appendRow(ChatRowModel.InfoNote(
                                 "The model returned an empty reply for that step. Asking once more.",
+                                ChatRowModel.NoticeKind.WORK_STEP,
                             ))
                             attemptSend(
                                 cfg, slotName, EMPTY_REPLY_NUDGE, emptyList(), confirmOverBudget, gen,
@@ -3095,6 +3101,13 @@ class ChatSession internal constructor(
                                 turnId = lastTreeTurnId,
                                 label = AgentToolWire.stepLabel(call),
                                 detail = treeDetail,
+                                // 2026-12-07 (owner): what the step ran and what came back, so
+                                // expanding it shows the command and its output instead of a
+                                // restatement of the label. Excerpted and redacted at the store.
+                                command = com.codespace.ide.chat.ThinkingTreeStore.excerpt(
+                                    call.name + " " + call.argumentsJson,
+                                ),
+                                output = com.codespace.ide.chat.ThinkingTreeStore.excerpt(summary),
                                 ok = true,
                                 state = "DONE",
                                 atMs = System.currentTimeMillis(),

@@ -38,6 +38,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.font.FontFamily
 
 /**
  * VS CODE'S CONVERSATION PROGRESS, ported from their own stylesheets rather than approximated.
@@ -189,7 +195,10 @@ private fun StepRow(
     var open by remember(conversationKey, step.id) {
         mutableStateOf(store.isExpanded(conversationKey, step.id))
     }
-    val hasDetail = step.detail.isNotBlank()
+    // 2026-12-07 (owner): a step is worth expanding when there is something to read - the command it
+    // ran, what came back, or the row's own detail. Before this, a step whose output existed but
+    // whose detail restated the label had nothing to disclose.
+    val hasDetail = step.detail.isNotBlank() || step.command.isNotBlank() || step.output.isNotBlank()
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
@@ -219,11 +228,43 @@ private fun StepRow(
                     maxLines = if (open) 6 else 2,
                 )
                 if (open) {
-                    Text(
-                        text = step.detail,
-                        color = c.textSecondary.copy(alpha = 0.75f),
-                        fontSize = 11.sp,
-                    )
+                    if (step.detail.isNotBlank()) {
+                        Text(
+                            text = step.detail,
+                            color = c.textSecondary.copy(alpha = 0.75f),
+                            fontSize = 11.sp,
+                        )
+                    }
+                    // The command and its output, in the shape a terminal gives them: a prompt line,
+                    // then the answer in a surface block. Monospace so a command is not reflowed into
+                    // prose, and scrollable inside a bounded height so a long output cannot swallow
+                    // the conversation.
+                    if (step.command.isNotBlank()) {
+                        Text(
+                            text = "$ " + step.command,
+                            color = c.textSecondary.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                    if (step.output.isNotBlank()) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 3.dp)
+                                .heightIn(max = 180.dp)
+                                .background(c.surfaceAlt, RoundedCornerShape(8.dp))
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = step.output,
+                                color = c.textSecondary.copy(alpha = 0.8f),
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
                 }
             }
             if (hasDetail) {

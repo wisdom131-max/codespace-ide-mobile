@@ -91,7 +91,54 @@ object ThinkingTreeStore {
         val atMs: Long = 0L,
         /** True when the process ended while this step was still running. */
         val interrupted: Boolean = false,
+        /**
+         * 2026-12-07 (owner): "in yours you can see that it can also be expanded to see command and
+         * output, I'd like that in mine too". The step recorded what it was called and nothing it
+         * ran or received, so expanding it showed a restatement of the label.
+         *
+         * Both are excerpts, never the whole thing: [excerpt] bounds them and [redact] removes the
+         * shapes a credential takes before they touch disk. An unbounded output would make the tree
+         * file grow with every build log, and a raw one would persist a secret the tool happened to
+         * print.
+         */
+        val command: String = "",
+        val output: String = "",
     )
+
+    /** Longest excerpt kept for one field. Enough to read a command and its answer, not a log. */
+    internal const val EXCERPT_MAX = 1_200
+
+    private val SECRET_SHAPES = listOf(
+        Regex("""(?i)(sk-[A-Za-z0-9_-]{12,})"""),
+        Regex("""(?i)(ghp_[A-Za-z0-9]{20,})"""),
+        Regex("""(?i)(gho_[A-Za-z0-9]{20,})"""),
+        Regex("""(?i)(AKIA[0-9A-Z]{16})"""),
+        Regex("""(?i)(xox[baprs]-[A-Za-z0-9-]{10,})"""),
+        Regex("""(?i)(bearer\s+)[A-Za-z0-9._-]{16,}"""),
+        Regex("""(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s"',]{8,}"""),
+    )
+
+    /** Masks credential shapes. Called before anything is written, not only before it is drawn. */
+    internal fun redact(text: String): String {
+        var out = text
+        for (r in SECRET_SHAPES) {
+            out = r.replace(out) { m ->
+                // Keep the label of a "key=value" match, mask the value itself. A match with no
+                // captured prefix is masked whole.
+                val keep = m.groupValues.getOrNull(1).orEmpty()
+                if (keep.isNotEmpty() && !keep.last().isLetterOrDigit()) keep + "[redacted]" else "[redacted]"
+            }
+        }
+        return out
+    }
+
+    /** Redacted and bounded, with the cut stated rather than silent. */
+    internal fun excerpt(text: String, max: Int = EXCERPT_MAX): String {
+        val clean = redact(text).trim()
+        if (clean.length <= max) return clean
+        val dropped = clean.length - max
+        return clean.take(max) + "\n... " + dropped + " more characters not kept"
+    }
 
     /**
      * OWNER DIRECTIVE (2026-11-24): "I want a full wipe of the thinking tree". Every stored tree is
@@ -142,6 +189,9 @@ object ThinkingTreeStore {
                     turnId = o.optString("turnId", "").ifBlank { null },
                     label = o.optString("label", ""),
                     detail = o.optString("detail", ""),
+                    // Absent in trees written before 2026-12-07: an empty excerpt, not a crash.
+                    command = o.optString("command", ""),
+                    output = o.optString("output", ""),
                     // STAGE 11: an interrupted step is reported as UNKNOWN with ok=false, so no
                     // renderer can show it as running or as a success.
                     ok = if (interrupted) false else o.optBoolean("ok", true),
@@ -185,6 +235,8 @@ object ThinkingTreeStore {
             if (!s.turnId.isNullOrBlank()) o.put("turnId", s.turnId)
             o.put("label", s.label)
             o.put("detail", s.detail)
+            if (s.command.isNotBlank()) o.put("command", s.command)
+            if (s.output.isNotBlank()) o.put("output", s.output)
             o.put("ok", s.ok)
             o.put("state", s.state)
             o.put("atMs", s.atMs)

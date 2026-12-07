@@ -107,4 +107,44 @@ class ThinkingPlacementTest {
             .filterIsInstance<ChatRowModel.Thinking>()
         assertTrue(thinking.all { it.turnKey.isEmpty() })
     }
+
+    // 2026-12-07 (owner video): five turns, the first only a Checkpoint, drew as ONE block
+    // ("13 steps . Turn 1 ... Turn 5") because the lone-checkpoint turn made the run count and the
+    // group count disagree and the planner gave up.
+    @Test
+    fun `a turn that ran no tool does not break the pairing of the others`() {
+        val rows = listOf(
+            user("hi"), reply("a1"),
+            user("research"), work("Searching the web"), reply("a2"),
+            user("again"), work("Fetching a URL"), reply("a3"),
+        )
+        val stored = listOf(
+            step("c1", "t1", "Checkpoint"),
+            step("s2", "t2", "Searching the web"), step("c2", "t2", "Checkpoint"),
+            step("s3", "t3", "Fetching a URL"), step("c3", "t3", "Checkpoint"),
+        )
+        val sections = ThinkingPlacement.plan(rows, stored, running = false)
+        assertEquals("one section per turn that did work, not one merged block", 2, sections.size)
+        assertEquals("t2", sections[0].tree.first().turnId)
+        assertEquals("t3", sections[1].tree.first().turnId)
+    }
+
+    @Test
+    fun `a lone checkpoint turn is not given a work run it does not have`() {
+        val rows = listOf(user("hi"), reply("a1"))
+        val stored = listOf(step("c1", "t1", "Checkpoint"))
+        // No work notes anywhere, so there is nothing to anchor: the rows are untouched.
+        assertEquals(emptyList<ThinkingPlacement.Section>(), ThinkingPlacement.plan(rows, stored, running = false))
+    }
+
+    @Test
+    fun `a real mismatch still falls back to one section`() {
+        // The safety net is kept: two tool turns stored, one run in the transcript.
+        val rows = listOf(user("x"), work("Searching the web"), reply("a"))
+        val stored = listOf(
+            step("s1", "t1", "Searching the web"),
+            step("s2", "t2", "Fetching a URL"),
+        )
+        assertEquals(1, ThinkingPlacement.plan(rows, stored, running = false).size)
+    }
 }

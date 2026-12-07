@@ -140,4 +140,7 @@ data class TreeStep(
     val label: String,
     val detail: String = "",
     val ok: Boolean = true,
+    /** 2026-12-07 (owner): what the step ran, and what came back. Already bounded and redacted. */
+    val command: String = "",
+    val output: String = "",
 )

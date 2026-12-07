@@ -2758,3 +2758,23 @@ Consequences recorded: core sets 12 / 18 / 27 with targets 15 / 24 / 33, and Ask
 measured 6,698 against the 6,700 cap, leaving 2 characters for memory. `ASK_CAP` is now 7,200, which
 leaves 502 and clears the 400 floor. The untrusted-content warning stays in the tool's own
 description as well as the rule, and a test fails if Ask ever gains a writing or executing tool.
+
+### The tree stays with its turn, and a step shows its command and output (2026-12-07, owner video)
+
+The owner reported that an older turn's tree "moves downward to the new one". Cause: a turn that ran
+no tool stores one step, its Checkpoint, and leaves no work note in the transcript. Counting that
+turn as a group made the runs and the groups disagree, so `ThinkingPlacement` gave up and returned a
+single section containing every turn - the merged "13 steps . Turn 1 ... Turn 5" block. A
+checkpoint-only turn is no longer a group, so the turns that did work pair with their own runs, and
+the mismatch fallback is kept for a real drift.
+
+The stale notice "The model returned an empty reply for that step. Asking once more." was true for
+one request and wrong as soon as the retry worked, yet it stayed as a permanent grey card. It is a
+work step now and lives in the turn's tree. The twice-in-a-row message is an outcome the owner must
+act on, so it keeps its card, as do engine verdicts and the quota card.
+
+Steps also expand to show the command and its output, which they could not before: the stored step
+carried a label and a detail that restated it. `Step` and `TreeStep` gained `command` and `output`,
+filled from the call and its summary through `excerpt` and `redact` - bounded to 1,200 characters
+with the cut stated, and credential shapes masked before anything is written to disk. Trees written
+before this parse with both fields empty.

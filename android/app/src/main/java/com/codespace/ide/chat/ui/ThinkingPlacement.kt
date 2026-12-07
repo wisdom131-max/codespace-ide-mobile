@@ -19,6 +19,9 @@ package com.codespace.ide.chat.ui
  */
 internal object ThinkingPlacement {
 
+    /** The label the turn-end checkpoint is stored under (see ChatSession and TurnSnapshot). */
+    internal const val CHECKPOINT_STEP_LABEL = "Checkpoint"
+
     /** A tree to draw immediately before the row at [anchor]. */
     data class Section(val anchor: Int, val tree: List<TreeStep>)
 
@@ -63,8 +66,17 @@ internal object ThinkingPlacement {
         }
         if (runEnds.isEmpty()) return emptyList()
 
+        // 2026-12-07 (owner video): "my thinking tree ... does not behave like yours, mine is supposed
+        // to show like yours but it moves down to the next". A turn that ran no tool has stored ONE
+        // step, its Checkpoint, and no work note in the transcript. Counting that turn as a group
+        // made the runs and the groups disagree (5 turns, 3 runs), the pairing below gave up, and
+        // every turn collapsed into the single "13 steps . Turn 1 ... Turn 5" block in the video.
+        // A turn made only of its checkpoint has no run to pair with, so it is not a group here.
+        // It still renders: the live section and the fallback both carry the full stored list.
         val groups = ArrayList<List<TreeStep>>()
-        for ((_, turnSteps) in stored.groupBy { it.turnId }) groups.add(turnSteps)
+        for ((_, turnSteps) in stored.groupBy { it.turnId }) {
+            if (turnSteps.any { it.label != CHECKPOINT_STEP_LABEL }) groups.add(turnSteps)
+        }
 
         val finishedRuns = if (running) runEnds.dropLast(1) else runEnds
         val finishedGroups = if (running) groups.dropLast(1) else groups
