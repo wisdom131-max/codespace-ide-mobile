@@ -3030,6 +3030,36 @@ class ChatSession internal constructor(
                 // The completion gate reads this. A tool that returned is not a tool that worked:
                 // ToolResultCheck decides, so a "command not found" cannot pass as success.
                 lastToolFailed = !com.codespace.ide.agent.ToolResultCheck.check(call.name, out).successful
+                // 2026-12-14 (owner): the step was written at DISPATCH with ok = true and state
+                // DONE, so a failed call still drew a tick and the tree claimed work that did not
+                // happen. The same node is written again here with the real outcome: the store is
+                // idempotent by nodeId, so this updates that node instead of adding a second one.
+                val realOk = !lastToolFailed
+                appContext?.let { treeCtx ->
+                    runCatching {
+                        com.codespace.ide.chat.ThinkingTreeStore.append(
+                            treeCtx, projectId, conversationId,
+                            com.codespace.ide.chat.ThinkingTreeStore.Step(
+                                nodeId = "s" + turnStamp + "r" + toolRound + "c" + (idx + 1),
+                                turnId = turnTreeId.ifBlank { "t" + turnStamp },
+                                label = AgentToolWire.stepLabel(call),
+                                detail = CopilotPresentation.toolRow(
+                                    AgentToolWire.stepLabel(call),
+                                    if (realOk) com.codespace.ide.chat.provider.ToolOutcome.SUCCESS
+                                    else com.codespace.ide.chat.provider.ToolOutcome.FAILED,
+                                    AgentToolWire.firstLine(out),
+                                ).body,
+                                command = com.codespace.ide.chat.ThinkingTreeStore.excerpt(
+                                    call.name + " " + call.argumentsJson,
+                                ),
+                                output = com.codespace.ide.chat.ThinkingTreeStore.excerpt(out),
+                                ok = realOk,
+                                state = if (realOk) "DONE" else "FAILED",
+                                atMs = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                }
                 // P3.C: an attempted write is not a successful write. Read the target back and report
                 // only when the file does NOT hold what was asked for - a verified write is the
                 // expected case and does not need an activity row.
