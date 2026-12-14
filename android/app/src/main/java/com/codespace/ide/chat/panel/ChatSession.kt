@@ -260,6 +260,13 @@ class ChatSession internal constructor(
     private var toolRound = 0
 
     /**
+     * 2026-12-14 (owner): poll-only rounds are free in steps, not in tokens. Each one still goes
+     * back to the provider with the full prompt, so the wait between two of them is what decides
+     * how many prompts a slow build costs. Reset per turn, next to toolRound.
+     */
+    private var pollRoundsInTurn = 0
+
+    /**
      * STAGE 4 (2026-12-05): the turn's own stamp. The tree used to key a turn as "t" + toolRound,
      * and toolRound restarts at 0 for every turn, so turn 2's section carried turn 1's ids: a step
      * could overwrite an earlier step, and the checkpoint of one turn could attach to another. A
@@ -1246,6 +1253,7 @@ class ChatSession internal constructor(
         wsBlock.takeIf { it.isNotBlank() }?.let { turnContext.add(it) }
         failoverAttempts = 0
         toolRound = 0
+        pollRoundsInTurn = 0
         turnStamp = System.currentTimeMillis()
         turnTreeId = "t" + turnStamp
         keySlotsSeen.clear()
@@ -1733,6 +1741,7 @@ class ChatSession internal constructor(
         streamBuf.setLength(0)
         failoverAttempts = 0
         toolRound = 0
+        pollRoundsInTurn = 0
         turnStamp = System.currentTimeMillis()
         turnTreeId = "t" + turnStamp
         keySlotsSeen.clear()
@@ -2710,7 +2719,25 @@ class ChatSession internal constructor(
                     is ToolDecision.Refused -> appendRow(
                         ChatRowModel.InfoNote(decision.reason, ChatRowModel.NoticeKind.WORK_STEP),
                     )
-                    is ToolDecision.Run -> runTools(decision.calls, cfg, slotName, confirmOverBudget, gen)
+                    is ToolDecision.Run -> {
+                        val pollOnlyBatch = decision.calls.isNotEmpty() &&
+                            decision.calls.all { AgentToolWire.isPollTool(it.name) }
+                        if (pollOnlyBatch) pollRoundsInTurn++ else pollRoundsInTurn = 0
+                        runTools(decision.calls, cfg, slotName, confirmOverBudget, gen)
+                        // A poll costs no step but it does cost a whole prompt, so a stuck loop is
+                        // bounded here: the last result stays on screen, the turn ends truthfully,
+                        // and nothing claims the command stopped.
+                        if (pollOnlyBatch && PollBudget.exhausted(pollRoundsInTurn)) {
+                            appendRow(
+                                ChatRowModel.InfoNote(
+                                    PollBudget.EXHAUSTED_NOTE,
+                                    ChatRowModel.NoticeKind.WORK_STEP,
+                                ),
+                            )
+                            endStream(gen)
+                            return
+                        }
+                    }
                     is ToolDecision.Empty -> {
                         // One retry, then the truth. A silent empty reply read as "it stopped".
                         if (emptyReplyRetries < 1) {
