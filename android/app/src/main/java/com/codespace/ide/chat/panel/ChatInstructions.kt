@@ -32,8 +32,11 @@ internal object ChatInstructions {
     // after delete_memory became core and the memory rule named it, which left 188 for memory
     // against the 400 the floor requires. The cap is raised rather than the rule trimmed because the
     // rule is what makes the tool reachable at all.
-    const val ASK_CAP = 7_200 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
-    const val AGENT_CAP = 12500
+    const val ASK_CAP = 7_500 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
+    // 2026-12-14: measured, not assumed. With the connector rule in every mode the Agent fixed
+    // prompt is 12,173 chars, which left 327 for memory, below the 400 a block needs. Raised to
+    // 12,600 so the floor leaves 427. Edit measured 10,903 and Ask 6,691, both with room.
+    const val AGENT_CAP = 12600
 
     fun capFor(mode: ChatMode): Int =
         PromptBudget.capFor(mode, if (mode == ChatMode.ASK) ASK_CAP else AGENT_CAP)
@@ -88,6 +91,9 @@ internal object ChatInstructions {
         /** Plan/ledger/rules block. Empty = byte-identical to before. */
         blocks: String = "",
     ): String {
+        // 2026-12-14: a loaded tool is named and described here, and ChatSession now declares every
+        // loaded name on the wire, so "described but not callable" cannot happen. Fixing it on the
+        // declaration side rather than here keeps the prompt the model already relies on.
         val visible = offered.toSet() + loaded
         val total = ToolRegistry.exposedNames(mode).size
         // Everything that cannot be re-derived. The workspace block is appended below, after the
@@ -140,12 +146,19 @@ internal object ChatInstructions {
         // Agent whenever the workspace block grew. The workspace block is derived and already says
         // when it was cut; a remembered fact is curated and cannot be re-derived. So the workspace
         // block yields first and memory keeps a floor of its own.
+        // 2026-12-14: the branch below used to return "" when the workspace block could not be kept
+        // at all, so the model received a prompt with no project listing and no statement that one
+        // had been withheld (FactsPromptBudgetTest caught it once the connector rule grew the Agent
+        // prompt). The marker is now reserved alongside the memory floor, so the drop can say so
+        // without eating the facts, and the cut branch stops double-counting the marker.
+        val reserve = MEMORY_RESERVE + if (wsBlock.isEmpty()) 0 else WS_CUT.length
         val spare = capFor(mode) - essentials.length - reminder.length - blocks.length
         val wsKept = when {
             wsBlock.isEmpty() -> ""
-            wsBlock.length + 2 <= spare - MEMORY_RESERVE -> "\n\n" + wsBlock
-            spare - MEMORY_RESERVE - 2 <= 0 -> ""
-            else -> "\n\n" + wsBlock.take(spare - MEMORY_RESERVE - 2).trimEnd() + WS_CUT
+            wsBlock.length + 2 <= spare - reserve -> "\n\n" + wsBlock
+            spare - reserve - 2 <= 0 ->
+                if (spare >= WS_CUT.length + 2) "\n\n" + WS_CUT.trimStart() else ""
+            else -> "\n\n" + wsBlock.take(spare - reserve - 2).trimEnd() + WS_CUT
         }
         val base = essentials + wsKept
         val room = capFor(mode) - base.length - reminder.length - blocks.length

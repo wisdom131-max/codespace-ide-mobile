@@ -190,9 +190,18 @@ class ToolRelevanceTest {
 /** L4: loading is capped, mode-checked, idempotent and observable. */
 class ToolLoadoutTest {
 
+    /**
+     * 2026-12-14 (owner): the loaded set now lives for the session, so a test cannot rely on a new
+     * message to wipe it. This is the explicit reset the loadout offers for exactly that.
+     */
+    private fun fresh(mode: ChatMode) {
+        ToolLoadout.resetToDefault()
+        ToolLoadout.beginTask(mode)
+    }
+
     @Test
     fun loadingMakesAToolAVailableAndBumpsTheVersion() {
-        ToolLoadout.beginTask(ChatMode.AGENT)
+        fresh(ChatMode.AGENT)
         val before = ToolLoadout.version()
         val r = ToolLoadout.load(ChatMode.AGENT, listOf("git_stash"))
         assertTrue(r.accepted.contains("git_stash"))
@@ -202,7 +211,7 @@ class ToolLoadoutTest {
 
     @Test
     fun loadingTheSameToolTwiceDoesNotGrowTheSet() {
-        ToolLoadout.beginTask(ChatMode.AGENT)
+        fresh(ChatMode.AGENT)
         ToolLoadout.load(ChatMode.AGENT, listOf("checksum", "checksum"))
         ToolLoadout.load(ChatMode.AGENT, listOf("checksum"))
         assertEquals(1, ToolLoadout.extra().size)
@@ -210,7 +219,7 @@ class ToolLoadoutTest {
 
     @Test
     fun loadingIsRefusedOutsideTheMode() {
-        ToolLoadout.beginTask(ChatMode.ASK)
+        fresh(ChatMode.ASK)
         val r = ToolLoadout.load(ChatMode.ASK, listOf("run_command", "git_commit_push"))
         assertTrue(r.rejected.contains("run_command"))
         assertFalse(ToolLoadout.extra().contains("run_command"))
@@ -218,7 +227,7 @@ class ToolLoadoutTest {
 
     @Test
     fun hiddenToolsCannotBeLoadedEvenByExactName() {
-        ToolLoadout.beginTask(ChatMode.AGENT)
+        fresh(ChatMode.AGENT)
         val r = ToolLoadout.load(ChatMode.AGENT, listOf("run_vscode_command", "get_vscode_api"))
         assertEquals(2, r.rejected.size)
         assertTrue(ToolLoadout.extra().isEmpty())
@@ -226,7 +235,7 @@ class ToolLoadoutTest {
 
     @Test
     fun theCapIsEnforcedAndSaidOutLoud() {
-        ToolLoadout.beginTask(ChatMode.AGENT)
+        fresh(ChatMode.AGENT)
         val pool = ToolRegistry.exposedNames(ChatMode.AGENT).filter { it !in ToolMetaIndex.core(ChatMode.AGENT) }
         val r = ToolLoadout.load(ChatMode.AGENT, pool)
         assertTrue(r.accepted.size <= ToolLoadout.MAX_EXTRA)
@@ -235,16 +244,20 @@ class ToolLoadoutTest {
     }
 
     @Test
-    fun aNewUserMessageClearsTheLoadout() {
-        ToolLoadout.beginTask(ChatMode.AGENT)
+    fun aLoadedToolSurvivesTheSessionAndDropsOnAnUnrelatedTask() {
+        fresh(ChatMode.AGENT)
         ToolLoadout.load(ChatMode.AGENT, listOf("checksum"))
-        ToolLoadout.beginTask(ChatMode.AGENT)
-        assertTrue(ToolLoadout.extra().isEmpty())
+        // A related follow-up keeps it: the work that needed it may still be running.
+        ToolLoadout.beginTask(ChatMode.AGENT, "verify the checksum of the download")
+        assertTrue("a related message must keep the load", ToolLoadout.extra().contains("checksum"))
+        // An unrelated task resets to the default offer.
+        ToolLoadout.beginTask(ChatMode.AGENT, "post this update in slack")
+        assertTrue("an unrelated task must reset the load", ToolLoadout.extra().isEmpty())
     }
 
     @Test
     fun anUnknownNameIsRejectedNotLoaded() {
-        ToolLoadout.beginTask(ChatMode.AGENT)
+        fresh(ChatMode.AGENT)
         val r = ToolLoadout.load(ChatMode.AGENT, listOf("definitely_not_a_tool"))
         assertTrue(r.rejected.contains("definitely_not_a_tool"))
     }

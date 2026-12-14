@@ -21,11 +21,13 @@ import org.junit.Test
  */
 class FactsPromptBudgetTest {
 
-    private val askCap = 7_200 // 2026-12-07: ChatInstructions.ASK_CAP, raised with delete_memory in every mode (measured 6,212 fixed prompt, 488 left for memory). PromptBudget.ASK_FLOOR / ChatInstructions.ASK_CAP: fixed prompt plus room for memory
+    // 2026-12-14: ChatInstructions.ASK_CAP, raised to 7,500 when the connector rule joined every
+    // mode's instruction (measured fixed prompt 7,095, so the floor still leaves 405 for memory).
+    private val askCap = 7_500
 
     /** Below this the memory block is not a block: it is a truncated fragment or nothing. */
     private val MIN_MEMORY_ROOM = 400
-    private val agentCap = 12500
+    private val agentCap = 12_600 // 2026-12-14: measured, see ChatInstructions.AGENT_CAP
 
     @Before
     fun freshTask() {
@@ -222,9 +224,21 @@ class FactsPromptBudgetTest {
         ToolLoadout.load(mode, listOf("git_stash"))
         val after = prompt(mode, "build and test", memory)
         assertEquals("the loaded tool must be defined exactly once", 1, definitionsOf(after, "git_stash"))
-        assertTrue(after.contains("What you remember"))
         println("[facts] agent continuation with memory = " + after.length)
-        assertTrue("continuation prompt is " + after.length, after.length < agentCap)
+        // 2026-12-14: this case builds the TEXT protocol to count definitions, and that protocol
+        // inlines full schemas that production never sends (see the note above `productionPrompt`).
+        // Measuring it against the production cap is the coupling this file already retired once,
+        // so the budget is measured on the prompt production actually sends.
+        val production = ChatInstructions.build(
+            mode, true, ToolOffer.plan(mode, "build and test").names, "", "",
+            ToolLoadout.extra(), memory, nativeToolWire = true,
+        )
+        // 2026-12-14: the facts assertion moved here with the budget. In the text protocol a loaded
+        // tool inlines its full schema, which production never sends, and that inflation was eating
+        // the memory block. The contract is about what is actually sent: the facts survive, and the
+        // prompt fits.
+        assertTrue("production continuation lost the facts", production.contains("What you remember"))
+        assertTrue("production continuation prompt is " + production.length, production.length < agentCap)
     }
 
     @Test

@@ -71,6 +71,26 @@ internal object ToolRelevance {
     /** A coarse task kind. It exists to make the offer explainable, not to replace scoring. */
     enum class TaskKind { DISCOVER, COMPARE, MODIFY, GIT, RESEARCH, TEST, EXPLAIN, UNKNOWN }
 
+    /**
+     * 2026-12-14 (owner): "I could ask 'read my mail' he should know what to do", and the same for
+     * every other connector without naming one. These are the plain words people use for the
+     * services the Connectors Hub carries, and each resolves to the trio that lists, requests and
+     * calls a connector. Before this, "mail" scored zero on all three, so the connector tools never
+     * reached the offer and the copilot reported that they "weren't loaded".
+     *
+     * Deliberately narrow. Words that also describe ordinary work are left out ("message", "chat",
+     * "drive" as a verb, "photo" as a file), because a false positive here costs a real tool its
+     * slot. The service noun has to mean the service.
+     */
+    private val CONNECTOR_TOOLS: List<String> =
+        listOf("list_connectors", "use_connector", "request_connector")
+
+    private val SERVICE_SYNONYMS: Map<String, List<String>> = listOf(
+        "mail", "email", "inbox", "gmail", "outlook", "calendar", "sheets", "spreadsheet",
+        "slack", "notion", "jira", "trello", "asana", "contacts", "whatsapp", "telegram",
+        "discord", "linkedin", "dropbox", "onedrive",
+    ).associateWith { CONNECTOR_TOOLS }
+
     fun kindOf(request: String): TaskKind {
         val t = request.lowercase()
         fun has(vararg w: String) = w.any { t.contains(it) }
@@ -95,7 +115,7 @@ internal object ToolRelevance {
         val words = ToolMetaIndex.tokens(t).filter { it.length > 2 }.toSet()
         var s = 0
         if (t.contains(spec.name.lowercase())) s += 60
-        SYNONYMS.forEach { (word, tools) ->
+        (SYNONYMS.entries + SERVICE_SYNONYMS.entries).forEach { (word, tools) ->
             if (t.contains(word) && tools.contains(spec.name)) s += 40
         }
         s += meta.keywords.count { k -> words.any { w -> k.contains(w) || w.contains(k) } } * 10
@@ -172,7 +192,12 @@ internal object ToolOffer {
         // offered + loaded) while the request carried no schema for it, because the offer never
         // re-admitted it. Loaded tools are offered again here; the target below still bounds how
         // much RELEVANCE can add on top.
-        picked.addAll(ToolLoadout.extra().filter { it in exposed })
+        // Loaded tools are carried, but the offer still respects the target: a set larger than the
+        // cap is the same token problem the cap exists to prevent. Core always fits (27 < 33 in the
+        // widest mode), so the room left over is what loaded tools may use.
+        picked.addAll(
+            ToolLoadout.extra().filter { it in exposed }.take(maxOf(0, target - core.size)),
+        )
         var added = 0
         val ranked = ToolRelevance.rank(mode, request, exclude = picked)
         for (name in ranked) {
