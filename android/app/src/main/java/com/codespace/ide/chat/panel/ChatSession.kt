@@ -1133,8 +1133,14 @@ class ChatSession internal constructor(
         // PROJECT EIGHT 8.20: hoisted so the instruction can know whether the schemas are already
         // on the wire. Built once per send; advertising and documenting must agree.
         val nativeDeclarations = if (toolPlan.sendTools) {
+            // 2026-12-14 (owner): "he saw the tools was able to list them/find them but wasn't able
+            // to call them". The prompt names the loaded set (ChatInstructions: visible = offered +
+            // loaded) while this filter kept declarations to offer.names, so a loaded tool was
+            // described with no schema behind it and the call came back as an unknown tool. Anything
+            // the instruction names is declared here. Bounded by ToolLoadout.MAX_EXTRA.
+            val declared = offer.names.toSet() + ToolLoadout.extra()
             ToolRegistry.exposed(mode)
-                .filter { it.name in offer.names }
+                .filter { it.name in declared }
                 .map {
                     com.codespace.ide.engine.ToolDeclaration(
                         name = it.name,
