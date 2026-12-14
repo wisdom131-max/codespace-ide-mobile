@@ -236,7 +236,17 @@ object AgentConnectorManager {
                     "Got the sign-in link but couldn't open a browser automatically: ${e.message}\n$authUrl"
                 }
             },
-            onFailure = { e -> "Couldn't start connecting ${DISPLAY_NAMES[service]}: ${e.message}" },
+            onFailure = { e ->
+                // 2026-12-14 (owner): a timeout must say what actually happened, and the retry that
+                // already ran must be visible, so "it timed out" is not mistaken for a dead service.
+                if (e is com.codespace.ide.data.ConnectorsUnreachable) {
+                    "Couldn't reach the connector service for ${DISPLAY_NAMES[service]} after two " +
+                        "attempts (${e.message}). This is a network or backend problem, not your " +
+                        "account: check the connection and try Connect again. Nothing was connected."
+                } else {
+                    "Couldn't start connecting ${DISPLAY_NAMES[service]}: ${e.message}"
+                }
+            },
         )
     }
 

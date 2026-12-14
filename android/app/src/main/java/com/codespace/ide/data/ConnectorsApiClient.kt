@@ -54,9 +54,20 @@ object ConnectorsApiClient {
         val tokenHint: String? = null,
     )
 
+    /**
+     * 2026-12-14 (owner): "I don't want it to timeout at first, I want it to be always available".
+     * The auth-URL call is the FIRST thing a Connect tap does, against a backend that may be cold,
+     * so 15s connect and 20s read was a cold-start coin toss on a mobile network. Bounds are now
+     * generous, a transient failure is retried once (see [ConnectorsRetry]), and the URL is never
+     * cached: an OAuth state/PKCE pair expires, so a cached link would fail later instead of sooner.
+     */
+
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     private val JSON = "application/json; charset=utf-8".toMediaType()
@@ -70,8 +81,32 @@ object ConnectorsApiClient {
      * the new pair to SecureTokenStore, and retry the original request.
      * context == null skips refresh (callers without a Context keep old behavior).
      */
+    /**
+     * One retry for a transient GET failure, with a short backoff. This is what makes a cold backend
+     * stop being a timeout on the first tap: the second attempt usually lands on a warm instance.
+     */
+    private fun executeRetrying(request: Request): okhttp3.Response {
+        var attempt = 0
+        val isGet = request.method == "GET"
+        while (true) {
+            attempt++
+            try {
+                val resp = client.newCall(request).execute()
+                if (ConnectorsRetry.shouldRetry(attempt, isGet, resp.code, false)) {
+                    resp.close()
+                    Thread.sleep(ConnectorsRetry.BACKOFF_MS * attempt)
+                    continue
+                }
+                return resp
+            } catch (io: java.io.IOException) {
+                if (!ConnectorsRetry.shouldRetry(attempt, isGet, null, true)) throw ConnectorsUnreachable(io)
+                Thread.sleep(ConnectorsRetry.BACKOFF_MS * attempt)
+            }
+        }
+    }
+
     private fun executeWithRefresh(context: Context?, accessToken: String, request: Request): okhttp3.Response {
-        val first = client.newCall(request).execute()
+        val first = executeRetrying(request)
         if (first.code != 401 || context == null) return first
         first.close()
         var newAccess: String? = null
@@ -221,3 +256,27 @@ object ConnectorsApiClient {
         }
     }
 }
+
+/**
+ * The retry rule, separated from the client so it is asserted without a server.
+ *
+ * One retry, GET only, and only for a transient failure: a connection error, a timeout, or
+ * 502/503/504. A POST is never retried blind, because repeating a side effect whose answer was lost
+ * is exactly what the uncertainty rule forbids.
+ */
+internal object ConnectorsRetry {
+    const val MAX_ATTEMPTS = 2
+    const val BACKOFF_MS = 700L
+
+    fun shouldRetry(attempt: Int, isGet: Boolean, code: Int?, ioFailure: Boolean): Boolean {
+        if (!isGet) return false
+        if (attempt >= MAX_ATTEMPTS) return false
+        if (ioFailure) return true
+        return code == 502 || code == 503 || code == 504
+    }
+}
+
+/** A connection that produced no answer, said plainly instead of surfacing as a bare timeout. */
+class ConnectorsUnreachable(cause: Throwable) : java.io.IOException(
+    "the connector service did not answer (" + (cause.message ?: "no response") + ")", cause,
+)
