@@ -508,12 +508,12 @@ private fun ChatBody(
                 // Read the purpose BEFORE the card id: the manager hands both back once.
                 val cardPurpose = com.codespace.ide.agent.AgentConnectorManager.consumePendingConnectPurpose()
                 com.codespace.ide.agent.AgentConnectorManager.consumePendingConnectCard()?.let { svc ->
-                    // OWNER REPORT (2026-11-23): "he doesn't bring up the panel until I ask him to".
-                    // The card was shown but the setup panel waited for a tap. The panel IS the
-                    // answer to "this needs your permission", so it opens now, with the card kept
-                    // underneath for context.
+                    // OWNER INSTRUCTION (2026-12-14): "instead of one popping up 2 did... I want the
+                    // one with connect and reject". The 2026-11-23 behaviour opened the setup panel
+                    // at the same time as the card, which drew two surfaces for one request. The card
+                    // is the request; Connect on it opens setup (`onConnect` below), and Reject ends
+                    // it. Only the card is raised here.
                     connectCard = svc
-                    setupService = svc
                     connectorManageMode =
                         cardPurpose == com.codespace.ide.agent.AgentConnectorManager.PURPOSE_PERMISSIONS
                 }
