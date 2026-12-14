@@ -94,6 +94,14 @@ object AgentConnectorManager {
     @Volatile private var pendingConnectPurpose: String? = null
 
     /** The label the chat card shows. Falls back to the raw id, capitalised, never to blank. */
+    /**
+     * 2026-12-14 (owner): "cover all connectors comprehensively". The card reads its title from the
+     * display map and silently falls back to the raw id, so a service with no entry looked fine while
+     * nobody had chosen its name. This makes that explicit, and the coverage test asserts it for
+     * every service in the registry.
+     */
+    fun hasExplicitName(service: String): Boolean = DISPLAY_NAMES.containsKey(service)
+
     fun displayNameFor(service: String): String =
         DISPLAY_NAMES[service] ?: service.replaceFirstChar { it.uppercase() }
 
