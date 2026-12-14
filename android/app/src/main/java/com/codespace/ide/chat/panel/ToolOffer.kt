@@ -159,6 +159,48 @@ internal object ToolRelevance {
  * The note is user-visible, because an offer that cannot be explained is indistinguishable from a
  * bug when a tool "goes missing".
  */
+/**
+ * 2026-12-14 (owner): "I could ask: we're going to be doing only research for this task so let's get
+ * to it; he could be able to drop off core tools and other unrelevant tools", with the tools back to
+ * normal afterwards.
+ *
+ * Narrowed on purpose. Nothing is deleted: a focused message OFFERS fewer tools, and every
+ * mode-allowed tool can still be loaded with tool_search, so a task that turns out to need one
+ * cannot be blocked by the narrowing. The offer is recomputed for every message, so the next message
+ * is back to the mode's normal set without any restore step to get wrong.
+ */
+internal object ToolFocus {
+
+    enum class Kind { NONE, RESEARCH }
+
+    private val RESEARCH_PHRASES = listOf(
+        "only research", "research only", "just research", "research for this task",
+        "only be doing research", "no code changes", "read only task",
+    )
+
+    /** Kept whatever the focus: the load path and memory are needed even in a narrowed message. */
+    private val ALWAYS = setOf(
+        "tool_search", "save_memory", "read_memory", "delete_memory", "memory_search",
+    )
+
+    private val RESEARCH_CATEGORIES = setOf(
+        ToolCategory.WEB, ToolCategory.SEARCH, ToolCategory.FILES, ToolCategory.MEMORY,
+        ToolCategory.CONNECTORS,
+    )
+
+    fun detect(request: String): Kind {
+        val t = request.lowercase()
+        return if (RESEARCH_PHRASES.any { t.contains(it) }) Kind.RESEARCH else Kind.NONE
+    }
+
+    fun allows(kind: Kind, name: String): Boolean {
+        if (kind == Kind.NONE) return true
+        if (name in ALWAYS) return true
+        val spec = ToolRegistry.spec(name) ?: return true
+        return ToolMetaIndex.metaFor(spec).category in RESEARCH_CATEGORIES
+    }
+}
+
 internal object ToolOffer {
 
     /** How many zero-scoring core names a named match may displace. Small on purpose. */
@@ -175,7 +217,9 @@ internal object ToolOffer {
     fun plan(mode: ChatMode, request: String, enabled: Boolean = true): Plan {
         val exposed = ToolRegistry.exposed(mode).map { it.name }
         if (!enabled) return Plan(exposed, null, exposed.size)
+        val focus = ToolFocus.detect(request)
         val core = ToolMetaIndex.core(mode).filter { it in exposed }
+            .filter { ToolFocus.allows(focus, it) }
         // 2026-12-04: this comment described targets of 10/16/25, one above each core set, and
         // said the contract was asserted by DynamicToolsTest. Both had gone stale. The owner raised
         // the targets on 2026-12-03 so relevance can admit more than one request-specific tool, and
@@ -219,7 +263,11 @@ internal object ToolOffer {
                 (if (added > 0) " (" + added + " matched your request)" else "") +
                 "; the rest can be loaded with tool_search."
         } else null
-        val note = listOfNotNull(base, gap.takeIf { it.isNotBlank() }).joinToString("; ").ifBlank { null }
+        val focusNote = if (focus == ToolFocus.Kind.NONE) null else
+            "Focused offer for this message: " + names.size + " tools. Every mode-allowed tool can " +
+                "still be loaded with tool_search, and the next message is back to the normal set."
+        val note = listOfNotNull(base, gap.takeIf { it.isNotBlank() }, focusNote)
+            .joinToString("; ").ifBlank { null }
         return Plan(names, note, exposed.size)
     }
 }
