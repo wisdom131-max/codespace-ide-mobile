@@ -39,4 +39,14 @@ class KeySlotFallbackTest {
         val slots = listOf(slot("gemini", "ai_GEMINI_2", hasKey = false))
         assertNull(KeySlotFallback.pick(slots, "gemini", "ai_GEMINI"))
     }
+
+    @Test
+    fun theSendNamesTheSlotThatSuppliedTheKey() {
+        assertEquals("the named slot wins when it holds the key",
+            "ai_GEMINI", KeySlotFallback.usedSlot("sk-live", "ai_GEMINI", null))
+        assertEquals("a repaired send must not keep reporting the stale slot",
+            "ai_GEMINI_2", KeySlotFallback.usedSlot(null, "ai_GEMINI", "ai_GEMINI_2"))
+        assertEquals("no repair and no key still names what was read",
+            "ai_GEMINI", KeySlotFallback.usedSlot("", "ai_GEMINI", null))
+    }
 }

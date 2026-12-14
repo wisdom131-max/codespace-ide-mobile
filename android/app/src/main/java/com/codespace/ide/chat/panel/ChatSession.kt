@@ -1083,6 +1083,10 @@ class ChatSession internal constructor(
         }
         val key = namedKey?.takeIf { it.isNotBlank() }
             ?: spareSlot?.let { keyFor(it) }?.takeIf { it.isNotBlank() }
+        // The slot the key actually came from travels onward, not the stale one the selection named.
+        val slotUsed: String = com.codespace.ide.chat.keys.KeySlotFallback.usedSlot(
+            namedKey, effectiveSlot, spareSlot,
+        ) ?: effectiveSlot
         if (needsKey && key.isNullOrBlank()) {
             // P0-1: this is the LOCAL case and it must never look like a provider rejection.
             // It names the slot that was read, so a misattributed slot is visible immediately.
@@ -1192,7 +1196,7 @@ class ChatSession internal constructor(
             // Capability row, not a guess: newer OpenAI reasoning models refuse max_tokens.
             maxTokensField = com.codespace.ide.engine.MaxTokensField.forModel(
                 sel.providerId, liveBaseUrl, sel.modelId),
-            keySlotName = effectiveSlot,   // P0-1: the NAME travels with the config, never the value
+            keySlotName = slotUsed,   // P0-1: the NAME travels with the config, never the value
             reasoningBudget = reasoningBudget,
             // WP5: the send budget scales with the model's context window (estimate);
             // WP7: the user override replaces the bundled row (estimate either way).
@@ -1245,11 +1249,11 @@ class ChatSession internal constructor(
         turnStamp = System.currentTimeMillis()
         turnTreeId = "t" + turnStamp
         keySlotsSeen.clear()
-        keySlotsSeen.add(effectiveSlot)
+        keySlotsSeen.add(slotUsed)
         // P0-1 debug line: which slot answered, MEMORY-ONLY, name only. This is the line that
         // tells a misattributed slot apart from a provider rejection in one glance.
         com.codespace.ide.diagnostics.AppOutputLog.log(
-            "[keys] send: provider=" + sel.providerId + " slot=" + effectiveSlot +
+            "[keys] send: provider=" + sel.providerId + " slot=" + slotUsed +
                 " keyPresent=" + !key.isNullOrBlank() + " model=" + sel.modelId, "info")
         // WP8: staged attachments ride THIS send (and its failover retries).
         // Retry / Send anyway REUSE the staged copies; history keeps text

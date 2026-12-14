@@ -257,6 +257,14 @@ class StoredCredentialsReader(
  * key is known to be missing is not a candidate.
  */
 object KeySlotFallback {
+    /**
+     * 2026-12-14 (owner): after a repair the send still reported the STALE slot name in its request
+     * config and its diagnostics, so the log said "slot X" while the key came from Y. This names the
+     * slot that actually supplied the key.
+     */
+    fun usedSlot(namedKey: String?, effectiveSlot: String?, spareSlot: String?): String? =
+        if (!namedKey.isNullOrBlank()) effectiveSlot else (spareSlot ?: effectiveSlot)
+
     fun pick(slots: List<StoredKeySlot>, providerId: String, excludeSlot: String?): String? =
         slots.firstOrNull {
             it.providerId == providerId && it.hasKey && it.slotName != excludeSlot
