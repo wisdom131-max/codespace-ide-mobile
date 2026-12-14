@@ -544,6 +544,15 @@ private fun ChatBody(
                 onDone = { message ->
                     setupService = null
                     notice = message
+                    // 2026-12-14 (owner): a finished sign-in is an invitation for the copilot to
+                    // continue, not a notice to read. Only success starts a turn.
+                    if (com.codespace.ide.chat.panel.ConnectorCompletion.isConnected(message)) {
+                        session.send(
+                            com.codespace.ide.chat.panel.ConnectorCompletion.turnFor(
+                                com.codespace.ide.agent.AgentConnectorManager.displayNameFor(svc),
+                            ),
+                        )
+                    }
                 },
                 onCancel = { setupService = null },
             )

@@ -205,3 +205,30 @@ internal fun ConnectorSetupInline(
         }
     }
 }
+
+/**
+ * 2026-12-14 (owner): "when I'm done signing in it redirects me back to the app and notifies the
+ * copilot that I'm done signing in and he can now continue, or if I didn't ask for a specific task
+ * he asks me what I'd like to use the connected connector for and list what he can do with it".
+ *
+ * The sign-in already returns to the app; what was missing is the turn. A completion is reported as
+ * a user-voice message so the copilot picks the work back up instead of the panel showing a notice
+ * nobody reads. Both rules live in the message: continue a named task, or ask and list.
+ */
+internal object ConnectorCompletion {
+
+    /** The success wording the setup panel emits. A failure must never start a turn. */
+    const val CONNECTED_SUFFIX = " connected."
+
+    fun isConnected(message: String): Boolean {
+        val t = message.trim()
+        // "Gmail is already connected." ends with the same words but is not a fresh sign-in, and
+        // starting a turn for it would repeat work the owner did not do.
+        return t.endsWith(CONNECTED_SUFFIX) && !t.contains("already connected")
+    }
+
+    fun turnFor(displayName: String): String =
+        "I finished signing in to " + displayName + ". If I asked you for something that needs it, " +
+            "carry that on now. If I did not name a task, ask me what I want to use it for and list " +
+            "the actions its tools allow, so I choose from what is actually possible."
+}
