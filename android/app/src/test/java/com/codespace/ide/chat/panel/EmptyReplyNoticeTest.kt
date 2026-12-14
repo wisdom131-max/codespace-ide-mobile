@@ -53,9 +53,13 @@ class EmptyReplyNoticeTest {
     fun theTreeTurnIdIsTheMessageStampNotTheToolRound() {
         // 2026-12-07 (owner): a round in the id split one message into several stored turns.
         val text = source()
-        val at = text.indexOf("lastTreeTurnId = \"t\"")
-        assertTrue("the assignment must exist", at > 0)
+        // 2026-12-14: the id is captured at send time now, not by whichever tool ran last, so the
+        // guard follows the assignment to its new home and additionally pins that the stale
+        // session-wide variable is gone.
+        val at = text.indexOf("turnTreeId = \"t\" + turnStamp")
+        assertTrue("the turn id must be captured when the message is sent", at > 0)
         val line = text.substring(at, text.indexOf('\n', at))
         assertFalse("the tree turn id must not carry the tool round: " + line, line.contains("toolRound"))
+        assertFalse("no step may be attributed by a session-wide variable", text.contains("lastTreeTurnId"))
     }
 }

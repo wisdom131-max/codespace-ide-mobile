@@ -115,8 +115,13 @@ class ThinkingTreeStoreTest {
             ThinkingTreeStore.appendTo(root, "p1", "c1", step("n" + i))
         }
         val loaded = ThinkingTreeStore.loadFrom(root, "p1", "c1")
-        assertEquals(ThinkingTreeStore.MAX_STEPS, loaded.size)
-        assertEquals("n" + (ThinkingTreeStore.MAX_STEPS + 24), loaded.last().nodeId)
+        // 2026-12-14: pruning drops a whole turn, so the store can sit BELOW the cap rather than
+        // exactly on it - the previous assertion demanded exact equality, which only held while
+        // single steps were dropped from the front and turns were left holding fragments.
+        assertTrue("storage stays bounded: " + loaded.size, loaded.size <= ThinkingTreeStore.MAX_STEPS)
+        assertEquals("the newest step is kept", "n" + (ThinkingTreeStore.MAX_STEPS + 24), loaded.last().nodeId)
+        val byTurn = loaded.groupBy { it.turnId }
+        assertTrue("no turn may survive as a fragment", byTurn.values.all { it.isNotEmpty() })
     }
 
     @Test

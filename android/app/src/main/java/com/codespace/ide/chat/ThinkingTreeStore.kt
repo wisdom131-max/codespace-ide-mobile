@@ -226,7 +226,12 @@ object ThinkingTreeStore {
             // less than it did.
             while (existing.size > MAX_STEPS) {
                 val oldestTurn = existing.first().turnId
-                existing.removeAll { it.turnId == oldestTurn }
+                // A step with no turn cannot be pruned with a turn, and treating every such step as
+                // one group would delete the whole store in a single pass (ThinkingTreeStoreTest
+                // "storage is bounded and keeps the newest steps" caught exactly that). Grouped
+                // steps go with their turn; ungrouped ones go one at a time.
+                if (oldestTurn.isNullOrBlank()) existing.removeAt(0)
+                else existing.removeAll { it.turnId == oldestTurn }
             }
         }
         return writeTo(root, projectId, conversationId, existing)
