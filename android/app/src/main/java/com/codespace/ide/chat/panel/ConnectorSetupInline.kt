@@ -135,7 +135,7 @@ internal fun ConnectorSetupInline(
                 )
                 if (error != null) Text(error ?: "", color = colors.error, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel", fontSize = 12.sp) }
+                    TextButton(onClick = onCancel, enabled = !busy) { Text("Reject", fontSize = 12.sp) }
                     TextButton(
                         enabled = !busy && pat.isNotBlank(),
                         onClick = {
@@ -166,7 +166,7 @@ internal fun ConnectorSetupInline(
                 )
                 if (error != null) Text(error ?: "", color = colors.error, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel", fontSize = 12.sp) }
+                    TextButton(onClick = onCancel, enabled = !busy) { Text("Reject", fontSize = 12.sp) }
                     TextButton(
                         enabled = !busy,
                         onClick = {
@@ -199,7 +199,7 @@ internal fun ConnectorSetupInline(
                                 )
                             }
                         },
-                    ) { Text(if (busy) "Opening..." else "Open sign-in page", fontSize = 12.sp) }
+                    ) { Text(if (busy) "Connecting..." else "Connect", fontSize = 12.sp) }
                 }
             }
         }
