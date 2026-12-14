@@ -248,3 +248,17 @@ class StoredCredentialsReader(
 
     companion object { private const val TAG = "StoredCreds" }
 }
+
+/**
+ * 2026-12-14 (owner): "this No key found stuff is a lie and it showed up even though the key was
+ * configured". The send read one slot and treated a blank there as an absent key. This is the rule
+ * that decides whether the same provider holds a key somewhere else, kept pure so it is asserted
+ * without a device: first slot wins, the slot already read is never offered back, and a slot whose
+ * key is known to be missing is not a candidate.
+ */
+object KeySlotFallback {
+    fun pick(slots: List<StoredKeySlot>, providerId: String, excludeSlot: String?): String? =
+        slots.firstOrNull {
+            it.providerId == providerId && it.hasKey && it.slotName != excludeSlot
+        }?.slotName
+}

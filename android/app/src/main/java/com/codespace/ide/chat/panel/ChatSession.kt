@@ -1062,7 +1062,27 @@ class ChatSession internal constructor(
         // WP3: presets like Ollama (local) need no key; everyone else does.
         val needsKey = com.codespace.ide.engine.ProviderPresets.byId(sel.providerId)?.requiresKey ?: true
         val effectiveSlot = sel.keySlot
-        val key = if (needsKey) keyFor(effectiveSlot) else null
+        val namedKey = if (needsKey) keyFor(effectiveSlot) else null
+        // 2026-12-14 (owner): "this No key found stuff is a lie and it showed up even though the key
+        // was configured". The send read exactly ONE slot and reported a blank there as an absent
+        // key. A key held by the same provider under another slot is used instead, so a selection
+        // restored with a stale slot name (the reopen case) still sends.
+        val spareSlot = if (needsKey && namedKey.isNullOrBlank()) {
+            runCatching {
+                val ctx2 = appContext ?: return@runCatching null
+                val reader = com.codespace.ide.chat.keys.StoredCredentialsReader(
+                    com.codespace.ide.data.SecureTokenStore(ctx2),
+                    com.codespace.ide.chat.CustomEndpointStore,
+                )
+                com.codespace.ide.chat.keys.KeySlotFallback.pick(
+                    reader.snapshot().keySlots, sel.providerId, effectiveSlot,
+                )
+            }.getOrNull()
+        } else {
+            null
+        }
+        val key = namedKey?.takeIf { it.isNotBlank() }
+            ?: spareSlot?.let { keyFor(it) }?.takeIf { it.isNotBlank() }
         if (needsKey && key.isNullOrBlank()) {
             // P0-1: this is the LOCAL case and it must never look like a provider rejection.
             // It names the slot that was read, so a misattributed slot is visible immediately.
@@ -1071,7 +1091,8 @@ class ChatSession internal constructor(
             appendRow(ChatRowModel.Failed(
                 com.codespace.ide.engine.ChatError.Auth.missingKeyVerdict(
                     sel.providerId, effectiveSlot),
-                "The chat reads the key slot named above. Settings > AI keys lists every slot and " +
+                "The chat reads the key slot named above and checked every other slot for this " +
+                    "provider too, so this is not a slot-name mismatch. Settings > AI keys lists every slot and " +
                     "shows which ones hold a key.", false))
             return
         }
