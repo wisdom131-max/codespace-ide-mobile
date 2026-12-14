@@ -1732,6 +1732,9 @@ class ChatSession internal constructor(
         turnStamp = System.currentTimeMillis()
         turnTreeId = "t" + turnStamp
         keySlotsSeen.clear()
+        // 2026-12-14 (owner): a cleared conversation must not carry the old session's failures into
+        // the new one's prompt, or the copilot would refuse work it never attempted here.
+        FailureLedger.clear()
         lastStaged = emptyList()
         pendingAttachments.value = emptyList()
         // MEMORY CONTINUITY: the rows are the visible half of a clear; the engine holds the
@@ -2344,7 +2347,7 @@ class ChatSession internal constructor(
             mode, sendTools, offered, wsBlock,
             if (mcpHint.isBlank()) mcpDocs else mcpDocs + "\n\n" + mcpHint,
             loaded, memory, nativeToolWire,
-            listOf(blocks, checkpointBlock, identityBlock)
+            listOf(blocks, checkpointBlock, identityBlock, FailureLedger.digest())
                 .filter { it.isNotBlank() }.joinToString("\n\n"),
         )
         // PROJECT EIGHT 8.3 (catalog B1): the agent had no clock, so "what time is it", "today" and
@@ -3059,7 +3062,12 @@ class ChatSession internal constructor(
                 val call = calls[idx]
                 // The completion gate reads this. A tool that returned is not a tool that worked:
                 // ToolResultCheck decides, so a "command not found" cannot pass as success.
-                lastToolFailed = !com.codespace.ide.agent.ToolResultCheck.check(call.name, out).successful
+                val verdict = com.codespace.ide.agent.ToolResultCheck.check(call.name, out)
+                lastToolFailed = !verdict.successful
+                // 2026-12-14 (owner): universal self-awareness. A failed call is remembered beyond
+                // this turn, with the check's own short cause, so a later turn cannot re-issue it as
+                // if it had never been tried.
+                if (!verdict.successful) FailureLedger.record(call.name, verdict.reason)
                 // 2026-12-14 (owner): the step was written at DISPATCH with ok = true and state
                 // DONE, so a failed call still drew a tick and the tree claimed work that did not
                 // happen. The same node is written again here with the real outcome: the store is
