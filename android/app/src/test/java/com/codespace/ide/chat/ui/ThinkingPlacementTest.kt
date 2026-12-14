@@ -212,4 +212,32 @@ class ThinkingPlacementTest {
         assertEquals("a step with no turn id is not drawn as live", emptyList<TreeStep>(),
             ThinkingPlacement.liveTurn(listOf(step("x", "", "Working"))))
     }
+
+    @Test
+    fun `a message sent mid-turn does not steal the tree`() {
+        // 2026-12-14 (owner): "are you done" was sent while the turn was still working, and the tree
+        // went back to the message before it. The section belongs to the reply, not to whichever user
+        // row happens to sit in the middle of the work.
+        val rows = listOf(
+            user("get my latest mail"),
+            work("ran one"),
+            user("are you done"),
+            work("ran two"),
+            reply("I could not finish that"),
+        )
+        val plan = ThinkingPlacement.plan(rows, listOf(step("n1", "t1", "ran one")), running = false)
+        assertEquals(1, plan.size)
+        assertEquals("the section anchors above the reply, not above the mid-turn message",
+            4, plan[0].anchor)
+    }
+
+    @Test
+    fun `a turn with no reply still anchors before the next message`() {
+        // The failed-turn case the older rule was written for: nothing to anchor to but the next
+        // user message, and the work must stay above it rather than sliding to the end of the chat.
+        val rows = listOf(user("first"), work("ran one"), user("second"))
+        val plan = ThinkingPlacement.plan(rows, listOf(step("n1", "t1", "ran one")), running = false)
+        assertEquals(1, plan.size)
+        assertEquals(2, plan[0].anchor)
+    }
 }

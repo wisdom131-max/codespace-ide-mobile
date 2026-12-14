@@ -50,15 +50,26 @@ internal object ThinkingPlacement {
     }
 
     /** Where a turn's section belongs: before that turn's reply, or at the end when it has none. */
+    /**
+     * Where this turn's section belongs: the reply that answers its work.
+     *
+     * 2026-12-14 (owner): "the thinking tree went back the message before are you done instead of
+     * being with are you done". A message sent WHILE a turn is running becomes a user row in the
+     * middle of that turn's work, and returning the first user row anchored the section above it, so
+     * the tree read as belonging to the earlier message. The reply is the anchor now; a user row is
+     * only the fallback for a turn that produced no reply at all, which is the failed-turn case the
+     * old rule was written for.
+     */
     private fun anchorFor(rows: List<ChatRowModel>, runEnd: Int): Int {
         var i = runEnd
+        var firstUser = -1
         while (i < rows.size) {
             val row = rows[i]
             if (row is ChatRowModel.AssistantStream) return i
-            if (row is ChatRowModel.User) return i
+            if (row is ChatRowModel.User && firstUser < 0) firstUser = i
             i++
         }
-        return rows.size
+        return if (firstUser >= 0) firstUser else rows.size
     }
 
     /**
