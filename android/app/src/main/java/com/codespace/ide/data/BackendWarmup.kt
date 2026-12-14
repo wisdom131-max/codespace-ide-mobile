@@ -45,18 +45,22 @@ object BackendWarmup {
         .build()
 
     /**
-     * The rule, pure: ping only when the app is visible, there is a network, and the last ping is
-     * old enough. A ping is never attempted while the app is in the background, so this cannot
-     * burn the owner's data behind their back.
+     * The rule, pure: ping whenever there is a network and the last ping is old enough.
+     *
+     * 2026-12-14 (owner): "It still should be able to ping/work in the background because I built
+     * the app to be able to hold up in the background just like Termux and that's how I want it."
+     * An earlier version stopped the loop when no activity was on screen. That is now removed on
+     * purpose: the process staying alive is the app's own design (TerminalService is a foreground
+     * service), so a backgrounded VN Code must keep the backend awake exactly as a foregrounded one
+     * does. The network check stays - pinging with no connection would only burn battery.
      */
     fun shouldPing(
         lastPingMs: Long,
         nowMs: Long,
-        appVisible: Boolean,
         hasNetwork: Boolean,
         intervalMs: Long = INTERVAL_MS,
     ): Boolean {
-        if (!appVisible || !hasNetwork) return false
+        if (!hasNetwork) return false
         if (lastPingMs <= 0L) return true
         val wait = intervalMs.coerceAtLeast(MIN_INTERVAL_MS)
         return nowMs - lastPingMs >= wait
@@ -64,20 +68,30 @@ object BackendWarmup {
 
     /** Start the loop once; calling it again is a no-op, so a resume cannot stack loops. */
     @Synchronized
-    fun start(isVisible: () -> Boolean, hasNetwork: () -> Boolean) {
+    fun start(hasNetwork: () -> Boolean) {
         if (job?.isActive == true) return
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         job = scope.launch {
             var lastPing = 0L
             while (isActive) {
                 val now = System.currentTimeMillis()
-                if (shouldPing(lastPing, now, isVisible(), hasNetwork())) {
+                if (shouldPing(lastPing, now, hasNetwork())) {
                     ping()
                     lastPing = System.currentTimeMillis()
                 }
                 delay(60_000L)
             }
         }
+    }
+
+    /**
+     * Ping straight away if there is a network. Called when the app returns to the screen, so a
+     * process that was frozen by Doze while backgrounded does not leave the backend cold until the
+     * next scheduled tick. Safe to call as often as a resume happens: the ping is a bare HEAD.
+     */
+    fun pingNow(hasNetwork: () -> Boolean) {
+        if (!hasNetwork()) return
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { ping() }
     }
 
     fun stop() {

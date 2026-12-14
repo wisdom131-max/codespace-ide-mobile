@@ -50,18 +50,29 @@ class CodeSpaceApplication : Application(), Configuration.Provider {
         try {
             val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
                 as? android.net.ConnectivityManager
-            com.codespace.ide.data.BackendWarmup.start(
-                isVisible = { visibleActivities > 0 },
-                hasNetwork = {
-                    val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-                    caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-                },
-            )
+            val hasNetwork = {
+                val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+                caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            }
+            // 2026-12-14 (owner): no visibility gate. The app is built to hold up in the background
+            // like Termux, so the warmup keeps running whenever the process is alive and online.
+            com.codespace.ide.data.BackendWarmup.start(hasNetwork = hasNetwork)
         } catch (_: Throwable) { /* a warmup must never block startup */ }
-        // The warmup must stop when the app leaves the screen: a background app that keeps waking a
-        // server is spending the owner's data for nothing.
+        // A resume is the one moment worth an immediate ping: Doze can freeze the loop while the app
+        // is backgrounded, so coming back to the screen refreshes liveness instead of waiting for the
+        // next tick. This is not a gate - the loop keeps running in the background too.
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: android.app.Activity) { visibleActivities++ }
+            override fun onActivityStarted(activity: android.app.Activity) {
+                visibleActivities++
+                try {
+                    val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+                        as? android.net.ConnectivityManager
+                    com.codespace.ide.data.BackendWarmup.pingNow {
+                        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+                        caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                    }
+                } catch (_: Throwable) { /* never blocks a resume */ }
+            }
             override fun onActivityStopped(activity: android.app.Activity) {
                 if (visibleActivities > 0) visibleActivities--
             }
