@@ -55,20 +55,16 @@ internal object ChatInstructions {
      * The model is told that its list is partial, so "I have no tool for that" becomes "I can look
      * for one". Only emitted when something was actually withheld.
      */
-    fun toolsetLine(sendTools: Boolean, visible: Int, total: Int): String {
+    fun toolsetLine(sendTools: Boolean, visible: Int, total: Int, loaded: Int = 0): String {
         if (!sendTools) return ""
-        val line = if (visible >= total)
-            "\nTool set for this task: all " + visible + " mode-allowed tools are described below."
-        else
-            "\nTool set for this task: " + visible + " of " + total +
-                " mode-allowed tools are described below. The rest exist and can be loaded."
-        // OWNER REPORT (2026-12-04): asked how many tools it had loaded, the copilot answered with
-        // the design targets (30, 12, 21) instead of its own list. Nothing in the prompt said its
-        // count out loud - the line only appeared when something was withheld - while the project
-        // notes it can read do state the targets. The line is now always emitted, states the exact
-        // number, and names itself as the answer to that question.
-        return line + " If the owner asks how many tools you have, answer from this line, " +
-            "not from project notes.\n"
+        // 2026-12-14 (owner): "when I asked the copilot how many tools are available he told me the
+        // full one... I need the copilot to tell you the tools already loaded when asked, not the
+        // full one, because the full one is the cap". The line carries the offer, how many of those
+        // the model loaded itself, and the mode total, and names the offer as the answer.
+        val loadedPart = if (loaded > 0) " (" + loaded + " loaded with tool_search)" else ""
+        return "\nTool set for this task: " + visible + " tools are described below" + loadedPart +
+            ", out of " + total + " the mode allows. The rest load with tool_search. When asked how " +
+            "many you have, answer from this line, never with the mode total."
     }
 
     /**
@@ -109,7 +105,7 @@ internal object ChatInstructions {
                 (if (nativeToolWire) AgentToolWire.compactNames(visible)
                  else AgentToolWire.protocol(mode, visible)) +
                 "\n\n" + AgentToolWire.doneInstruction()) +
-            toolsetLine(sendTools, visible.size, total) +
+            toolsetLine(sendTools, visible.size, total, loaded.size) +
             // OWNER REPORT (2026-11-23): "the copilot might think he doesn't have it and don't ever
             // use it without me asking". Recovery is not a tool and never was - it is an automatic
             // wrapper around EVERY tool call (AgentTools.withRecovery), so it cannot be missing from
