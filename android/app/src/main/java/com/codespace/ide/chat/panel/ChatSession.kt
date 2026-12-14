@@ -1213,6 +1213,7 @@ class ChatSession internal constructor(
         failoverAttempts = 0
         toolRound = 0
         turnStamp = System.currentTimeMillis()
+        turnTreeId = "t" + turnStamp
         keySlotsSeen.clear()
         keySlotsSeen.add(effectiveSlot)
         // P0-1 debug line: which slot answered, MEMORY-ONLY, name only. This is the line that
@@ -1699,6 +1700,7 @@ class ChatSession internal constructor(
         failoverAttempts = 0
         toolRound = 0
         turnStamp = System.currentTimeMillis()
+        turnTreeId = "t" + turnStamp
         keySlotsSeen.clear()
         lastStaged = emptyList()
         pendingAttachments.value = emptyList()
@@ -1854,7 +1856,14 @@ class ChatSession internal constructor(
      * id the tree already grouped that turn's steps by. Set whenever a step is appended; blank
      * means the turn ran no tools, and the checkpoint then gets a turn of its own.
      */
-    private var lastTreeTurnId: String = ""
+    /**
+     * 2026-12-14 (owner: "the tree from the chat before the recent disappears and merges to the new
+     * tree"): this used to be assigned when a TOOL ran, so a turn that ran none left the previous
+     * turn's id in place and its checkpoint was filed under the older turn. The id is now captured
+     * when the message is sent, so every step and the checkpoint of one message share one id and no
+     * turn can adopt another's work.
+     */
+    private var turnTreeId: String = ""
 
     /**
      * The request currently in flight, so a double tap cannot spend it twice.
@@ -1920,7 +1929,7 @@ class ChatSession internal constructor(
                 // turn's steps, so it lands inside the section that turn already owns. A turn that
                 // ran no tools has no section yet, and gets one for the checkpoint alone.
                 val detail = checkpointTreeDetail(cp.state, cp.blockers)
-                val turnId = lastTreeTurnId.ifBlank { cp.turnId }
+                val turnId = turnTreeId.ifBlank { cp.turnId }
                 com.codespace.ide.chat.ThinkingTreeStore.append(
                     ctx, projectId, conversationId,
                     com.codespace.ide.chat.ThinkingTreeStore.Step(
@@ -3100,12 +3109,12 @@ class ChatSession internal constructor(
                         // ThinkingPlacement fell back to a single merged section, and every older turn
                         // slid into the newest one. A turn is a user message: the stamp alone. The NODE
                         // id above keeps the round, so two steps in different rounds never collide.
-                        lastTreeTurnId = "t" + turnStamp
+                        turnTreeId = turnTreeId.ifBlank { "t" + turnStamp }
                         com.codespace.ide.chat.ThinkingTreeStore.append(
                             ctx, projectId, conversationId,
                             com.codespace.ide.chat.ThinkingTreeStore.Step(
                                 nodeId = treeNodeId,
-                                turnId = lastTreeTurnId,
+                                turnId = turnTreeId,
                                 label = AgentToolWire.stepLabel(call),
                                 detail = treeDetail,
                                 // 2026-12-07 (owner): what the step ran and what came back, so
