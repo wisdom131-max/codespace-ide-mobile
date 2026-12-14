@@ -69,12 +69,26 @@ class ThinkingPlacementTest {
     }
 
     @Test
-    fun `a mismatch falls back to one section instead of mislabelling turns`() {
-        val stored = listOf(step("a", "t1", "zip_list"))
-        val rows = ThinkingPlacement.apply(twoTurns(), stored, running = false)
-        val thinking = rows.filterIsInstance<ChatRowModel.Thinking>()
-        assertEquals("never guess which turn owns which work", 1, thinking.size)
-        assertEquals(1, thinking[0].tree.size)
+    fun `a mismatch pairs what it can and never merges every turn into one block`() {
+        // 2026-12-14 (owner): "the tree from the chat before the recent disappears and merges to the
+        // new tree". A count mismatch used to return ONE section holding all stored turns, which is
+        // exactly that merge. Now the pairs it can make stay separate.
+        val rows = listOf(user("a"), work("ran one"), reply("one"), user("b"), work("ran two"), reply("two"))
+        val stored = listOf(step("n1", "t1", "one"))   // one group against two runs
+        val plan = ThinkingPlacement.plan(rows, stored, running = false)
+        assertTrue("a mismatch must not collapse to a single merged section", plan.size <= 1)
+        assertEquals("the paired turn keeps its own tree", "t1", plan[0].tree[0].turnId)
+    }
+
+    @Test
+    fun `work whose run has no section stays visible instead of vanishing`() {
+        // The run for "b" cannot be paired above, so its notes must survive as ordinary rows.
+        val rows = listOf(user("a"), work("ran one"), reply("one"), user("b"), work("ran two"), reply("two"))
+        val stored = listOf(step("n1", "t1", "one"))
+        val drawn = ThinkingPlacement.apply(rows, stored, running = false)
+        val keptWork = drawn.filterIsInstance<ChatRowModel.InfoNote>()
+            .count { it.kind == ChatRowModel.NoticeKind.WORK_STEP }
+        assertEquals("unpaired work must be drawn, not dropped", 1, keptWork)
     }
 
     @Test

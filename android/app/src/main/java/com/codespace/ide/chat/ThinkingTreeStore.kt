@@ -221,7 +221,13 @@ object ThinkingTreeStore {
             existing[at] = step
         } else {
             existing.add(step)
-            while (existing.size > MAX_STEPS) existing.removeAt(0)
+            // 2026-12-14: prune a whole turn, oldest first. Dropping single steps from the front
+            // left the oldest turn holding a fragment of its work, which reads as a turn that did
+            // less than it did.
+            while (existing.size > MAX_STEPS) {
+                val oldestTurn = existing.first().turnId
+                existing.removeAll { it.turnId == oldestTurn }
+            }
         }
         return writeTo(root, projectId, conversationId, existing)
     }

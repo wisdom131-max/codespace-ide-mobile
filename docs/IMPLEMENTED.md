@@ -2793,3 +2793,6 @@ steps in different rounds cannot collide, and the checkpoint already shared the 
 `lastTreeTurnId`. Nothing parses the id; snapshot and revert key on the checkpoint's own turn id.
 Trees stored under the old form keep their per-round ids and still render, because the planner's
 fallback is unchanged. Unit-tested only; not device-tested.
+
+| 2026-12-14 | Tree turn attribution: `turnTreeId` is captured when the message is sent (both send sites) instead of when a tool happens to run. `lastTreeTurnId` is gone. A no-tool turn's checkpoint was being filed under the previous turn's id, which is what moved one turn's tree into another. |
+| 2026-12-14 | Tree robustness: a plan mismatch now pairs the turns it can and leaves unpaired work as ordinary rows instead of merging every turn into one block; pruning drops a whole turn rather than the oldest steps, so no turn keeps a fragment; `running` left the expansion `remember` keys so a section no longer snaps shut when the turn finishes. |

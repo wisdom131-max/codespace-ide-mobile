@@ -25,6 +25,19 @@ internal object ThinkingPlacement {
     /** A tree to draw immediately before the row at [anchor]. */
     data class Section(val anchor: Int, val tree: List<TreeStep>)
 
+    /**
+     * True when the run of work notes containing [index] ends at a row some section is anchored to.
+     * A run whose reply produced no section keeps its notes as ordinary rows.
+     */
+    private fun runIsCovered(rows: List<ChatRowModel>, index: Int, anchors: Set<Int>): Boolean {
+        var i = index
+        while (i < rows.size) {
+            if (!isWork(rows[i])) return anchors.contains(i)
+            i++
+        }
+        return false
+    }
+
     /** True for the notes the tree owns: tool work, not app notices. */
     private fun isWork(row: ChatRowModel): Boolean =
         row is ChatRowModel.InfoNote && row.kind == ChatRowModel.NoticeKind.WORK_STEP
@@ -83,11 +96,15 @@ internal object ThinkingPlacement {
 
         // Only pair them when the counts agree: a mismatch means the transcript and the store have
         // drifted apart, and guessing which turn owns which run would mislabel the work.
-        if (finishedRuns.size != finishedGroups.size) {
-            val anchor = anchorFor(rows, runEnds.last())
-            return if (anchor >= 0) listOf(Section(anchor, stored)) else emptyList()
+        // 2026-12-14 (owner: the old tree "merges to the new tree"): a mismatch used to return ONE
+        // section holding every stored turn, which is the merge the owner reported. The turns that
+        // can be paired are still paired in order; a run with no partner is left as loose rows by
+        // apply(), so a count drift costs a section, never the whole history.
+        val pairs = minOf(finishedRuns.size, finishedGroups.size)
+        return (0 until pairs).mapNotNull { k ->
+            val anchor = anchorFor(rows, finishedRuns[k])
+            if (anchor >= 0) Section(anchor, finishedGroups[k]) else null
         }
-        return finishedRuns.mapIndexed { k, end -> Section(anchorFor(rows, end), finishedGroups[k]) }
     }
 
     /**
@@ -96,6 +113,10 @@ internal object ThinkingPlacement {
      */
     fun apply(rows: List<ChatRowModel>, stored: List<TreeStep>, running: Boolean, seconds: Int = 0): List<ChatRowModel> {
         val sections = plan(rows, stored, running).sortedBy { it.anchor }
+        // A work note is only removed when a section is anchored at the reply that ends its run.
+        // Otherwise the note stays as a plain row: losing the work entirely is worse than showing
+        // it twice, and the planner can decline to pair a run.
+        val covered = sections.map { it.anchor }.toHashSet()
         val out = ArrayList<ChatRowModel>(rows.size + sections.size)
         var s = 0
         for (index in rows.indices) {
@@ -112,8 +133,8 @@ internal object ThinkingPlacement {
             }
             val row = rows[index]
             // The work notes belong to a tree now; drawing them again is the grey box the owner
-            // asked to be rid of.
-            if (isWork(row)) continue
+            // asked to be rid of - but only where a tree exists to hold them.
+            if (isWork(row) && runIsCovered(rows, index, covered)) continue
             out.add(row)
         }
         while (s < sections.size) {

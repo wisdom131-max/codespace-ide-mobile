@@ -85,7 +85,9 @@ internal fun ThinkingTreeSection(
     val part = turnKey.ifBlank { ROOT_TURN }
     // A finished turn opens CLOSED; the live one opens so the work is visible while it happens.
     // An explicit tap is remembered per turn and wins over this default from then on.
-    var expanded by remember(conversationKey, part, running) {
+    // 2026-12-14: `running` is NOT a key. It flipped when the turn finished and re-initialised
+    // this state, so a section the reader had opened snapped shut at completion.
+    var expanded by remember(conversationKey, part) {
         mutableStateOf(store.isExpanded(conversationKey, part, default = running))
     }
 
