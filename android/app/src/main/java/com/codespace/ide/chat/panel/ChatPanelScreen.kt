@@ -448,7 +448,11 @@ private fun ChatBody(
                     val thinkingRow = ChatRowModel.Thinking(
                         thinkingSeconds,
                         steps = liveSteps,
-                        tree = if (state.streaming) emptyList() else storedSteps,
+                        // The live turn renders from stored steps too, so a step looks the same
+                        // while it runs and after the turn closes.
+                        tree = if (state.streaming) {
+                            com.codespace.ide.chat.ui.ThinkingPlacement.liveTurn(storedSteps)
+                        } else storedSteps,
                         liveLabel = liveLabel,
                         running = state.streaming,
                     )

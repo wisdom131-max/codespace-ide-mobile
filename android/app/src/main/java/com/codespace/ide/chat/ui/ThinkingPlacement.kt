@@ -108,6 +108,18 @@ internal object ThinkingPlacement {
     }
 
     /**
+     * 2026-12-14 (owner): a step changed shape when a turn ended. The live section drew row TEXT
+     * while a finished section drew stored steps, so the command and output appeared only after the
+     * turn closed - and because the renderer reads `tree`, not `steps`, the live section was a
+     * header with no steps at all. The turn in flight is the last turn the store knows about, and
+     * it now renders from the same steps as every finished turn.
+     */
+    fun liveTurn(stored: List<TreeStep>): List<TreeStep> {
+        val turn = stored.lastOrNull()?.turnId.orEmpty()
+        return if (turn.isBlank()) emptyList() else stored.filter { it.turnId == turn }
+    }
+
+    /**
      * The rows to draw: the transcript, with each finished turn's section inserted before its reply
      * and the loose work notes removed, because the tree now carries them.
      */

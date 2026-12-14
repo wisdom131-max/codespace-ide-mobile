@@ -198,4 +198,18 @@ class ThinkingPlacementTest {
         val whileRunning = ThinkingPlacement.plan(rows, stored, running = true)
         assertEquals("the finished turn must not move when the next one starts", finished, whileRunning)
     }
+
+    @Test
+    fun `the turn in flight renders from the same steps as a finished one`() {
+        val stored = listOf(
+            step("a1", "tA", "Searching"), step("a2", "tA", "Checkpoint"),
+            step("b1", "tB", "Fetching"),
+        )
+        val live = ThinkingPlacement.liveTurn(stored)
+        assertEquals("only the newest turn is live", listOf("b1"), live.map { it.id })
+        assertEquals("no stored steps means no live tree", emptyList<TreeStep>(),
+            ThinkingPlacement.liveTurn(emptyList()))
+        assertEquals("a step with no turn id is not drawn as live", emptyList<TreeStep>(),
+            ThinkingPlacement.liveTurn(listOf(step("x", "", "Working"))))
+    }
 }
