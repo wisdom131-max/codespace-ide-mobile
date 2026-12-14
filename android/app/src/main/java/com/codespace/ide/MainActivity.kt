@@ -76,6 +76,9 @@ class MainActivity : FragmentActivity() {
 
         // Advisor 1a (2026-10-15): cold-vs-resume breadcrumb.
         com.codespace.ide.diagnostics.CrumbLog.logActivityCreate(savedInstanceState != null)
+        // 2026-12-14 (owner): one system prompt for the battery-optimisation exemption, so the
+        // keep-alive survives Doze. Asked once; a refusal is final and never repeated.
+        com.codespace.ide.data.BatteryExemption.askOnce(this)
         // P7-3 Safe mode: record this launch attempt. If the app has crashed
         // 3+ times in a row (each launch ended within 60s), isSafeMode() returns true.
         WorkspaceManager.recordLaunch(this)

@@ -513,6 +513,10 @@ private fun ChatBody(
                     // at the same time as the card, which drew two surfaces for one request. The card
                     // is the request; Connect on it opens setup (`onConnect` below), and Reject ends
                     // it. Only the card is raised here.
+                    // 2026-12-14 (owner): "remove the second surface that still mounts". Setting the
+                    // card now clears the setup panel in the same breath, so the two can never be on
+                    // screen together no matter which path raised them.
+                    setupService = null
                     connectCard = svc
                     connectorManageMode =
                         cardPurpose == com.codespace.ide.agent.AgentConnectorManager.PURPOSE_PERMISSIONS
