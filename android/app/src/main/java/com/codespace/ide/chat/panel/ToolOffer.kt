@@ -167,6 +167,12 @@ internal object ToolOffer {
         // ToolMetaIndex.target rather than from this comment.
         val target = ToolMetaIndex.target(mode)
         val picked = LinkedHashSet(core)
+        // 2026-12-14 (owner): "he saw the tools was able to list them/find them but wasn't able to
+        // call them". A tool loaded earlier in the session was named in the instruction (visible =
+        // offered + loaded) while the request carried no schema for it, because the offer never
+        // re-admitted it. Loaded tools are offered again here; the target below still bounds how
+        // much RELEVANCE can add on top.
+        picked.addAll(ToolLoadout.extra().filter { it in exposed })
         var added = 0
         val ranked = ToolRelevance.rank(mode, request, exclude = picked)
         for (name in ranked) {

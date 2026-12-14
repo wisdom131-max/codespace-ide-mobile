@@ -1116,7 +1116,10 @@ class ChatSession internal constructor(
         }
         // L2/L4 (owner approval 2026-11-11): a fresh task starts with a lean offer. The loadout is
         // per TASK, so tools discovered for the previous message are not silently still there.
-        ToolLoadout.beginTask(mode)
+        // 2026-12-14 (owner): the loaded set lives for the SESSION (one conversation) and is
+        // trimmed only when this message has moved to an unrelated task.
+        ToolLoadout.beginSession(conversationId)
+        ToolLoadout.beginTask(mode, userText)
         val offer = ToolOffer.plan(mode, userText)
         // 2026-11-11: the offer note does NOT become a chat row. One note per message is noise the
         // user learns to ignore; the toolset line lives in the instruction (below), and every load
