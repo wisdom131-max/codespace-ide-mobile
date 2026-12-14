@@ -33,7 +33,10 @@ class ActionLedgerWiringTest {
         )
         assertTrue(
             "the gate decides whether approval was needed",
-            text.contains("AgentFlowGate.requiresForcedApproval(name)"),
+            // 2026-12-14: the gate now also sees the call's arguments, so a connector read is not
+            // forced like a write. The guard is that the DECISION comes from the gate, not that the
+            // gate was asked a narrower question.
+            text.contains("AgentFlowGate.requiresForcedApproval(name, args.toString())"),
         )
     }
 

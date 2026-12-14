@@ -69,7 +69,20 @@ object AgentFlowGate {
      * lives here rather than in one call site: a caller can be rewritten, the gate cannot forget.
      */
     fun requiresForcedApproval(toolName: String): Boolean =
-        toolName == "use_connector" ||
+        requiresForcedApproval(toolName, null)
+
+    /**
+     * 2026-12-14 (owner): "do both". The forced rule above treats every connector call as an
+     * egress that must ask, which is right for a write and wrong for a read: asking the same
+     * question of `GET /messages` every single time is what made consent meaningless and the
+     * card noise. A read still goes through the gate and can still be declined - it is simply
+     * not forced, so the session allow and the permission level can apply to it.
+     *
+     * Everything else keeps the old answer exactly: service_write and mcp_* are always forced,
+     * and any use_connector whose method is not a read (or is missing) is forced too.
+     */
+    fun requiresForcedApproval(toolName: String, argumentsJson: String?): Boolean =
+        (toolName == "use_connector" && !ConnectorConsent.isReadOnly(connectorMethod(argumentsJson))) ||
             // P3/Item 32: service_write changes something on someone else's server with a credential
             // the user stored. AUTO_ALL is a convenience setting, not consent for that, and "Always
             // allow" is not either - the same reasoning as the connector rule above.
@@ -80,6 +93,12 @@ object AgentFlowGate {
             // for a remote one, and AUTO_ALL was silently granting it: the mcp_ namespace was
             // exempted in ChatPermissionStore and then never forced here.
             toolName.startsWith("mcp_")
+
+    /** The method a use_connector call actually asked for, or null when it named none. */
+    private fun connectorMethod(argumentsJson: String?): String? =
+        Regex("\"method\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+            .find(argumentsJson ?: "")
+            ?.groupValues?.get(1)
 
     /**
      * The gate's decision as a PURE function, so the policy is asserted without Android prefs.

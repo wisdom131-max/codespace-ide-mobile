@@ -37,10 +37,40 @@ class CodeSpaceApplication : Application(), Configuration.Provider {
             .setWorkerFactory(workerFactory)
             .build()
 
+    /** How many activities are between onStart and onStop; zero means the app is not on screen. */
+    @Volatile private var visibleActivities: Int = 0
+
     override fun onCreate() {
         // P4.4: attach the diagnostic sink before anything else can fail, so events from startup
         // onward survive a restart. A failure here leaves diagnostics memory-only - it must never
         // block startup.
+        // 2026-12-14 (owner): keep the Render backend awake while the app is open and online, so a
+        // connector tap never lands on a sleeping instance. Foreground only, best effort, and it
+        // stops itself when there is no network. See BackendWarmup for the measured reason.
+        try {
+            val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+                as? android.net.ConnectivityManager
+            com.codespace.ide.data.BackendWarmup.start(
+                isVisible = { visibleActivities > 0 },
+                hasNetwork = {
+                    val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+                    caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                },
+            )
+        } catch (_: Throwable) { /* a warmup must never block startup */ }
+        // The warmup must stop when the app leaves the screen: a background app that keeps waking a
+        // server is spending the owner's data for nothing.
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: android.app.Activity) { visibleActivities++ }
+            override fun onActivityStopped(activity: android.app.Activity) {
+                if (visibleActivities > 0) visibleActivities--
+            }
+            override fun onActivityCreated(activity: android.app.Activity, bundle: android.os.Bundle?) = Unit
+            override fun onActivityResumed(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, bundle: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
         try {
             com.codespace.ide.agent.CopilotDiag.attach(
                 java.io.File(filesDir, "diagnostics/copilot-events.jsonl"),

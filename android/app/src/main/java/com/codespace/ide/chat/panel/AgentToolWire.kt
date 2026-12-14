@@ -502,6 +502,11 @@ internal object AgentToolWire {
 
     /** One line describing a call, for the approval card and the transcript. */
     fun summary(call: ParsedToolCall): String {
+        // 2026-12-14 (owner): a connector card said only "use_connector", so the owner was asked to
+        // approve a blank. Name the service, the method and the endpoint instead.
+        if (call.name == "use_connector" || call.name == "service_write") {
+            return call.name + ": " + com.codespace.ide.agent.ConnectorConsent.describe(call.argumentsJson)
+        }
         val key = when (call.name) {
             "run_command" -> "command"
             "write_file", "docx_create", "docx_edit", "xlsx_write", "pptx_create", "media_info", "image_convert", "video_frames", "image_ocr", "read_file", "list_files", "search_files" -> "path"

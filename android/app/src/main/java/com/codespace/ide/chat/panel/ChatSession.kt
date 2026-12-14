@@ -3294,7 +3294,8 @@ class ChatSession internal constructor(
                 // at the call site without letting this call site define the policy.
                 val verdict = com.codespace.ide.agent.AgentFlowGate.awaitApproval(
                     ctx, call.name, summary,
-                    forceApproval = com.codespace.ide.agent.AgentFlowGate.requiresForcedApproval(call.name),
+                    forceApproval = com.codespace.ide.agent.AgentFlowGate
+                        .requiresForcedApproval(call.name, call.argumentsJson),
                 )
                 if (verdict != com.codespace.ide.agent.AgentFlowGate.ApprovalVerdict.APPROVED) {
                     // 2026-12-14 (owner): "NOT RUN (you declined)" told the model nothing it could

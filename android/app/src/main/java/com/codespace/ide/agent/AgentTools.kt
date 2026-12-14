@@ -333,7 +333,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         val ledger = actionLedger(context)
         val actionId = callId?.takeIf { it.isNotBlank() }
             ?: (name + "#" + System.currentTimeMillis())
-        val needsApproval = AgentFlowGate.requiresForcedApproval(name)
+        val needsApproval = AgentFlowGate.requiresForcedApproval(name, args.toString())
         ledger.plan(actionId, name, "", needsApproval)
         if (needsApproval) ledger.approve(actionId)
         ledger.begin(actionId)
