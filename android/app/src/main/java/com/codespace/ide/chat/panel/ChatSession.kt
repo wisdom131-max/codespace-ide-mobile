@@ -3297,14 +3297,20 @@ class ChatSession internal constructor(
                     forceApproval = com.codespace.ide.agent.AgentFlowGate.requiresForcedApproval(call.name),
                 )
                 if (verdict != com.codespace.ide.agent.AgentFlowGate.ApprovalVerdict.APPROVED) {
-                    val why =
-                        if (verdict == com.codespace.ide.agent.AgentFlowGate.ApprovalVerdict.TIMEOUT)
-                            "no answer in 10 minutes" else "you declined"
-                    appendRow(ChatRowModel.InfoNote("Skipped " + call.name + " - " + why, ChatRowModel.NoticeKind.WORK_STEP))
-                    answered[idx] = "NOT RUN (" + why + ")"
+                    // 2026-12-14 (owner): "NOT RUN (you declined)" told the model nothing it could
+                    // act on, so it read a consent decision as a tool fault and retried. The owner
+                    // still sees the short note; the model gets the sentence that explains itself.
+                    val timedOut =
+                        verdict == com.codespace.ide.agent.AgentFlowGate.ApprovalVerdict.TIMEOUT
+                    appendRow(ChatRowModel.InfoNote(
+                        com.codespace.ide.agent.ApprovalDenialText.forOwner(call.name, timedOut),
+                        ChatRowModel.NoticeKind.WORK_STEP,
+                    ))
+                    val forModel = com.codespace.ide.agent.ApprovalDenialText.forModel(call.name, timedOut)
+                    answered[idx] = forModel
                     toolExchanges.recordRefused(
-                        exchangeId(idx), call.name, call.argumentsJson, "NOT RUN (" + why + ")")
-                    results.append(AgentToolWire.resultMessage(call, "NOT RUN (" + why + ")"))
+                        exchangeId(idx), call.name, call.argumentsJson, forModel)
+                    results.append(AgentToolWire.resultMessage(call, forModel))
                     results.append("\n\n")
                     continue
                 }

@@ -89,7 +89,11 @@ internal object ChatModePrompts {
         "sheets, slack, notion, jira) is a connector request: list_connectors first, then " +
         "use_connector. Never claim a connector tool is unavailable before loading it with " +
         "tool_search. If it is not connected, request_connector shows the card. After a sign-in " +
-        "finishes with no task named, ask what to use it for and list the actions the tools allow."
+        "finishes with no task named, ask what to use it for and list the actions the tools allow. " +
+        // 2026-12-14 (owner): the approval was enforced but never described, so the card
+        // arrived as a surprise mid-turn and a decline read as a tool fault. Say it plainly.
+        "Connector calls need approval each time: say what you will read or write, then call. " +
+        "A decline means it did not run - never retry, ask instead."
 
     const val SAVE_RULE: String = " (5) Memory: when the user states a preference, a decision, a " +
         "standing rule or a fact about the project, record it with save_memory without being asked. " +
