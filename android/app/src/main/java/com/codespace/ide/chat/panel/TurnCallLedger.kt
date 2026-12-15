@@ -101,7 +101,8 @@ internal object TurnCallLedger {
                 "NOTE: this is the same " + name + " call you made in the previous step, with the " +
                     "same arguments. Its result is already above. If you expected something " +
                     "different, the cause is not this call - change what you are asking for, or " +
-                    "act on the result you already have.",
+                    "act on the result you already have. If that result named a missing folder or a " +
+                    "missing prerequisite, do not retry: ask the user.",
                 null,
             )
         }

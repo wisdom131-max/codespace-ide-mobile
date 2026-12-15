@@ -22,6 +22,8 @@ object ToolFailurePolicy {
         RESOURCE_LIMIT("a size or memory limit was hit"),
         NETWORK("the network request failed"),
         APPROVAL_NEEDED("it needs approval"),
+        /** 2026-12-15 (owner): no usable folder. The answer is a question, never a retry. */
+        WORKSPACE("no usable workspace folder"),
         UNKNOWN("the failure was not recognised"),
     }
 
@@ -44,6 +46,12 @@ object ToolFailurePolicy {
             has("approval", "needs confirmation", "not approved", "approve") -> Kind.APPROVAL_NEEDED
             has("permission denied", "eacces", "operation not permitted", "not authorized", "401", "403") -> Kind.PERMISSION
             has("no such file", "not a git repository", "missing", "not found in project", "enoent") -> Kind.PREREQUISITE
+            // 2026-12-15 (owner): these matched nothing and fell to UNKNOWN, which told the model
+            // "the failure was not recognised" and left it looping. They are all the same answer:
+            // ask the user which folder.
+            has("no workspace folder", "workspace folder does not exist", "workspace path is not a folder",
+                "workspace folder is not writable", "no workspace currently open", "empty file path",
+                "a file path is required") -> Kind.WORKSPACE
             has("unknown tool", "not available", "no such tool", "unsupported tool", "not enabled") -> Kind.UNAVAILABLE_TOOL
             has("invalid argument", "unknown option", "usage:", "expected", "malformed", "cannot parse") -> Kind.INVALID_ARGUMENTS
             has("timeout", "timed out", "etimedout") -> Kind.TIMEOUT
@@ -57,6 +65,9 @@ object ToolFailurePolicy {
     private fun decision(kind: Kind): Decision = when (kind) {
         Kind.PREREQUISITE -> Decision(kind, false, Action.ALTERNATIVE,
             "A prerequisite is missing. Do the step it depends on first, then retry once.")
+        Kind.WORKSPACE -> Decision(kind, false, Action.ASK_USER,
+            "No usable folder for this file. Ask the user which folder to use, or to open one, " +
+                "then call again. Do not retry this call unchanged.")
         Kind.PERMISSION -> Decision(kind, false, Action.ASK_USER,
             "The device refused permission. This needs the owner, not another attempt.")
         Kind.UNAVAILABLE_TOOL -> Decision(kind, false, Action.ALTERNATIVE,

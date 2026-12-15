@@ -53,6 +53,9 @@ internal object RecoveryPlanner {
                 ToolFailurePolicy.Kind.RESOURCE_LIMIT -> RESOURCE_EXHAUSTION
                 ToolFailurePolicy.Kind.NETWORK -> PROVIDER_NETWORK
                 ToolFailurePolicy.Kind.APPROVAL_NEEDED -> PERMISSION
+                // 2026-12-15 (owner): a missing folder is not a resource the agent can fetch; the
+                // only recovery is a question, which is what MISSING_RESOURCE already plans.
+                ToolFailurePolicy.Kind.WORKSPACE -> MISSING_RESOURCE
                 ToolFailurePolicy.Kind.UNKNOWN -> UNKNOWN
             }
         }

@@ -39,11 +39,12 @@ object HostResolution {
         rootfsPath: String,
     ): String {
         val path = raw.trim()
-        require(path.isNotEmpty()) { "Empty file path; nothing was written" }
+        require(path.isNotEmpty()) { "A file path is required here; nothing was read or written." }
         val file = File(path)
         if (!file.isAbsolute) {
             val rootPath = projectRoot?.takeIf { it.isNotBlank() }
-                ?: throw IllegalArgumentException("Relative file path needs an active project root; nothing was written")
+                ?: throw IllegalArgumentException("Relative file path needs an active project root; nothing was read or written. " +
+                "Ask the user which folder to use.")
             val root = File(rootPath)
             val hostRoot = if (root.exists()) root else PathDialects.guestToHost(rootPath, rootfsPath, hostFilesDir)
             return CanonicalPaths.canonical(File(hostRoot, path))

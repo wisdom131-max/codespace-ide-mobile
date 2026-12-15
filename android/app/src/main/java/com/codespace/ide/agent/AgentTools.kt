@@ -1139,6 +1139,14 @@ You can use multiple tools in sequence. When done, give a final summary.
      * The workspace boundary these tools enforce. It is the resolver's OWN root, so a path that
      * resolves inside the project is by construction the thing that is checked for containment.
      */
+    /**
+     * 2026-12-15 (owner): a refusal that names no next step is what made the copilot retry the same
+     * call until the provider rate-limited it. This is the next step, in the model's own terms.
+     */
+    private val WORKSPACE_ACTION: String =
+        "Ask the user which folder to use (or to open one), then call again. Do not retry this call " +
+            "unchanged."
+
     private fun workspaceRoot(context: Context): String? =
         com.codespace.ide.security.TrustState.activeProjectRoot(context)
 
@@ -2064,10 +2072,14 @@ You can use multiple tools in sequence. When done, give a final summary.
 
     private fun writeFile(path: String, content: String, context: android.content.Context): String {
         ambiguousProjectRefusal(context, path)?.let { return it }
-        // P0.3: verify the destination folder before claiming a write happened.
-        com.codespace.ide.chat.panel.WorkspaceContext.verifyUsable(java.io.File(path).parentFile)
-            ?.let { return "Not written: " + it }
+        // 2026-12-15 (owner report, screenshots): the destination was verified BEFORE it was
+        // resolved, so a bare "1.py" had a null parent and "bridge/1.py" had a parent that is not a
+        // real folder from where this runs. Both produced a folder complaint about a correct path.
+        // The resolved absolute parent is the only thing worth checking.
         val resolvedPath = resolveToolPath(context, path)
+        com.codespace.ide.chat.panel.WorkspaceContext
+            .verifyUsable(java.io.File(resolvedPath).parentFile)
+            ?.let { return "Not written: " + it + ". " + WORKSPACE_ACTION }
         // V0-GATE FIX (2026-10-05): the DIRECT (non-agent) write path also logs to
         // the chat channel now — agent-mode stages go through PendingChangesStore,
         // but any direct write was previously invisible in every chat-channel export.

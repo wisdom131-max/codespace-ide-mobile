@@ -93,7 +93,12 @@ internal object ChatModePrompts {
         // 2026-12-14 (owner): the approval was enforced but never described, so the card
         // arrived as a surprise mid-turn and a decline read as a tool fault. Say it plainly.
         "Connector calls need approval each time: say what you will read or write, then call. " +
-        "A decline means it did not run - never retry, ask instead."
+        "A decline means it did not run - never retry, ask instead. " +
+        // 2026-12-15 (owner): no workspace rule existed anywhere, which is why the copilot invented
+        // "1.py" instead of asking where it belongs. VS Code avoids this by always telling the model
+        // the open folders; the least this prompt can do is forbid the guess.
+        "Files: never invent a path. Write inside the open project folder; if none is open or two " +
+        "are open, ask which folder before writing."
 
     const val SAVE_RULE: String = " (5) Memory: when the user states a preference, a decision, a " +
         "standing rule or a fact about the project, record it with save_memory without being asked. " +
