@@ -93,7 +93,11 @@ class ToolDocBudgetTest {
         // honoured but never declared, and the three limits `delegate` already enforced silently.
         // The PROMPT budget below is asserted separately and still passes, so what reached a request
         // is the same set of tools as before, with truer descriptions.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 27500)
+        // 2026-12-15 (owner): raised from 27,500 to 28,300 for save_experience and recall_experience,
+        // the copilot's own experience. The test printed 28,217 before the raise, and this note
+        // carries that number, as the rule above requires. The PROMPT budget is asserted
+        // separately and still passes, so a request sees the same set of tools as before.
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 28300)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

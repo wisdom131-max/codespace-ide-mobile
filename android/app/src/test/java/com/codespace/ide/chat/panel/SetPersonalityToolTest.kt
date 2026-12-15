@@ -61,6 +61,6 @@ class SetPersonalityToolTest {
         // The owner's rule: a mechanism the prompt never names is unimplemented.
         val prompt = java.io.File("src/main/java/com/codespace/ide/chat/panel/ChatModePrompts.kt").readText()
         assertTrue(prompt.contains("set_personality"))
-        assertTrue("the rule must say reset restores the default", prompt.contains("reset restores default"))
+        assertTrue("the rule must say reset is the default", prompt.contains("reset = default"))
     }
 }

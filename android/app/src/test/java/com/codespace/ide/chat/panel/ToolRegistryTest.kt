@@ -82,10 +82,10 @@ class ToolRegistryTest {
         // + the seven debug tools.
         // 139 on 2026-12-05: memory_history. Both counts are re-derived from the registry, so a
         // future addition fails here instead of shipping a promise the executor cannot keep.
-        assertEquals("every registered tool is listed exactly once", 140, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 142, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 140, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 142, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -127,7 +127,15 @@ class ToolRegistryTest {
         // 2026-12-15 (owner): "don't add it to core tools but available for all modes". The
         // personality tool is registered for every mode and is NOT in any core set, so it appears
         // here while ToolMetaIndex.core() stays as it was.
-        assertEquals(readOnlyWave + setOf("save_memory", "delete_memory", "set_personality"), ask)
+        // 2026-12-15 (owner): the copilot's own experience is saved and recalled from every mode, and
+        // neither tool sits in a core set.
+        assertEquals(
+            readOnlyWave + setOf(
+                "save_memory", "delete_memory", "set_personality",
+                "save_experience", "recall_experience",
+            ),
+            ask,
+        )
         // Nothing that changes the project or runs anything may appear in Ask.
         assertFalse("Ask must never gain an edit tool", ask.contains("write_file"))
         assertFalse("Ask must never gain execution", ask.contains("run_command"))
@@ -250,6 +258,10 @@ class ToolRegistryTest {
             "memory_history" to (emptyList<String>() to listOf("key", "limit")),
             // 2026-12-15: every argument is optional; action defaults to set, and reset needs none.
             "set_personality" to (emptyList<String>() to listOf("action", "title", "text")),
+            // 2026-12-15: a lesson needs the problem and the route; the tool is checked at runtime
+            // because it may legitimately be blank when the snag was not a tool's fault.
+            "save_experience" to (listOf("problem", "route") to listOf("task", "tool", "faster")),
+            "recall_experience" to (emptyList<String>() to listOf("query", "limit")),
             "list_tasks" to (emptyList<String>() to emptyList<String>()),
             "read_entities" to (listOf("entity") to listOf("filter")),
             "web_fetch" to (listOf("url") to listOf("headers")),

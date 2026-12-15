@@ -289,6 +289,33 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "save_experience",
+            displayName = "Saving a lesson",
+            description = "Record how a task was actually finished when the obvious route hit a problem: " +
+                "which tool you used, what went wrong, the route that worked, and a faster route if one " +
+                "is known. Do this after a snag, not before, and record the shape of the problem, never " +
+                "a secret value. The lesson is kept across sessions so the next attempt skips the snag.",
+            schema = OBJ + ",\"properties\":{" +
+                "\"task\":{\"type\":\"string\",\"description\":\"What you were doing.\"}," +
+                "\"tool\":{\"type\":\"string\",\"description\":\"The tool the problem happened with.\"}," +
+                "\"problem\":{\"type\":\"string\",\"description\":\"What went wrong. Required.\"}," +
+                "\"route\":{\"type\":\"string\",\"description\":\"The route that worked. Required.\"}," +
+                "\"faster\":{\"type\":\"string\",\"description\":\"A route with the same result that is faster, if known.\"}}," +
+                "\"required\":[\"problem\",\"route\"]}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
+            name = "recall_experience",
+            displayName = "Recalling lessons",
+            description = "Search the lessons saved from earlier tasks before retrying something that " +
+                "failed before. Returns the tool, the problem, the route that worked and a faster route " +
+                "when one was recorded. Use it before repeating an attempt, not after.",
+            schema = OBJ + ",\"properties\":{" +
+                "\"query\":{\"type\":\"string\",\"description\":\"What you are about to do, in your own words.\"}," +
+                "\"limit\":{\"type\":\"integer\",\"description\":\"How many lessons. Default 5, max 20.\"}}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
             name = "set_personality",
             displayName = "Changing your personality",
             description = "Change how you talk, or go back to the default. " +

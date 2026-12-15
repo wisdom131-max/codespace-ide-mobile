@@ -260,6 +260,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "git_commit_push", "git_pull_rebase", "git_branch", "git_status", "git_diff",
         "save_secret", "get_secret", "detect_secrets", "web_fetch", "web_search",
         "save_memory", "read_memory", "delete_memory", "memory_history", "set_personality",
+        "save_experience", "recall_experience",
         "list_connectors", "connect_service", "use_connector", "request_connector",
         "service_read", "service_write",
         "create_entity", "read_entities", "update_entity", "delete_entity",
@@ -1018,6 +1019,26 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // 2026-12-15 (owner): the copilot can change its own personality, and restore the
                 // default, without the user opening the panel. Not in any core set: it is
                 // registered for every mode and reached like any other loadable tool.
+                // 2026-12-15 (owner): the copilot records its own experience, so a snag solved one
+                // way is not re-solved the hard way in the next session.
+                "save_experience" -> {
+                    com.codespace.ide.agent.facts.ExperienceStore.add(
+                        dir = com.codespace.ide.agent.facts.FactsStore.memoryDir(context),
+                        task = args.optString("task", ""),
+                        tool = args.optString("tool", ""),
+                        problem = args.optString("problem", ""),
+                        route = args.optString("route", ""),
+                        faster = args.optString("faster", ""),
+                        nowMs = System.currentTimeMillis(),
+                    ) ?: "Lesson saved. recall_experience brings it back in a later session."
+                }
+                "recall_experience" -> com.codespace.ide.agent.facts.ExperienceStore.render(
+                    com.codespace.ide.agent.facts.ExperienceStore.recall(
+                        com.codespace.ide.agent.facts.FactsStore.memoryDir(context),
+                        query = args.optString("query", ""),
+                        limit = args.optInt("limit", 5),
+                    ),
+                )
                 "set_personality" -> {
                     val dir = com.codespace.ide.agent.facts.FactsStore.memoryDir(context)
                     val action = args.optString("action", "set").trim().lowercase()

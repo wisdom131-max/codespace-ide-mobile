@@ -1,0 +1,150 @@
+package com.codespace.ide.agent.facts
+
+import java.io.File
+
+/**
+ * 2026-12-15 (owner): "the ability to write down or save its own experience". A task that hits a
+ * snag and then succeeds a different way is the most expensive knowledge the copilot produces, and
+ * it used to die with the session. A lesson records four facts: what was being done, which tool was
+ * used, what went wrong, and the route that actually worked (plus a faster route when one is known).
+ *
+ * Deliberately separate from [FactsStore]: facts are what the user stated, lessons are what the
+ * copilot learned by doing. Same disk, different file, so a lesson can never be mistaken for a
+ * statement of the user's and vice versa.
+ */
+internal object ExperienceStore {
+
+    data class Lesson(
+        val key: String,
+        val atMs: Long,
+        val task: String,
+        val tool: String,
+        val problem: String,
+        val route: String,
+        val faster: String,
+        val uses: Int,
+    )
+
+    /** Old lessons fall off the end rather than growing without bound. */
+    const val MAX_LESSONS = 200
+    const val MAX_FIELD = 240
+    private const val SEP = "\u001f"
+
+    fun file(dir: File): File = File(dir, "experience.jsonl")
+
+    /** Same tool plus the same problem is the same lesson, so it gains a use instead of a twin. */
+    fun keyOf(tool: String, problem: String): String =
+        (clean(tool).lowercase() + "|" + clean(problem).lowercase()).take(160)
+
+    /**
+     * Saves one lesson. Returns null on success, or the sentence to show when it refused, so the
+     * caller never has to invent a success it cannot see.
+     */
+    fun add(
+        dir: File,
+        task: String,
+        tool: String,
+        problem: String,
+        route: String,
+        faster: String,
+        nowMs: Long,
+    ): String? {
+        val p = clean(problem)
+        val r = clean(route)
+        if (p.isEmpty() || r.isEmpty()) {
+            return "save_experience needs both the problem and the route that worked. Nothing was saved."
+        }
+        val joined = listOf(task, tool, p, r, faster).joinToString(" ")
+        if (SecretScan.spans(joined).isNotEmpty()) {
+            return "save_experience refused: the lesson looks like it contains a secret. " +
+                "Record the shape of the problem, not the value. Nothing was saved."
+        }
+        val lesson = Lesson(
+            key = keyOf(tool, p),
+            atMs = nowMs,
+            task = clean(task),
+            tool = clean(tool),
+            problem = p,
+            route = r,
+            faster = clean(faster),
+            uses = 1,
+        )
+        val all = load(dir).toMutableList()
+        val at = all.indexOfFirst { it.key == lesson.key }
+        if (at >= 0) all[at] = lesson.copy(uses = all[at].uses + 1) else all.add(lesson)
+        val kept = all.sortedByDescending { it.atMs }.take(MAX_LESSONS)
+        return if (write(dir, kept)) null else "save_experience could not write to disk. Nothing was saved."
+    }
+
+    fun load(dir: File): List<Lesson> {
+        val f = file(dir)
+        if (!f.isFile) return emptyList()
+        return runCatching {
+            f.readLines().mapNotNull { decode(it) }.sortedByDescending { it.atMs }
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Recall is word overlap, not a vector: the copilot asks "gradle offline build" and the lesson
+     * that mentions both wins. A lesson that scores nothing is never returned, so recall cannot
+     * invent a relevant-looking memory.
+     */
+    fun recall(dir: File, query: String, limit: Int = 5): List<Lesson> {
+        val words = tokens(query)
+        if (words.isEmpty()) return emptyList()
+        return load(dir)
+            .map { it to score(it, words) }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<Lesson, Int>> { it.second }.thenByDescending { it.first.atMs })
+            .take(limit.coerceIn(1, 20))
+            .map { it.first }
+    }
+
+    /** What the tool returns, and what the panel shows. Empty input says so instead of showing nothing. */
+    fun render(lessons: List<Lesson>): String {
+        if (lessons.isEmpty()) return "No lessons match that yet."
+        return lessons.joinToString("\n") { l ->
+            val tool = if (l.tool.isBlank()) "no tool" else l.tool
+            val head = "- [" + tool + "] " + l.problem
+            val body = "  route that worked: " + l.route
+            if (l.faster.isBlank()) head + "\n" + body else head + "\n" + body + "\n  faster: " + l.faster
+        }
+    }
+
+    private fun score(lesson: Lesson, words: Set<String>): Int {
+        val hay = tokens(lesson.task + " " + lesson.tool + " " + lesson.problem + " " + lesson.route + " " + lesson.faster)
+        return words.count { it in hay }
+    }
+
+    private fun tokens(s: String): Set<String> =
+        s.lowercase().split(Regex("[^a-z0-9_.]+")).filter { it.length > 2 }.toSet()
+
+    private fun clean(s: String): String =
+        s.replace(Regex("\\s+"), " ").replace(SEP, " ").trim().take(MAX_FIELD)
+
+    private fun encode(l: Lesson): String = listOf(
+        l.key, l.atMs.toString(), l.task, l.tool, l.problem, l.route, l.faster, l.uses.toString(),
+    ).joinToString(SEP)
+
+    private fun decode(line: String): Lesson? {
+        if (line.isBlank()) return null
+        val p = line.split(SEP)
+        if (p.size < 8) return null
+        return Lesson(
+            key = p[0],
+            atMs = p[1].toLongOrNull() ?: return null,
+            task = p[2],
+            tool = p[3],
+            problem = p[4],
+            route = p[5],
+            faster = p[6],
+            uses = p[7].toIntOrNull() ?: 1,
+        )
+    }
+
+    private fun write(dir: File, lessons: List<Lesson>): Boolean = runCatching {
+        dir.mkdirs()
+        file(dir).writeText(lessons.joinToString("\n") { encode(it) })
+        true
+    }.getOrDefault(false)
+}

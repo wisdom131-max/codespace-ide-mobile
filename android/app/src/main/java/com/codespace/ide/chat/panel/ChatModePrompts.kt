@@ -111,7 +111,7 @@ internal object ChatModePrompts {
         // 2026-12-15 (owner): a fact about a distinct subject needs its topic, or two subjects
         // in one project collapse into one pile.
         // 2026-12-15 (owner): a mechanism the prompt never names is unimplemented.
-        "set_personality changes your personality; reset restores default. " +
+        "set_personality (reset = default); save_experience + recall_experience for snags. " +
         "Never save a token, key or password as a memory; it belongs in Secrets. " +
         "When a fact is about one subject among several (my app vs a friend's app) pass topic " +
         "when saving; read_memory ranks facts whose topic matches the query first. " +

@@ -149,6 +149,18 @@ internal object ToolMetaIndex {
         "get_terminal_output" to ToolMeta(ToolCategory.TERMINAL, listOf("terminal", "output", "log", "result")),
         "terminal_last_command" to ToolMeta(ToolCategory.TERMINAL, listOf("last", "command", "history")),
         "terminal_selection" to ToolMeta(ToolCategory.TERMINAL, listOf("selection", "copy", "terminal")),
+        // 2026-12-15 (owner): the copilot's own experience and the personality it can change. Without
+        // these entries they fell back to a default category, were offered for a file search, and
+        // pushed read_file out of the top eight: a memory tool ranked as a search tool.
+        "save_experience" to ToolMeta(
+            ToolCategory.MEMORY, listOf("lesson", "experience", "snag", "route", "problem"),
+        ),
+        "recall_experience" to ToolMeta(
+            ToolCategory.MEMORY, listOf("lesson", "experience", "snag", "route", "recall"),
+        ),
+        "set_personality" to ToolMeta(
+            ToolCategory.AGENT, listOf("personality", "tone", "style", "voice"),
+        ),
         "save_memory" to ToolMeta(ToolCategory.MEMORY, listOf("remember", "memory", "fact", "preference"), true),
         "read_memory" to ToolMeta(ToolCategory.MEMORY, listOf("remember", "memory", "recall", "context")),
         "delete_memory" to ToolMeta(ToolCategory.MEMORY, listOf("forget", "memory", "remove"), true),
