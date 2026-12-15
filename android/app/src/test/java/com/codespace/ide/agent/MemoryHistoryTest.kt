@@ -166,7 +166,7 @@ class MemoryHistoryTest {
     fun anExactIdStillDeletesOneFact() {
         val (a, _) = twoFactsSharingAKey()
         val out = AgentMemory.deleteIn(dir, a)
-        assertTrue(out, out.startsWith("Deleted memory"))
+        assertTrue(out, out.contains("Deleted 1 and verified 0 remain"))
         assertEquals(1, FactsStore.loadFrom(dir).size)
     }
 
@@ -174,7 +174,7 @@ class MemoryHistoryTest {
     fun aSingleMatchDeletesNormally() {
         AgentMemory.saveIn(dir, "only_one", "value")
         val out = AgentMemory.deleteIn(dir, "only_one")
-        assertTrue(out, out.startsWith("Deleted memory"))
+        assertTrue(out, out.contains("Deleted 1 and verified 0 remain"))
         assertEquals(0, FactsStore.loadFrom(dir).size)
     }
 

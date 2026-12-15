@@ -107,6 +107,9 @@ internal object ChatModePrompts {
         // 2026-12-15 (owner): the copilot claimed a memory was saved when it was not. A claim with
         // no tool output behind it is a false claim, in every mode, not a wording problem.
         "If the user says not to remember something, store nothing and say so. " +
+        // 2026-12-15 (owner): a mechanism the prompt never names is unimplemented.
+        "To stop recalling a fact without destroying it use delete_memory mode=suspend; " +
+        "mode=resume brings it back. read_memory with a query returns only the matching facts. " +
             "Never claim a result you have no tool output for: if you did not see it happen, say you " +
         "did not, and never say something is saved, written or done on the strength of intent."
 

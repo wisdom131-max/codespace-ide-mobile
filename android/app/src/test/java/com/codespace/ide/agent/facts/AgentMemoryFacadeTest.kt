@@ -66,7 +66,7 @@ class AgentMemoryFacadeTest {
     @Test
     fun deleteRemovesTheKeyAndReportsIt() {
         AgentMemory.saveIn(dir, "k", "v")
-        assertTrue(AgentMemory.deleteIn(dir, "k").startsWith("Deleted memory"))
+        assertTrue(AgentMemory.deleteIn(dir, "k").contains("verified 0 remain"))
         assertNull(AgentMemory.getIn(dir, "k"))
         assertTrue(AgentMemory.deleteIn(dir, "k").startsWith("No memory found"))
     }

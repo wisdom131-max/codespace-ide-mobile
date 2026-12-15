@@ -137,15 +137,26 @@ object AgentMemory {
         scope: MemoryScope = MemoryScope.ALL_SESSIONS,
         sessionId: String = "",
         projectId: String? = null,
-    ): String = readAllIn(FactsStore.memoryDir(context), scope, sessionId, projectId)
+        query: String = "",
+    ): String = readAllIn(FactsStore.memoryDir(context), scope, sessionId, projectId, query)
 
     fun readAllIn(
         d: File,
         scope: MemoryScope = MemoryScope.ALL_SESSIONS,
         sessionId: String = "",
         projectId: String? = null,
+        query: String = "",
     ): String {
-        val visible = visibleFactsIn(d, scope, sessionId, projectId)
+        val all = com.codespace.ide.agent.MemoryLifecycle.visible(
+            visibleFactsIn(d, scope, sessionId, projectId), MemorySuspensions.ids(d),
+        )
+        // 2026-12-15 (owner, Supermemory's router shape): a question gets the facts that answer it,
+        // and an unrelated question gets none rather than the whole store.
+        val visible = if (query.isBlank()) all else MemoryLifecycle.route(query, all)
+        if (query.isNotBlank() && visible.isEmpty()) {
+            return "No saved memory matches that request (" + all.size + " saved memories were " +
+                "searched)."
+        }
         if (visible.isEmpty()) {
             val total = FactsStore.loadFrom(d).size
             return if (total == 0) "No memories saved yet."
@@ -197,8 +208,57 @@ object AgentMemory {
                 "deleted. Ask again with the exact id instead of the key:\n" + list
         }
         val target = visible.first()
-        return if (FactsStore.deleteIn(d, target.id)) "Deleted memory: '" + key + "'"
-        else "The delete write failed, so the memory is unchanged."
+        if (!FactsStore.deleteIn(d, target.id)) return "The delete write failed, so the memory is unchanged."
+        // 2026-12-15 (owner, Cognee's find-read-confirm-delete): a forget states what it matched and
+        // what survived, so a partial delete can never read as a completed one.
+        MemorySuspensions.resume(d, target.id)
+        val remaining = FactsStore.loadFrom(d).count { it.legacyKey == key || it.id == key }
+        return "Memory '" + key + "': " + MemoryLifecycle.forgetReceipt(1, remaining)
+    }
+
+    /**
+     * 2026-12-15 (owner): stop recalling a fact WITHOUT destroying it. The fact stays in the store,
+     * so resuming restores exactly what was there rather than a re-typed approximation.
+     */
+    fun suspendMemory(
+        key: String,
+        context: Context,
+        scope: MemoryScope = MemoryScope.ALL_SESSIONS,
+        sessionId: String = "",
+    ): String = suspendIn(FactsStore.memoryDir(context), key, scope, sessionId, true)
+
+    fun resumeMemory(
+        key: String,
+        context: Context,
+        scope: MemoryScope = MemoryScope.ALL_SESSIONS,
+        sessionId: String = "",
+    ): String = suspendIn(FactsStore.memoryDir(context), key, scope, sessionId, false)
+
+    fun suspendIn(
+        d: File,
+        key: String,
+        scope: MemoryScope = MemoryScope.ALL_SESSIONS,
+        sessionId: String = "",
+        suspend: Boolean,
+    ): String {
+        val visible = FactsStore.loadFrom(d)
+            .filter { it.legacyKey == key || it.id == key }
+            .filter { sessionAllows(it.sessionOwner, scope, sessionId) }
+        if (visible.isEmpty()) return "No memory found for key '" + key + "'"
+        if (visible.size > 1) {
+            return "That key matches " + visible.size + " memories, so nothing changed. Ask again " +
+                "with the exact id."
+        }
+        val target = visible.first()
+        val ok = if (suspend) MemorySuspensions.suspend(d, target.id)
+        else MemorySuspensions.resume(d, target.id)
+        if (!ok) return "The write failed, so the memory is unchanged."
+        return if (suspend) {
+            "Memory '" + key + "' is suspended: it is still saved and no longer recalled. " +
+                "Bring it back with delete_memory mode=resume."
+        } else {
+            "Memory '" + key + "' is active again and will be recalled."
+        }
     }
 
     /**
@@ -324,7 +384,9 @@ object AgentMemory {
         projectId: String? = null,
     ): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        for (f in visibleFactsIn(d, scope, sessionId, projectId)) {
+        for (f in com.codespace.ide.agent.MemoryLifecycle.visible(
+            visibleFactsIn(d, scope, sessionId, projectId), MemorySuspensions.ids(d),
+        )) {
             out[f.legacyKey ?: f.id] = f.content
         }
         return out
@@ -336,7 +398,10 @@ object AgentMemory {
         sessionId: String = "",
         projectId: String? = null,
         includeSuperseded: Boolean = false,
-    ): List<Fact> = visibleFactsIn(FactsStore.memoryDir(context), scope, sessionId, projectId, includeSuperseded)
+    ): List<Fact> = com.codespace.ide.agent.MemoryLifecycle.visible(
+        visibleFactsIn(FactsStore.memoryDir(context), scope, sessionId, projectId, includeSuperseded),
+        MemorySuspensions.ids(FactsStore.memoryDir(context)),
+    )
 
     /**
      * The M5 visibility rule for ONE fact, kept in step with MemoryScopeFilter: a blank owner means
