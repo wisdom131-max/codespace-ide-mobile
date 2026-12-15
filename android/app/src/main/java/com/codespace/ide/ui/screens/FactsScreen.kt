@@ -810,9 +810,27 @@ private fun SummariesSection(
 ) {
     var open by remember { mutableStateOf(false) }
     var day by remember { mutableStateOf<String?>(null) }
-    val groups = remember(revision) {
+    var session by remember { mutableStateOf<String?>(null) }
+    val summaries = remember(revision) { facts.filter { it.kind == FactKind.SUMMARY } }
+    val sessions = remember(revision) {
+        summaries.mapNotNull { com.codespace.ide.agent.facts.SummaryDays.sessionOf(it.topic) }.distinct()
+    }
+    val scoped = remember(revision, session) {
+        if (session == null) summaries else summaries.filter {
+            com.codespace.ide.agent.facts.SummaryDays.sessionOf(it.topic) == session
+        }
+    }
+    val groups = remember(revision, session, sessions.size) {
         com.codespace.ide.agent.facts.SummaryDays.group(
-            facts.filter { it.kind == FactKind.SUMMARY }.map { it.updatedAt to it.content },
+            scoped.map { f ->
+                val id = com.codespace.ide.agent.facts.SummaryDays.sessionOf(f.topic)
+                // With every session shown, each line says which one it came from; inside one
+                // session the tag would be noise.
+                val tag = if (session == null && sessions.size > 1 && id != null) {
+                    "[" + com.codespace.ide.agent.facts.SummaryDays.shortSession(id) + "] "
+                } else ""
+                f.updatedAt to (tag + f.content)
+            },
             System.currentTimeMillis(),
         )
     }
@@ -836,6 +854,17 @@ private fun SummariesSection(
         if (groups.isEmpty()) {
             Text("No summaries yet. They are written as each turn finishes.", color = textSec, fontSize = 11.sp)
             return@Column
+        }
+        if (sessions.size > 1) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                DayChip("All sessions", session == null, accent, textSec) { session = null }
+                for (id in sessions) {
+                    DayChip(
+                        com.codespace.ide.agent.facts.SummaryDays.shortSession(id),
+                        session == id, accent, textSec,
+                    ) { session = id }
+                }
+            }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             DayChip("All", day == null, accent, textSec) { day = null }

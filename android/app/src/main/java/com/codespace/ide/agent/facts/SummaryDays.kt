@@ -30,6 +30,20 @@ internal object SummaryDays {
         return out.map { it.key to it.value.toList() }
     }
 
+    /**
+     * 2026-12-15 (owner): "session-conversation scoped history so you can know the summary of the
+     * separate/all sessions". MemorySummary writes each summary under the topic `session:<id>`, so the
+     * session is read back from the topic rather than stored a second time.
+     */
+    fun sessionOf(topic: String): String? {
+        val t = topic.trim()
+        if (!t.startsWith("session:")) return null
+        return t.removePrefix("session:").trim().ifEmpty { null }
+    }
+
+    /** The last six characters are enough to tell two session ids apart inside a chip. */
+    fun shortSession(id: String): String = if (id.length <= 6) id else "\u2026" + id.takeLast(6)
+
     /** Whole days between two instants, counted on local midnights. */
     fun daysApart(atMs: Long, nowMs: Long): Long {
         val a = midnight(atMs)

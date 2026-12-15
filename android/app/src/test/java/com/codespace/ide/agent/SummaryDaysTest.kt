@@ -39,6 +39,23 @@ class SummaryDaysTest {
         assertEquals(listOf("yesterday work"), groups[1].second)
     }
 
+    @Test fun theSessionIsReadBackFromTheTopic() {
+        assertEquals("abc123", SummaryDays.sessionOf("session:abc123"))
+        assertEquals("abc123", SummaryDays.sessionOf("  session:abc123  "))
+        assertTrue("a plain topic is not a session", SummaryDays.sessionOf("project:vn-code") == null)
+        assertTrue("an empty session is not a session", SummaryDays.sessionOf("session:") == null)
+    }
+
+    @Test fun aShortSessionLabelStillTellsThemApart() {
+        assertEquals("abc", SummaryDays.shortSession("abc"))
+        assertEquals(7, SummaryDays.shortSession("0123456789abcdef").length)
+        assertTrue(SummaryDays.shortSession("0123456789abcdef").endsWith("abcdef"))
+        assertTrue(
+            "two ids differing only at the end still differ",
+            SummaryDays.shortSession("aaaaaaaaaaaaaa1") != SummaryDays.shortSession("aaaaaaaaaaaaaa2"),
+        )
+    }
+
     @Test fun blankSummariesAreDropped() {
         val now = System.currentTimeMillis()
         assertTrue(SummaryDays.group(listOf(now to "   ", now to ""), now).isEmpty())
