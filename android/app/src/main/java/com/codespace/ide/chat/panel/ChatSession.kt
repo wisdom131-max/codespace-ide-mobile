@@ -2375,6 +2375,11 @@ class ChatSession internal constructor(
             loaded, memory, nativeToolWire,
             listOf(blocks, checkpointBlock, identityBlock, FailureLedger.digest())
                 .filter { it.isNotBlank() }.joinToString("\n\n"),
+            persona = appContext?.let {
+                com.codespace.ide.agent.persona.CopilotPersona.promptLine(
+                    com.codespace.ide.agent.facts.FactsStore.memoryDir(it),
+                )
+            } ?: "",
         )
         // PROJECT EIGHT 8.3 (catalog B1): the agent had no clock, so "what time is it", "today" and
         // "in an hour" were answered against the training cutoff. Appended here because every send

@@ -102,22 +102,53 @@ private fun StateCard(
 @Composable
 fun UserBubble(text: String, modifier: Modifier = Modifier) {
     val c = ChatTokens.LocalChatColors.current
+    // 2026-12-15 (owner): "detect a secret I sent to him and make only the secret in the message
+    // blurry, with 'secret detected' and an eye to unhide it". Masking is DISPLAY ONLY: the row's
+    // text, the copy row and what the copilot receives are all the real message, so it can use the
+    // value and give it back when asked. Masked rather than blurred because Modifier.blur needs
+    // API 31 and this app runs from API 26.
+    val spans = androidx.compose.runtime.remember(text) {
+        com.codespace.ide.agent.facts.SecretScan.spans(text)
+    }
+    val revealed = androidx.compose.runtime.remember(text) {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text,
-            color = c.text,
-            fontSize = ChatTokens.FONT_BODY.sp,
-            fontFamily = FontFamily.SansSerif,
-            modifier = Modifier
-                .fillMaxWidth()
-                // The owner's own words are the one thing in the transcript that is theirs,
-                // so the bubble carries the accent instead of the neutral card grey. Same
-                // radius family, asymmetric so it reads as a message and not a panel.
-                .background(c.accent.copy(alpha = 0.12f), SenderShape)
-                .padding(horizontal = ChatTokens.PAD_HORIZONTAL.dp, vertical = ChatTokens.PAD_VERTICAL.dp),
-        )
+        if (spans.isEmpty()) {
+            Text(
+                text,
+                color = c.text,
+                fontSize = ChatTokens.FONT_BODY.sp,
+                fontFamily = FontFamily.SansSerif,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.accent.copy(alpha = 0.12f), SenderShape)
+                    .padding(horizontal = ChatTokens.PAD_HORIZONTAL.dp, vertical = ChatTokens.PAD_VERTICAL.dp),
+            )
+        } else {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(c.accent.copy(alpha = 0.12f), SenderShape)
+                    .padding(horizontal = ChatTokens.PAD_HORIZONTAL.dp, vertical = ChatTokens.PAD_VERTICAL.dp),
+            ) {
+                Text(
+                    "Secret detected  \u00b7  " + (if (revealed.value) "\u25C9 hide" else "\u25CB show"),
+                    color = c.text.copy(alpha = 0.65f),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    modifier = Modifier.clickable { revealed.value = !revealed.value },
+                )
+                Text(
+                    if (revealed.value) text
+                    else com.codespace.ide.agent.facts.SecretScan.mask(text, spans),
+                    color = c.text,
+                    fontSize = ChatTokens.FONT_BODY.sp,
+                    fontFamily = FontFamily.SansSerif,
+                )
+            }
+        }
         // Same glyph as a finished reply, so copying either side of the conversation is one
-        // learned gesture rather than two.
+        // learned gesture rather than two. It copies the real text, never the mask.
         CopyIconRow(text)
     }
 }

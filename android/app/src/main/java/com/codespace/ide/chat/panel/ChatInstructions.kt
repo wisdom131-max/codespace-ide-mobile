@@ -91,6 +91,7 @@ internal object ChatInstructions {
         nativeToolWire: Boolean = false,
         /** Plan/ledger/rules block. Empty = byte-identical to before. */
         blocks: String = "",
+        persona: String = "",
     ): String {
         // 2026-12-14: a loaded tool is named and described here, and ChatSession now declares every
         // loaded name on the wire, so "described but not callable" cannot happen. Fixing it on the
@@ -161,7 +162,10 @@ internal object ChatInstructions {
                 if (spare >= WS_CUT.length + 2) "\n\n" + WS_CUT.trimStart() else ""
             else -> "\n\n" + wsBlock.take(spare - reserve - 2).trimEnd() + WS_CUT
         }
-        val base = essentials + wsKept
+        // 2026-12-15 (owner): the copilot's personality is part of the prompt, so a change takes
+        // effect on the next turn instead of only being visible in a panel.
+        val personaBlock = if (persona.isBlank()) "" else "\n\n" + persona
+        val base = essentials + wsKept + personaBlock
         val room = capFor(mode) - base.length - reminder.length - blocks.length
         return base + (if (blocks.isBlank()) "" else "\n\n" + blocks) + fitMemory(memory, room) + reminder
     }

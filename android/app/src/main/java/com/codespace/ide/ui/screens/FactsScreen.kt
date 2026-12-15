@@ -109,6 +109,9 @@ fun FactsScreen(
                 (f.scope == FactScope.USER || f.projectId == projectId) &&
                 (query.isBlank() || matchesQuery(f, query))
         }
+            // 2026-12-15 (owner): "latest memories shows up at the bottom ... I want that switched".
+            // Newest first, so a fact saved a second ago is the first thing on the screen.
+            .sortedWith(compareByDescending<Fact> { it.createdAt }.thenByDescending { it.id })
     }
     val mine = facts.count { it.scope == FactScope.PROJECT && it.projectId == projectId }
     val userCount = facts.count { it.scope == FactScope.USER }
@@ -146,6 +149,9 @@ fun FactsScreen(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 12.dp, end = 12.dp, top = 10.dp, bottom = 28.dp),
         ) {
+            item(key = "personality") {
+                PersonalitySection(context, revision, accent, textPri, textSec, panel)
+            }
             item(key = "search") {
                 Box(
                     Modifier.fillMaxWidth()
@@ -256,7 +262,7 @@ fun FactsScreen(
                 ReviewSection(context, revision, accent, panel, textPri, textSec, danger, warn)
             }
             item(key = "timeline") {
-                TimelineSection(context, revision, accent, textPri, textSec, panel)
+                TimelineSectionCollapsible(context, revision, accent, textPri, textSec, panel)
             }
         }
     }
@@ -710,7 +716,10 @@ private fun ReviewSection(
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(
-            "Saved automatically (" + pending.size + ")",
+            // 2026-12-15 (owner): "Saved automatically doesn't work". It never was saved: this
+            // card lists candidates the promotion rule DECLINED and left for review. Facts that
+            // were actually auto-saved now appear at the top of the list above.
+            "Awaiting review (" + pending.size + ")",
             color = textSec,
             fontSize = 11.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 2.dp),
@@ -773,6 +782,119 @@ private fun ReviewSection(
  * APP acted, and separately whether the information carries a verified, user-stated or unknown
  * date. Those two are never merged into one date.
  */
+/**
+ * 2026-12-15 (owner): "copilot's personality ... a default personality that he can change by
+ * himself and I can still change it too manually ... reset back to default using a button".
+ * The default is written in CopilotPersona and is what the panel shows when nothing is saved.
+ */
+@Composable
+private fun PersonalitySection(
+    context: android.content.Context,
+    revision: Int,
+    accent: Color,
+    textPri: Color,
+    textSec: Color,
+    surface: Color,
+) {
+    val dir = FactsStore.memoryDir(context)
+    var bump by remember { mutableStateOf(0) }
+    val persona = remember(revision, bump) { com.codespace.ide.agent.persona.CopilotPersona.load(dir) }
+    var editing by remember { mutableStateOf(false) }
+    var draft by remember(persona) { mutableStateOf(persona.text) }
+    var note by remember { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(surface)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(
+            "Copilot personality  \u00b7  " + persona.title +
+                (if (persona.isDefault) "  (default)" else ""),
+            color = textSec, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        )
+        if (editing) {
+            BasicTextField(
+                value = draft,
+                onValueChange = { if (it.length <= com.codespace.ide.agent.persona.CopilotPersona.MAX_TEXT) draft = it },
+                textStyle = androidx.compose.ui.text.TextStyle(color = textPri, fontSize = 13.sp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(surface)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(
+                    "Save",
+                    color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable {
+                        val err = com.codespace.ide.agent.persona.CopilotPersona.save(dir, persona.title, draft)
+                        note = err ?: "Personality saved."
+                        if (err == null) { editing = false; bump++ }
+                    },
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    "Cancel",
+                    color = textSec, fontSize = 12.sp,
+                    modifier = Modifier.clickable { draft = persona.text; editing = false; note = "" },
+                )
+            }
+        } else {
+            Text(persona.text, color = textPri, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(
+                    "Edit",
+                    color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { draft = persona.text; editing = true; note = "" },
+                )
+                Spacer(Modifier.width(16.dp))
+                if (!persona.isDefault) {
+                    Text(
+                        "Reset to default",
+                        color = textSec, fontSize = 12.sp,
+                        modifier = Modifier.clickable {
+                            note = if (com.codespace.ide.agent.persona.CopilotPersona.reset(dir)) {
+                                "Back to the default personality." } else { "Reset failed. Nothing changed." }
+                            bump++
+                        },
+                    )
+                }
+            }
+        }
+        if (note.isNotEmpty()) {
+            Text(note, color = textSec, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+/**
+ * 2026-12-15 (owner): "the timeline part ... needs a collapsible chevron so I can fold them (folded
+ * on default)". The body is unchanged; only its header is clickable now, and it starts closed.
+ */
+@Composable
+private fun TimelineSectionCollapsible(
+    context: android.content.Context,
+    revision: Int,
+    accent: Color,
+    textPri: Color,
+    textSec: Color,
+    surface: Color,
+) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Text(
+                (if (open) "\u25B4" else "\u25BE") + "  History",
+                color = textSec, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(if (open) "tap to fold" else "tap to open", color = textSec, fontSize = 10.sp)
+        }
+        if (open) TimelineSection(context, revision, accent, textPri, textSec, surface)
+    }
+}
+
 @Composable
 private fun TimelineSection(
     context: android.content.Context,

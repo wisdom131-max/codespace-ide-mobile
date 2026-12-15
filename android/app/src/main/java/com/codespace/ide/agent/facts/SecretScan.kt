@@ -31,6 +31,35 @@ object SecretScan {
         Regex("redis://[^\\s]*:[^\\s@]+@") to "a Redis URI with a password",
     )
 
+    /**
+     * 2026-12-15 (owner): "make only the secret in the message I sent blurry". These are the exact
+     * spans, merged so two patterns matching one token do not produce overlapping ranges.
+     */
+    fun spans(text: String): List<IntRange> {
+        val found = PATTERNS.flatMap { (re, _) -> re.findAll(text).map { it.range } }
+        if (found.isEmpty()) return emptyList()
+        val sorted = found.sortedBy { it.first }
+        val merged = ArrayList<IntRange>(sorted.size)
+        for (r in sorted) {
+            val last = merged.lastOrNull()
+            if (last != null && r.first <= last.last + 1) {
+                merged[merged.size - 1] = last.first..maxOf(last.last, r.last)
+            } else {
+                merged.add(r)
+            }
+        }
+        return merged
+    }
+
+    /** [text] with every secret span replaced by dots of the same length. Length is preserved, so
+     *  the message keeps its shape and the copilot's own copy is untouched. */
+    fun mask(text: String, spans: List<IntRange>): String {
+        if (spans.isEmpty()) return text
+        val sb = StringBuilder(text)
+        for (r in spans) for (i in r) if (i in text.indices) sb.setCharAt(i, '\u2022')
+        return sb.toString()
+    }
+
     /** What kind of secret [text] contains, or null. Never returns the secret itself. */
     fun detect(text: String): String? =
         PATTERNS.firstOrNull { it.first.containsMatchIn(text) }?.second
