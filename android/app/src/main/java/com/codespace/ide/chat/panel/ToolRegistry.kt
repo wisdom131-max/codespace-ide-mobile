@@ -289,6 +289,22 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "set_personality",
+            displayName = "Changing your personality",
+            description = "Change how you talk, or go back to the default. " +
+                "action=set needs text (one or two sentences, at most " +
+                com.codespace.ide.agent.persona.CopilotPersona.MAX_TEXT.toString() + " characters) " +
+                "and may take a short title; action=reset restores the default personality. " +
+                "The user can do the same from the Memory panel, so never claim a change you " +
+                "did not make.",
+            schema = OBJ + ",\"properties\":{" +
+                "\"action\":{\"type\":\"string\",\"enum\":[\"set\",\"reset\"]," +
+                "\"description\":\"set to change it, reset to return to the default.\"}," +
+                "\"title\":{\"type\":\"string\",\"description\":\"A short name for this personality.\"}," +
+                "\"text\":{\"type\":\"string\",\"description\":\"How you should talk. Required for set.\"}}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
             name = "memory_history",
             displayName = "Reading memory history",
             description = "Show what happened to a saved memory: created, updated, superseded or " +

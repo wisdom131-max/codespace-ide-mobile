@@ -259,7 +259,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "list_files", "search_files",
         "git_commit_push", "git_pull_rebase", "git_branch", "git_status", "git_diff",
         "save_secret", "get_secret", "detect_secrets", "web_fetch", "web_search",
-        "save_memory", "read_memory", "delete_memory", "memory_history",
+        "save_memory", "read_memory", "delete_memory", "memory_history", "set_personality",
         "list_connectors", "connect_service", "use_connector", "request_connector",
         "service_read", "service_write",
         "create_entity", "read_entities", "update_entity", "delete_entity",
@@ -1015,6 +1015,33 @@ You can use multiple tools in sequence. When done, give a final summary.
                 )
                 // 2026-12-05: what happened to a memory. Read-only, and it answers from the
                 // timeline the app already writes rather than from anything the model remembers.
+                // 2026-12-15 (owner): the copilot can change its own personality, and restore the
+                // default, without the user opening the panel. Not in any core set: it is
+                // registered for every mode and reached like any other loadable tool.
+                "set_personality" -> {
+                    val dir = com.codespace.ide.agent.facts.FactsStore.memoryDir(context)
+                    val action = args.optString("action", "set").trim().lowercase()
+                    if (action == "reset") {
+                        if (com.codespace.ide.agent.persona.CopilotPersona.reset(dir)) {
+                            "Personality reset to the default: " +
+                                com.codespace.ide.agent.persona.CopilotPersona.DEFAULT_TITLE + "."
+                        } else {
+                            "Personality not reset: the write failed. Nothing was changed."
+                        }
+                    } else {
+                        val err = com.codespace.ide.agent.persona.CopilotPersona.save(
+                            dir,
+                            args.optString("title", ""),
+                            args.optString("text", ""),
+                        )
+                        if (err != null) {
+                            err
+                        } else {
+                            val p = com.codespace.ide.agent.persona.CopilotPersona.load(dir)
+                            "Personality saved (" + p.title + "). It applies from the next turn."
+                        }
+                    }
+                }
                 "memory_history" -> AgentMemory.history(
                     context,
                     key = args.optString("key", ""),

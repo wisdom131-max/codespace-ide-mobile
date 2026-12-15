@@ -82,10 +82,10 @@ class ToolRegistryTest {
         // + the seven debug tools.
         // 139 on 2026-12-05: memory_history. Both counts are re-derived from the registry, so a
         // future addition fails here instead of shipping a promise the executor cannot keep.
-        assertEquals("every registered tool is listed exactly once", 139, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 140, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 139, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 140, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -124,7 +124,10 @@ class ToolRegistryTest {
         // 2026-12-07 (owner, "implement the delete_memory to all"): removing a fact is part of using
         // memory, so Ask reaches it too. Both are local, reversible-in-intent memory actions that
         // execute nothing.
-        assertEquals(readOnlyWave + setOf("save_memory", "delete_memory"), ask)
+        // 2026-12-15 (owner): "don't add it to core tools but available for all modes". The
+        // personality tool is registered for every mode and is NOT in any core set, so it appears
+        // here while ToolMetaIndex.core() stays as it was.
+        assertEquals(readOnlyWave + setOf("save_memory", "delete_memory", "set_personality"), ask)
         // Nothing that changes the project or runs anything may appear in Ask.
         assertFalse("Ask must never gain an edit tool", ask.contains("write_file"))
         assertFalse("Ask must never gain execution", ask.contains("run_command"))
@@ -245,6 +248,8 @@ class ToolRegistryTest {
             // 2026-12-05: memory_history reads the timeline; both arguments are optional, so an
             // empty call lists the whole history.
             "memory_history" to (emptyList<String>() to listOf("key", "limit")),
+            // 2026-12-15: every argument is optional; action defaults to set, and reset needs none.
+            "set_personality" to (emptyList<String>() to listOf("action", "title", "text")),
             "list_tasks" to (emptyList<String>() to emptyList<String>()),
             "read_entities" to (listOf("entity") to listOf("filter")),
             "web_fetch" to (listOf("url") to listOf("headers")),
