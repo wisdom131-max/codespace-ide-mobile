@@ -43,6 +43,9 @@ object MemoryTools {
         // an id, a near-duplicate is refused and the existing fact is handed back so the model can
         // name it - a refusal with the way out, never a dead end.
         val dir = FactsStore.memoryDir(context)
+        // 2026-12-15 (owner): consent is checked before anything is read or written, so a refusal
+        // can never fall through into a store that the user asked us not to make.
+        if (MemoryConsent.refusal(args)) return MemoryConsent.receipt()
         val value = args.optString("value").trim()
         val wantedId = args.optString("id").trim()
         val facts = FactsStore.loadFrom(dir)
