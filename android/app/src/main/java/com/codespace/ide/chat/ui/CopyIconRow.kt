@@ -79,5 +79,7 @@ fun CopyIconRow(
                 }
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         )
+        // 2026-12-15 (owner): the rating glyphs sit beside Copy, same size, no extra chrome.
+        ThumbsRow(text)
     }
 }
