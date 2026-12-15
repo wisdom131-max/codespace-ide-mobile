@@ -1254,6 +1254,7 @@ class ChatSession internal constructor(
         failoverAttempts = 0
         toolRound = 0
         pollRoundsInTurn = 0
+        com.codespace.ide.agent.PollWindow.beginTurn()
         turnStamp = System.currentTimeMillis()
         turnTreeId = "t" + turnStamp
         keySlotsSeen.clear()
@@ -1742,6 +1743,7 @@ class ChatSession internal constructor(
         failoverAttempts = 0
         toolRound = 0
         pollRoundsInTurn = 0
+        com.codespace.ide.agent.PollWindow.beginTurn()
         turnStamp = System.currentTimeMillis()
         turnTreeId = "t" + turnStamp
         keySlotsSeen.clear()
@@ -3335,6 +3337,14 @@ class ChatSession internal constructor(
                         ChatRowModel.NoticeKind.WORK_STEP,
                     ))
                     val forModel = com.codespace.ide.agent.ApprovalDenialText.forModel(call.name, timedOut)
+                    // 2026-12-15 (owner): "confirm the ledger entry". A refusal was explained to the
+                    // model but never recorded, so the next turn had no memory of it and could offer
+                    // the same call again. It is a decision, not a fault, and it is remembered.
+                    FailureLedger.record(
+                        call.name,
+                        if (timedOut) "the owner did not answer the approval card"
+                        else "the owner declined this call",
+                    )
                     answered[idx] = forModel
                     toolExchanges.recordRefused(
                         exchangeId(idx), call.name, call.argumentsJson, forModel)

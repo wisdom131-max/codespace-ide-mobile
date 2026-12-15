@@ -1062,6 +1062,10 @@ internal object ToolRegistry {
             name = "terminal_list",
             displayName = "Listing terminals",
             description = "List this app's open terminal sessions with their stable id, running state, " +
+                // 2026-12-15 (owner): the copilot chooses how long to wait, and the tool waits by
+                // itself, so a long command costs one provider round instead of one per look.
+                "Pass poll to wait for a change instead of looking again: quick (10s), short (60s), " +
+                "long (4 min) or until_done. All polls in a turn share a 16 minute budget. " +
                 "working directory and pid. Ids are what terminal_kill takes.",
             schema = OBJ + ",\"properties\":{}}",
             modes = READ_ALL,
@@ -1078,6 +1082,8 @@ internal object ToolRegistry {
             name = "job_status",
             displayName = "Checking job status",
             description = "Status of commands this session ran and the last run of each scheduled task: " +
+                "Pass poll to wait for a change instead of looking again: quick (10s), short (60s), " +
+                "long (4 min) or until_done. All polls in a turn share a 16 minute budget. " +
                 "running, completed, failed or cancelled, with timings, exit code and output tail.",
             schema = OBJ + ",\"properties\":{\"id\":{\"type\":\"string\",\"description\":\"Job id; blank lists the recent jobs.\"}" +
                 ",\"limit\":{\"type\":\"integer\"}}}",

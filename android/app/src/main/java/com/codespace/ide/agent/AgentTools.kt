@@ -796,12 +796,23 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "file_stat" -> fileStatTool(args, context)
                 "disk_usage" -> diskUsageTool(args, context)
                 "copy_path" -> copyPathTool(args, context)
-                "terminal_list" -> JobTools.terminalList()
+                // 2026-12-15 (owner): the tool itself waits for the state to change, so waiting
+                // costs no provider round. The copilot picks the type; the 16 minute turn budget
+                // clamps it.
+                "terminal_list" -> DeterministicPoll.run(
+                    args.optString("poll"),
+                    read = { JobTools.terminalList() },
+                )
                 "terminal_kill" -> JobTools.terminalKill(args.optString("id"))
                     .render()
-                "job_status" -> JobTools.jobStatus(
-                    context, args.optString("id").takeIf { it.isNotBlank() },
-                    args.optInt("limit", 10))
+                "job_status" -> DeterministicPoll.run(
+                    args.optString("poll"),
+                    read = {
+                        JobTools.jobStatus(
+                            context, args.optString("id").takeIf { it.isNotBlank() },
+                            args.optInt("limit", 10))
+                    },
+                )
                 "coverage_read" -> coverageReadTool(args, context)
                 "entity_schema_read" -> InsightTools.entitySchema(
                     context, args.optString("entity"), args.optInt("sample", 5))
