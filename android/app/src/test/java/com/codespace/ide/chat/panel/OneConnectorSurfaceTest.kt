@@ -25,9 +25,20 @@ class OneConnectorSurfaceTest {
     }
 
     @Test
-    fun setupIsOnlyReachedFromTheCardsConnect() {
+    fun connectOnTheCardOpensSignInInOneStep() {
+        // 2026-12-15 (owner): "it's supposed to be just 1 step I tap connect on the fancy one it
+        // takes me to the signing page". Setup is now reached only for a personal-token service,
+        // which has no page to open; an OAuth service goes straight to its sign-in page.
         assertTrue(
-            "Connect hands the service to setup",
+            "the card decides by service type",
+            screen.contains("isPersonalTokenService(svc)"),
+        )
+        assertTrue(
+            "an OAuth service opens its sign-in page from the card",
+            screen.contains("connectService(svc, null, connectCtx)"),
+        )
+        assertFalse(
+            "Connect must not hand an OAuth service to the second panel",
             screen.contains("onConnect = { setupService = svc; connectCard = null }"),
         )
     }

@@ -55,6 +55,13 @@ object AgentConnectorManager {
 
     val SERVICES get() = OAUTH_SERVICES + PAT_SERVICES + LOCAL_SERVICES
 
+    /**
+     * 2026-12-15 (owner): "2 connect panels ... I want just 1 which is the fancy one ... it's supposed
+     * to be just 1 step I tap connect on the fancy one it takes me to the signing page". A personal
+     * token has no sign-in page to open, so it is the only case that still needs the inline form.
+     */
+    fun isPersonalTokenService(service: String): Boolean = service in PAT_SERVICES
+
     private val DISPLAY_NAMES = mapOf(
         "gmail" to "Gmail",
         "gcalendar" to "Google Calendar",

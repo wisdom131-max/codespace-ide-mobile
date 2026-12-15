@@ -523,6 +523,7 @@ private fun ChatBody(
                 }
             }
         }
+        val connectCtx = androidx.compose.ui.platform.LocalContext.current
         connectCard?.let { svc ->
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(horizontal = ChatTokens.PAD_HORIZONTAL.dp, vertical = ChatTokens.GAP_TIGHT.dp)) {
                 ConnectorConnectCard(
@@ -531,7 +532,22 @@ private fun ChatBody(
                     // PHASE 4c: setup happens HERE. The card used to set showHub = true and hand
                     // the user to the Connectors Hub to find the service again; the hub is
                     // unchanged for the Settings path, this surface does the same work in place.
-                    onConnect = { setupService = svc; connectCard = null },
+                    onConnect = {
+                        connectCard = null
+                        // 2026-12-15 (owner): "it's supposed to be just 1 step I tap connect on the
+                        // fancy one it takes me to the signing page". The plain inline panel was a
+                        // second card asking for the same decision, so an OAuth service now goes
+                        // straight to its sign-in page; only a personal-token service still needs a
+                        // form to type into, because it has no page to open.
+                        if (com.codespace.ide.agent.AgentConnectorManager
+                                .isPersonalTokenService(svc)
+                        ) {
+                            setupService = svc
+                        } else {
+                            notice = com.codespace.ide.agent.AgentConnectorManager
+                                .connectService(svc, null, connectCtx)
+                        }
+                    },
                     onReject = {
                         connectCard = null
                         notice = "Connector request dismissed. The assistant is told on your next message."
