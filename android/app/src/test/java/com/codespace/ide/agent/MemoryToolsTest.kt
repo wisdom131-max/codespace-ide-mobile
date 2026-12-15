@@ -114,7 +114,10 @@ class MemoryToolsTest {
             dir, args("""{"key":"token","value":"token ghp_""" + "a".repeat(36) + """"}"""),
             MemoryScope.ALL_SESSIONS, "", null,
         )
-        assertTrue(msg.startsWith("Memory not saved"))
+        // 2026-12-15: the refusal now names the KIND of secret, so the wording changed but the
+        // contract did not: nothing is stored.
+        assertTrue(msg.contains("Not saved as a memory"))
+        assertTrue(msg.contains("GitHub token"))
         assertTrue(FactsStore.loadFrom(dir).isEmpty())
     }
 

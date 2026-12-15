@@ -110,6 +110,8 @@ internal object ChatModePrompts {
         // 2026-12-15 (owner): a mechanism the prompt never names is unimplemented.
         // 2026-12-15 (owner): a fact about a distinct subject needs its topic, or two subjects
         // in one project collapse into one pile.
+        "Never save a token, key or password as a memory; it is refused, and it belongs in the " +
+        "Secrets screen. " +
         "When a fact is about one subject among several (my app vs a friend's app) pass topic " +
         "when saving; read_memory ranks facts whose topic matches the query first. " +
         "To stop recalling a fact without destroying it use delete_memory mode=suspend; " +

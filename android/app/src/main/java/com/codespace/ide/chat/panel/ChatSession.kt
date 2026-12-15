@@ -1965,6 +1965,17 @@ class ChatSession internal constructor(
                     assistantText = outcome,
                     tools = taskSteps.toList(),
                 )
+                // 2026-12-15 (owner): claude-mem keeps a session summary; VN Code's extractor
+                // refuses to summarise, so a long session left nothing behind. This records one,
+                // deterministically, from the turn's own goal, outcome, tools and blockers.
+                com.codespace.ide.agent.facts.MemorySummary.write(
+                    d = com.codespace.ide.agent.facts.FactsStore.memoryDir(ctx),
+                    sessionId = conversationId,
+                    goal = userText,
+                    outcome = outcome,
+                    tools = taskSteps.toList(),
+                    blockers = blockers,
+                )
             }
             if (written) {
                 // OWNER REQUEST (2026-12-03): the checkpoint is visible inside this turn's tree, so

@@ -3367,14 +3367,19 @@ You can use multiple tools in sequence. When done, give a final summary.
     private fun projectStructure(path: String?, depth: Int, context: android.content.Context): String {
         val root = File(resolveToolPath(context, path ?: "."))
         if (!root.exists()) return "Path not found: " + (path ?: ".")
-        val paths = ArrayList<String>()
-        for (f in root.walkTopDown().onEnter { !isSkippedName(it.name) }.maxDepth(depth.coerceIn(1, 6)).take(600)) {
-            if (f.absolutePath == root.absolutePath) continue
-            val rel = f.absolutePath.removePrefix(root.absolutePath).trimStart('/')
-            if (rel.isEmpty()) continue
-            paths.add(if (f.isDirectory) rel + "/" else rel)
+        // 2026-12-15 (owner): codebase-memory-mcp exists so an agent stops re-walking the repo on
+        // every turn. This is the first step of that: the listing is cached and reused until the
+        // tree's fingerprint changes, so a repeat turn costs a directory count, not a full walk.
+        return com.codespace.ide.agent.facts.StructureIndex.get(root) {
+            val paths = ArrayList<String>()
+            for (f in root.walkTopDown().onEnter { !isSkippedName(it.name) }.maxDepth(depth.coerceIn(1, 6)).take(600)) {
+                if (f.absolutePath == root.absolutePath) continue
+                val rel = f.absolutePath.removePrefix(root.absolutePath).trimStart('/')
+                if (rel.isEmpty()) continue
+                paths.add(if (f.isDirectory) rel + "/" else rel)
+            }
+            RepoSearch.structure(paths, depth)
         }
-        return RepoSearch.structure(paths, depth)
     }
 
     /**

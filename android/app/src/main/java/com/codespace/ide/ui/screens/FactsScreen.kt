@@ -485,7 +485,13 @@ private fun FactCard(
                 fontSize = 10.sp, fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.width(8.dp))
-            Text(fact.category.label, color = textSec, fontSize = 10.sp)
+            // 2026-12-15 (owner): Base44 lists Fact, Instruction and Decision; the category alone
+            // never said which. Derived for display only, nothing stored is rewritten.
+            Text(
+                com.codespace.ide.agent.facts.MemoryLabels.of(fact) + " \u00b7 " + fact.category.label,
+                color = textSec,
+                fontSize = 10.sp,
+            )
             Spacer(Modifier.weight(1f))
             if (conflicted) Text("CONFLICT", color = warn, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             else if (fact.status == FactStatus.SUPERSEDED) Text("SUPERSEDED", color = textSec, fontSize = 10.sp)

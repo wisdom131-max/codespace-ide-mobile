@@ -143,6 +143,9 @@ object MemoryTools {
             (category ?: FactCategory.infer(value)).id + "_" + value.lowercase()
                 .replace(Regex("[^a-z0-9]+"), "_").trim('_').take(28)
         }
+        // 2026-12-15 (owner): a secret is refused before it can reach the store, and the refusal
+        // names the kind so the user knows where the value belongs instead.
+        com.codespace.ide.agent.facts.SecretScan.refusal(value)?.let { return it }
         return AgentMemory.saveIn(
             d = d,
             key = key,
