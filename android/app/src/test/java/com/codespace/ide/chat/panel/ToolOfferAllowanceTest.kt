@@ -16,9 +16,9 @@ class ToolOfferAllowanceTest {
         // 2026-12-07 (delete_memory): every core set moved by one; the extras did not change.
         // 2026-12-15 (owner): Ask gained memory_search, read_memory and list_connectors, so every
         // core moved by three. The extras did not change: still 3 / 6 / 6.
-        assertEquals("Ask: 15 core + 3", 18, ToolMetaIndex.target(ChatMode.ASK))
-        assertEquals("Edit: 21 core + 6", 27, ToolMetaIndex.target(ChatMode.EDIT))
-        assertEquals("Agent: 30 core + 6", 36, ToolMetaIndex.target(ChatMode.AGENT))
+        assertEquals("Ask: 13 core + 3", 16, ToolMetaIndex.target(ChatMode.ASK))
+        assertEquals("Edit: 19 core + 6", 25, ToolMetaIndex.target(ChatMode.EDIT))
+        assertEquals("Agent: 28 core + 6", 34, ToolMetaIndex.target(ChatMode.AGENT))
     }
 
     @Test

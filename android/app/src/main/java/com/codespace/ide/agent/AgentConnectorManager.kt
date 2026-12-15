@@ -129,20 +129,35 @@ object AgentConnectorManager {
      */
     fun listConnectors(context: Context): String {
         val registry = "Registered services (" + SERVICES.size + "): " + SERVICES.joinToString(", ") + "."
+        // 2026-12-15 (owner): MCP is its own category and nothing exposed it, so the copilot could not
+        // say how many servers it had. Local read only, so it answers even with no network.
+        val mcp = runCatching { McpInventory.describe(context) }.getOrElse { "MCP servers: unavailable." }
         val token = requireAccessToken(context)
-            ?: return registry + "\n\nConnection state unavailable: not signed in to CodeSpace IDE. " +
-                "The registry above is complete and does not depend on the network."
+            ?: return registry + "\n\n" + mcp +
+                "\n\nConnection state unavailable: not signed in to CodeSpace IDE. " +
+                "The registry and the MCP list above are complete and do not depend on the network."
 
         val result = ConnectorsApiClient.fetchStatus(token, context)
         return result.fold(
             onSuccess = { statuses ->
-                registry + "\n\n" + formatStatuses(statuses) { service ->
+                val formatted = formatStatuses(statuses) { service ->
                     com.codespace.ide.data.LocalConnectorStore.isConfigured(context, service)
                 }
+                // Kept so a later failed refresh can say what was last true instead of nothing.
+                com.codespace.ide.data.ConnectorStatusTextCache.save(context, formatted)
+                registry + "\n\n" + mcp + "\n\n" + formatted
             },
             onFailure = { e ->
-                registry + "\n\nConnection state unavailable: " + e.message +
-                    ". The registry above does not depend on the backend, so the count stands."
+                val cached = com.codespace.ide.data.ConnectorStatusTextCache.load(context)
+                val state = if (cached != null) {
+                    cached.first + "\n(" +
+                        com.codespace.ide.data.ConnectorStatusTextCache.agedNote(cached.second) +
+                        "; a fresh check failed: " + e.message + ")"
+                } else {
+                    "Connection state unavailable: " + e.message + " and nothing is cached yet."
+                }
+                registry + "\n\n" + mcp + "\n\n" + state +
+                    "\n\nThe counts above do not depend on the backend, so they stand."
             },
         )
     }

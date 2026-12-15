@@ -157,7 +157,11 @@ object MemoryTools {
         val cat = (category ?: r.fact.category).label.lowercase()
         return when (r.decision) {
             com.codespace.ide.agent.facts.FactDecision.NEW ->
-                "Memory saved (" + where + ", " + cat + ")."
+                // 2026-12-15 (owner): the copilot told the owner it had "saved this so I can recall
+                // it later" and it had not. A save now returns the key it was stored under, so the
+                // claim has to point at something, and the recall path is named rather than assumed.
+                "Memory saved (" + where + ", " + cat + ") under key '" + r.fact.id + "'. Recall it with " +
+                    "memory_search; do not tell the user it is saved without this key."
             com.codespace.ide.agent.facts.FactDecision.CORRECTION ->
                 "Memory updated (" + where + ", " + cat + "): an existing fact said almost the same " +
                     "thing, so it was corrected rather than duplicated."

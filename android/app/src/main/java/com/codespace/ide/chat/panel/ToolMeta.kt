@@ -289,11 +289,10 @@ internal object ToolMetaIndex {
         // deleting, and it was the one memory tool left Agent-only. It is the only destructive
         // memory action, so it is core but its description says to read first and to name what it
         // removes; the approval path is unchanged.
-        "delete_memory",
-        // 2026-12-15 (owner): Ask could SAVE and DELETE memory but not SEARCH or READ it, so asked to
-        // recall something in Ask the copilot correctly said it could not. Every mode recalls.
+        // 2026-12-15 (owner): "leave only retrieve memory and save memory". Search and save stay in
+        // the core because recall and recording are the two the copilot needs without asking for
+        // them; read_memory and delete_memory are registered tools and load on demand instead.
         "memory_search",
-        "read_memory",
         // The connector inventory is read-only and needs no permission, and Ask is required to be
         // able to research. The count must not depend on a backend being awake.
         "list_connectors",
@@ -337,9 +336,10 @@ internal object ToolMetaIndex {
         // Agent 6).
         // 2026-12-07 (web_fetch in ASK_CORE): core 12/18/27, so every target moved by one again.
         // 2026-12-15 (owner): ASK_CORE gained memory_search, read_memory and list_connectors, so
-        // every core and target moved by three. Extras stay 3 / 6 / 6.
-        ChatMode.ASK -> 18
-        ChatMode.EDIT -> 27
-        ChatMode.AGENT -> 36
+        // every core and target moved by three. Then read_memory and delete_memory left the core
+        // on the owner's instruction, so core+3 is 16/25/34. Extras stay 3 / 6 / 6.
+        ChatMode.ASK -> 16
+        ChatMode.EDIT -> 25
+        ChatMode.AGENT -> 34
     }
 }

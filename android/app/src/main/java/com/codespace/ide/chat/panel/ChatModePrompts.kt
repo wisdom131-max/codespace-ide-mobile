@@ -103,7 +103,11 @@ internal object ChatModePrompts {
         // timed out and then said it could not know. The registry is fixed at build time, so the
         // count is knowledge, and only connection state is a lookup.
         "The connector registry holds 22 services: answer a count from that without calling a " +
-        "tool, and use list_connectors only for what is connected."
+        "tool, and use list_connectors only for what is connected. " +
+        // 2026-12-15 (owner): the copilot claimed a memory was saved when it was not. A claim with
+        // no tool output behind it is a false claim, in every mode, not a wording problem.
+        "Never claim a result you have no tool output for: if you did not see it happen, say you " +
+        "did not, and never say something is saved, written or done on the strength of intent."
 
     const val SAVE_RULE: String = " (5) Memory: when the user states a preference, a decision, a " +
         "standing rule or a fact about the project, record it with save_memory without being asked. " +

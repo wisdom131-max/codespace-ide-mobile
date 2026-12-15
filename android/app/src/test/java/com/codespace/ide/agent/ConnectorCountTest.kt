@@ -36,15 +36,17 @@ class ConnectorCountTest {
         val registryAt = body.indexOf("val registry =")
         val tokenAt = body.indexOf("requireAccessToken(context)")
         assertTrue("the registry is built first", registryAt in 0 until tokenAt)
-        assertTrue("a missing sign-in still answers the count", body.contains("The registry above is complete"))
-        assertTrue("a dead backend still answers the count", body.contains("the count stands"))
+        assertTrue("a missing sign-in still answers the count", body.contains("complete and do not depend on the network"))
+        assertTrue("a dead backend still answers the count", body.contains("counts above do not depend on the backend"))
     }
 
     @Test
     fun askModeCanReadTheInventoryAndItsMemory() {
         val meta = File("src/main/java/com/codespace/ide/chat/panel/ToolMeta.kt").readText()
         val ask = meta.substringAfter("private val ASK_CORE =").substringBefore("private val EDIT_CORE")
-        for (tool in listOf("memory_search", "read_memory", "save_memory", "delete_memory", "list_connectors")) {
+        // 2026-12-15 (owner): the core keeps only retrieve and save; read_memory and delete_memory
+        // load on demand, so they are no longer expected here.
+        for (tool in listOf("memory_search", "save_memory", "list_connectors")) {
             assertTrue("Ask must offer " + tool, ask.contains("\"" + tool + "\""))
         }
     }
