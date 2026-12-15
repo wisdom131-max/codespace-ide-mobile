@@ -277,7 +277,11 @@ class ChatSession internal constructor(
     private val keySlotsSeen = HashSet<String>()
 
     val ui = MutableStateFlow(ChatPanelUiState())
-    val selection = MutableStateFlow(PanelSelection())
+    // 2026-12-15 (owner): a session starts from the last choice made in any session, not from the
+    // Gemini defaults, which is what made a continued session report a missing ai_GEMINI key.
+    val selection = MutableStateFlow(
+        appContext?.filesDir?.let { SelectionStore.load(it) } ?: PanelSelection(),
+    )
 
     // Init-order (run 3387 NPE): buildEngine's default providerId reads
     // selection, so the engine initializer MUST come AFTER selection exists.
@@ -599,6 +603,7 @@ class ChatSession internal constructor(
             if (dialogue.isNotEmpty()) engine.restoreHistory(dialogue)
         }
         selection.value = sel
+        appContext?.filesDir?.let { SelectionStore.save(it, sel) }
         // P5: say how much is actually KNOWN about this model's limits instead of presenting an
         // estimate as a fact. Silent for an exact catalog match, one line otherwise.
         com.codespace.ide.engine.ModelCatalog.honestyNote(sel.providerId, sel.modelId)?.let {
