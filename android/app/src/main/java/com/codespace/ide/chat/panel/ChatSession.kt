@@ -2313,6 +2313,9 @@ class ChatSession internal constructor(
         )
     }
 
+    /** The previous turn's ask, so a task switch can be told from a continuation. */
+    private var switchBaseline: String? = null
+
     private fun buildInstruction(
         mode: ChatMode,
         sendTools: Boolean,
@@ -2374,11 +2377,17 @@ class ChatSession internal constructor(
                         "WHERE THIS WORK STANDS\n" + it
                 }
         }.orEmpty()
+        // 2026-12-15 (owner): a normal message after a finished turn must register the switch.
+        // The baseline is the last DIFFERENT request, so the continuation call inside one turn
+        // (same request text) never reads as a switch, and a new session starts with no baseline.
+        val switched = com.codespace.ide.chat.panel.TaskSwitch.detect(request, switchBaseline)
+        if (switchBaseline != request) switchBaseline = request
+        val switchBlock = if (switched) com.codespace.ide.chat.panel.TaskSwitch.block() else ""
         val composed = ChatInstructions.build(
             mode, sendTools, offered, wsBlock,
             if (mcpHint.isBlank()) mcpDocs else mcpDocs + "\n\n" + mcpHint,
             loaded, memory, nativeToolWire,
-            listOf(blocks, checkpointBlock, identityBlock, FailureLedger.digest())
+            listOf(blocks, switchBlock, checkpointBlock, identityBlock, FailureLedger.digest())
                 .filter { it.isNotBlank() }.joinToString("\n\n"),
             persona = appContext?.let {
                 com.codespace.ide.agent.persona.CopilotPersona.promptLine(
