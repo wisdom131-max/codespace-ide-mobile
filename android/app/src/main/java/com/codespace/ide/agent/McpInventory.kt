@@ -25,18 +25,37 @@ internal object McpInventory {
             return "MCP servers: none configured. (An MCP server is added in Settings > MCP, and is " +
                 "separate from the " + AgentConnectorManager.SERVICES.size + " connectors.)"
         }
-        val enabled = servers.count { it.enabled }
-        val running = servers.count { McpClientManager.isRunning(it.name) }
-        val lines = servers.map { cfg ->
-            val tools = runCatching { McpClientManager.cachedToolsFor(cfg.name).size }.getOrDefault(0)
+        return describeServers(
+            servers = servers.map { it.name to it.enabled },
+            running = servers.map { it.name }.filter { McpClientManager.isRunning(it) }.toSet(),
+            toolsFor = { name -> runCatching { McpClientManager.cachedToolsFor(name).size }.getOrDefault(0) },
+        )
+    }
+
+    /**
+     * 2026-12-15 (owner): "how many mcp servers available and works too". The counting and the
+     * state wording are pure so they can be checked without a server, a device or a network. The
+     * caller supplies the live facts: which are enabled, which are running, and how many tools
+     * each has discovered.
+     */
+    fun describeServers(
+        servers: List<Pair<String, Boolean>>,
+        running: Set<String>,
+        toolsFor: (String) -> Int,
+    ): String {
+        if (servers.isEmpty()) {
+            return "MCP servers: none configured."
+        }
+        val enabled = servers.count { it.second }
+        val lines = servers.map { (name, on) ->
             val state = when {
-                !cfg.enabled -> "disabled"
-                McpClientManager.isRunning(cfg.name) -> "running"
+                !on -> "disabled"
+                name in running -> "running"
                 else -> "enabled, not running"
             }
-            "  - " + cfg.name + " [" + state + ", " + tools + " tools discovered]"
+            "  - " + name + " [" + state + ", " + toolsFor(name) + " tools discovered]"
         }
-        return "MCP servers (" + servers.size + " configured, " + enabled + " enabled, " + running +
-            " running):\n" + lines.joinToString("\n")
+        return "MCP servers (" + servers.size + " configured, " + enabled + " enabled, " +
+            running.size + " running):\n" + lines.joinToString("\n")
     }
 }
