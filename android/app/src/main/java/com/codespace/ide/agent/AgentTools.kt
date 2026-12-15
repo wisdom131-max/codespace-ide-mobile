@@ -1005,20 +1005,14 @@ You can use multiple tools in sequence. When done, give a final summary.
                     activeProjectId(context), args.optString("query"),
                 )
                 // 2026-12-15 (owner): forget is permanent, so disregard gets its own mode.
-                "delete_memory" -> when (args.optString("mode").trim().lowercase()) {
-                    "suspend" -> AgentMemory.suspendMemory(
-                        args.getString("key"), context,
-                        currentMemoryScope(), MemoryScopeState.activeSessionId,
-                    )
-                    "resume" -> AgentMemory.resumeMemory(
-                        args.getString("key"), context,
-                        currentMemoryScope(), MemoryScopeState.activeSessionId,
-                    )
-                    else -> AgentMemory.delete(
-                        args.getString("key"), context,
-                        currentMemoryScope(), MemoryScopeState.activeSessionId,
-                    )
-                }
+                // 2026-12-15 (owner): suspend and resume are a MODE of delete_memory, not tools of
+                // their own. The branch lives in AgentMemory so this gate keeps one arm per
+                // advertised tool, which Stage83ExecutionGateTest enforces.
+                "delete_memory" -> AgentMemory.forget(
+                    args.getString("key"), context,
+                    currentMemoryScope(), MemoryScopeState.activeSessionId,
+                    args.optString("mode"),
+                )
                 // 2026-12-05: what happened to a memory. Read-only, and it answers from the
                 // timeline the app already writes rather than from anything the model remembers.
                 "memory_history" -> AgentMemory.history(

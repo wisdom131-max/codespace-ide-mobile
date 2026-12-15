@@ -33,9 +33,12 @@ class MemoryWiringTest {
         val memory = src("agent/AgentMemory.kt")
         assertTrue(memory.contains("fun suspendMemory("))
         assertTrue(memory.contains("fun resumeMemory("))
+        // 2026-12-15: the mode is resolved in AgentMemory, not in the gate's when, because a
+        // "suspend" arm inside the dispatch reads as an unadvertised tool to Stage83ExecutionGateTest.
         val tools = src("agent/AgentTools.kt")
-        assertTrue("delete_memory must route mode=suspend", tools.contains("\"suspend\" -> AgentMemory.suspendMemory("))
-        assertTrue("delete_memory must route mode=resume", tools.contains("\"resume\" -> AgentMemory.resumeMemory("))
+        assertTrue("delete_memory must pass its mode on", tools.contains("args.optString(\"mode\"),"))
+        assertTrue("the mode branch belongs to AgentMemory", memory.contains("if (m == \"suspend\") return suspendMemory("))
+        assertTrue(memory.contains("if (m == \"resume\") return resumeMemory("))
     }
 
     @Test

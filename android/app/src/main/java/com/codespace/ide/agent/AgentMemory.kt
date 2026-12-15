@@ -220,6 +220,23 @@ object AgentMemory {
      * 2026-12-15 (owner): stop recalling a fact WITHOUT destroying it. The fact stays in the store,
      * so resuming restores exactly what was there rather than a re-typed approximation.
      */
+    /**
+     * One entry point for the forget family, so the tool gate keeps a single arm: the mode picks
+     * delete, suspend or resume. A plain call with no mode deletes, exactly as before.
+     */
+    fun forget(
+        key: String,
+        context: Context,
+        scope: MemoryScope = MemoryScope.ALL_SESSIONS,
+        sessionId: String = "",
+        mode: String = "",
+    ): String {
+        val m = mode.trim().lowercase()
+        if (m == "suspend") return suspendMemory(key, context, scope, sessionId)
+        if (m == "resume") return resumeMemory(key, context, scope, sessionId)
+        return delete(key, context, scope, sessionId)
+    }
+
     fun suspendMemory(
         key: String,
         context: Context,
