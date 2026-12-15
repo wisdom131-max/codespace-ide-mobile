@@ -35,13 +35,13 @@ internal object ChatInstructions {
     // 2026-12-14 (owner): raised from 7,500 by 200 to carry the connector approval rule in
     // CONNECTOR_RULE. Measured, not guessed: the Ask fixed prompt is 7,234 chars with the rule,
     // so 7,700 leaves 466 for memory, above the 400 the facts block needs.
-    const val ASK_CAP = 8_150 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
+    const val ASK_CAP = 8_500 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
     // 2026-12-14: measured, not assumed. With the connector rule in every mode the Agent fixed
     // prompt is 12,173 chars, which left 327 for memory, below the 400 a block needs. Raised to
     // 12,600 so the floor leaves 427. Edit measured 10,903 and Ask 6,691, both with room.
     // 2026-12-14 (owner): raised from 12,600 by 300 for the connector approval rule in
     // CONNECTOR_RULE, which the Agent prompt also carries.
-    const val AGENT_CAP = 13350
+    const val AGENT_CAP = 13700
 
     fun capFor(mode: ChatMode): Int =
         PromptBudget.capFor(mode, if (mode == ChatMode.ASK) ASK_CAP else AGENT_CAP)

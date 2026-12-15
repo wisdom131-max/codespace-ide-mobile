@@ -336,8 +336,10 @@ internal object ToolMetaIndex {
         // by one - 10/16/25 core became 11/17/26, and each target keeps its extras (Ask 3, Edit 6,
         // Agent 6).
         // 2026-12-07 (web_fetch in ASK_CORE): core 12/18/27, so every target moved by one again.
-        ChatMode.ASK -> 15
-        ChatMode.EDIT -> 24
-        ChatMode.AGENT -> 33
+        // 2026-12-15 (owner): ASK_CORE gained memory_search, read_memory and list_connectors, so
+        // every core and target moved by three. Extras stay 3 / 6 / 6.
+        ChatMode.ASK -> 18
+        ChatMode.EDIT -> 27
+        ChatMode.AGENT -> 36
     }
 }
