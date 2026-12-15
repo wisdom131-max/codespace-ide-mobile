@@ -98,7 +98,12 @@ internal object ChatModePrompts {
         // "1.py" instead of asking where it belongs. VS Code avoids this by always telling the model
         // the open folders; the least this prompt can do is forbid the guess.
         "Files: never invent a path. Write inside the open project folder; if none is open or two " +
-        "are open, ask which folder before writing."
+        "are open, ask which folder before writing. " +
+        // 2026-12-15 (owner): asked how many connectors there are, the copilot called a tool that
+        // timed out and then said it could not know. The registry is fixed at build time, so the
+        // count is knowledge, and only connection state is a lookup.
+        "The connector registry holds 22 services: answer a count from that without calling a " +
+        "tool, and use list_connectors only for what is connected."
 
     const val SAVE_RULE: String = " (5) Memory: when the user states a preference, a decision, a " +
         "standing rule or a fact about the project, record it with save_memory without being asked. " +

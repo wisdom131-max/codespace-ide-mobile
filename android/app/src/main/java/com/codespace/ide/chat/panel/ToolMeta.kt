@@ -290,6 +290,13 @@ internal object ToolMetaIndex {
         // memory action, so it is core but its description says to read first and to name what it
         // removes; the approval path is unchanged.
         "delete_memory",
+        // 2026-12-15 (owner): Ask could SAVE and DELETE memory but not SEARCH or READ it, so asked to
+        // recall something in Ask the copilot correctly said it could not. Every mode recalls.
+        "memory_search",
+        "read_memory",
+        // The connector inventory is read-only and needs no permission, and Ask is required to be
+        // able to research. The count must not depend on a backend being awake.
+        "list_connectors",
         // 2026-12-07 (owner: research in Ask): searching without fetching is the half of research
         // that produces confident wrong answers from snippets, so the pair travels together.
         "web_fetch",
@@ -308,9 +315,11 @@ internal object ToolMetaIndex {
     )
 
     fun core(mode: ChatMode): List<String> = when (mode) {
-        ChatMode.ASK -> ASK_CORE
-        ChatMode.EDIT -> EDIT_CORE
-        ChatMode.AGENT -> AGENT_CORE
+        // distinct(): the memory and connector tools now live in ASK_CORE, and EDIT_CORE and
+        // AGENT_CORE are ASK_CORE + extras, so the same name can arrive twice.
+        ChatMode.ASK -> ASK_CORE.distinct()
+        ChatMode.EDIT -> EDIT_CORE.distinct()
+        ChatMode.AGENT -> AGENT_CORE.distinct()
     }
 
     /** Target sizes the owner proposed, evaluated rather than assumed. */

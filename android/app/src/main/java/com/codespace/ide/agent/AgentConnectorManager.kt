@@ -121,18 +121,29 @@ object AgentConnectorManager {
     private fun requireAccessToken(context: Context): String? =
         SecureTokenStore(context).lastAccessToken?.takeIf { it.isNotBlank() }
 
+    /**
+     * 2026-12-15 (owner): asked how many connectors there are, the copilot called this, the call
+     * timed out, and it answered that it could not know. The registry is a compile-time constant and
+     * the connection state is the only part that needs a server, so the two are answered separately:
+     * the registry always comes back, and the network can only ever add to it or say it is missing.
+     */
     fun listConnectors(context: Context): String {
+        val registry = "Registered services (" + SERVICES.size + "): " + SERVICES.joinToString(", ") + "."
         val token = requireAccessToken(context)
-            ?: return "Not signed in to CodeSpace IDE — sign in first (cloud sync auth), then connectors become available."
+            ?: return registry + "\n\nConnection state unavailable: not signed in to CodeSpace IDE. " +
+                "The registry above is complete and does not depend on the network."
 
         val result = ConnectorsApiClient.fetchStatus(token, context)
         return result.fold(
             onSuccess = { statuses ->
-                formatStatuses(statuses) { service ->
+                registry + "\n\n" + formatStatuses(statuses) { service ->
                     com.codespace.ide.data.LocalConnectorStore.isConfigured(context, service)
                 }
             },
-            onFailure = { e -> "Couldn't reach the connectors backend: ${e.message}" },
+            onFailure = { e ->
+                registry + "\n\nConnection state unavailable: " + e.message +
+                    ". The registry above does not depend on the backend, so the count stands."
+            },
         )
     }
 

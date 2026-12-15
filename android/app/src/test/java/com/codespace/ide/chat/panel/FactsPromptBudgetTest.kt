@@ -23,11 +23,11 @@ class FactsPromptBudgetTest {
 
     // 2026-12-14: ChatInstructions.ASK_CAP, raised to 7,500 when the connector rule joined every
     // mode's instruction (measured fixed prompt 7,095, so the floor still leaves 405 for memory).
-    private val askCap = 7_900
+    private val askCap = 8_150
 
     /** Below this the memory block is not a block: it is a truncated fragment or nothing. */
     private val MIN_MEMORY_ROOM = 400
-    private val agentCap = 13_100 // 2026-12-14: measured, see ChatInstructions.AGENT_CAP
+    private val agentCap = 13_350 // 2026-12-14: measured, see ChatInstructions.AGENT_CAP
 
     @Before
     fun freshTask() {
