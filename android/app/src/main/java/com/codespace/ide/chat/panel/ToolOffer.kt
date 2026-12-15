@@ -242,6 +242,21 @@ internal object ToolOffer {
         picked.addAll(
             ToolLoadout.extra().filter { it in exposed }.take(maxOf(0, target - core.size)),
         )
+        // 2026-12-15 (owner): "get mails, do stuff connectors are supposed to do". The connector
+        // family is admitted together when the request names a service or an action a service
+        // performs, so acting on a connected service costs no tool_search round. It is still not
+        // core: an ordinary request ("commit this change and push it") admits none of them, which is
+        // what ConnectorIntentTest guards, and the target below still bounds the whole offer.
+        // 2026-12-15: Ask is read-only, so it never gains a state-changing connector tool from this
+        // admission. DynamicToolLoadingIntegrationTest caught the first version handing Ask
+        // request_connector (a card and an OAuth flow) on a research request; Ask already carries
+        // list_connectors in its core, which is all a read-only mode may do.
+        if (mode != ChatMode.ASK && ConnectorOffer.admits(request)) {
+            for (name in ConnectorOffer.TOOLS) {
+                if (picked.size >= target) break
+                if (name in exposed) picked.add(name)
+            }
+        }
         var added = 0
         val ranked = ToolRelevance.rank(mode, request, exclude = picked)
         for (name in ranked) {
