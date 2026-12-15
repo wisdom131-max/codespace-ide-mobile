@@ -108,6 +108,10 @@ internal object ChatModePrompts {
         // no tool output behind it is a false claim, in every mode, not a wording problem.
         "If the user says not to remember something, store nothing and say so. " +
         // 2026-12-15 (owner): a mechanism the prompt never names is unimplemented.
+        // 2026-12-15 (owner): a fact about a distinct subject needs its topic, or two subjects
+        // in one project collapse into one pile.
+        "When a fact is about one subject among several (my app vs a friend's app) pass topic " +
+        "when saving; read_memory ranks facts whose topic matches the query first. " +
         "To stop recalling a fact without destroying it use delete_memory mode=suspend; " +
         "mode=resume brings it back. read_memory with a query returns only the matching facts. " +
             "Never claim a result you have no tool output for: if you did not see it happen, say you " +

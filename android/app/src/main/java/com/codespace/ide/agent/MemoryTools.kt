@@ -151,7 +151,9 @@ object MemoryTools {
             sessionId = sessionId,
             category = category,
             citation = citation,
-        )
+                    topic = args.optString("topic"),
+                    kind = com.codespace.ide.agent.facts.FactKind.parse(args.optString("kind")),
+                )
     }
 
     /** The saved line says WHICH scope it landed in: that is the part a user must not guess. */

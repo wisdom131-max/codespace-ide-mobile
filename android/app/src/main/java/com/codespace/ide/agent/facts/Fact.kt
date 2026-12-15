@@ -49,6 +49,17 @@ data class Fact(
     val timeSource: TimeSource = TimeSource.UNKNOWN,
     /** Facts this one visibly disagrees with, both sides recorded. */
     val conflicts: List<String> = emptyList(),
+    /**
+     * 2026-12-15 (owner): which KIND of memory this is. claude-mem's schema has exactly this
+     * distinction (observation, summary, prompt, manual) and VN Code had only one kind, so a
+     * session summary could not exist without looking like a stated fact.
+     */
+    val kind: FactKind = FactKind.OBSERVATION,
+    /**
+     * 2026-12-15 (owner): the subject this fact is about, so "my app" and "my friend's app" can be
+     * kept apart inside one project. Blank means untagged, which is what every existing fact is.
+     */
+    val topic: String = "",
 ) {
     /** Project facts live in exactly one project; user facts in none. */
     fun belongsTo(projectId: String?): Boolean =
@@ -74,6 +85,25 @@ data class Fact(
         if (confidence == FactConfidence.INFERRED && source != FactSource.INFERRED) bits.add("unverified")
         citation?.takeIf { it.isNotBlank() }?.let { bits.add(it) }
         return if (bits.isEmpty()) "" else bits.joinToString(", ")
+    }
+}
+
+/** 2026-12-15: mirrors claude-mem's MemoryItemKindSchema, minus what VN Code has no use for. */
+enum class FactKind(val id: String) {
+    /** Something stated, observed or verified. The only kind that existed before today. */
+    OBSERVATION("observation"),
+    /** A summary of a stretch of work, not a statement the user made. */
+    SUMMARY("summary"),
+    /** A saved prompt or instruction. */
+    PROMPT("prompt"),
+    /** Added by hand. */
+    MANUAL("manual"),
+    ;
+
+    companion object {
+        /** Unknown values read as OBSERVATION, so an old or future file never loses a fact. */
+        fun parse(raw: String?): FactKind =
+            entries.firstOrNull { it.id == raw?.trim()?.lowercase() } ?: OBSERVATION
     }
 }
 

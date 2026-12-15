@@ -33,6 +33,32 @@ internal object MemoryLifecycle {
     fun visible(facts: List<Fact>, suspendedIds: Set<String>): List<Fact> =
         facts.filterNot { it.id in suspendedIds }
 
+    /** What a fact with no topic is grouped under. Never invented, never shown as a real subject. */
+    const val UNTAGGED = "(untagged)"
+
+    /**
+     * 2026-12-15 (owner): "I talk about my app ... and then my friend's app ... he should separate
+     * them". Grouping is by the topic label the save carried, so two subjects in one project stay
+     * two groups instead of one pile.
+     */
+    fun group(facts: List<Fact>): Map<String, List<Fact>> =
+        facts.groupBy { it.topic.trim().ifBlank { UNTAGGED } }.toSortedMap()
+
+    /**
+     * How many words of the topic the request actually names. A count, not a flag, because two
+     * subjects can share a word: "my app" and "friend app" both contain "app", and a flag would
+     * score them the same, so the more specific topic has to win.
+     */
+    fun topicScore(topic: String, request: String): Int {
+        val t = terms(topic)
+        if (t.isEmpty()) return 0
+        val r = terms(request)
+        return t.count { it in r }
+    }
+
+    /** True when any word of the topic appears in the request, so "my app" finds its group. */
+    fun topicMatches(topic: String, request: String): Boolean = topicScore(topic, request) > 0
+
     /** How alike two facts are, 0..1. Used to find what consolidation should merge. */
     fun similarity(a: Fact, b: Fact): Double {
         val ta = terms(a.content)
@@ -72,7 +98,8 @@ internal object MemoryLifecycle {
         val want = terms(request)
         if (want.isEmpty()) return emptyList()
         return visible(facts, suspendedIds)
-            .map { it to want.intersect(terms(it.content)).size }
+            // A topic hit is worth more than a body-word hit: the topic is what the user named.
+            .map { it to (want.intersect(terms(it.content)).size + 3 * topicScore(it.topic, request)) }
             .filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<Fact, Int>> { it.second }.thenBy { it.first.id })
             .take(budget)

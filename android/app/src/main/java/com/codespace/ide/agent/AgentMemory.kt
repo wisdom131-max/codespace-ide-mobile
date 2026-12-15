@@ -64,6 +64,8 @@ object AgentMemory {
         category: FactCategory? = null,
         citation: String? = null,
         conversationId: String? = null,
+        topic: String = "",
+        kind: com.codespace.ide.agent.facts.FactKind = com.codespace.ide.agent.facts.FactKind.OBSERVATION,
     ): String {
         val cleanKey = key.trim()
         if (cleanKey.isEmpty()) {
@@ -108,6 +110,7 @@ object AgentMemory {
         )) {
             is FactsStore.SaveResult.Saved -> {
                 attachLegacyKey(d, r.fact.id, cleanKey)
+                attachLabels(d, r.fact.id, topic, kind)
                 "Memory saved: '" + cleanKey + "'" + scopeSuffix(owner)
             }
             is FactsStore.SaveResult.Refused -> "Memory not saved: " + r.reason
@@ -119,6 +122,23 @@ object AgentMemory {
     }
 
     /** Records the key on the fact the store just wrote, so `get`/`delete` can address it. */
+    /**
+     * 2026-12-15 (owner): the topic is what lets "my app" and "my friend's app" be told apart inside
+     * one project. Attached the same way the legacy key is, so no store write path changes.
+     */
+    private fun attachLabels(
+        d: File,
+        factId: String,
+        topic: String,
+        kind: com.codespace.ide.agent.facts.FactKind,
+    ) {
+        val t = topic.trim().take(60)
+        if (t.isEmpty() && kind == com.codespace.ide.agent.facts.FactKind.OBSERVATION) return
+        val all = FactsStore.loadFrom(d)
+        val updated = all.map { if (it.id == factId) it.copy(topic = t, kind = kind) else it }
+        FactsStore.writeTo(d, updated)
+    }
+
     private fun attachLegacyKey(d: File, factId: String, key: String) {
         val all = FactsStore.loadFrom(d)
         val updated = all.map { if (it.id == factId) it.copy(legacyKey = key) else it }

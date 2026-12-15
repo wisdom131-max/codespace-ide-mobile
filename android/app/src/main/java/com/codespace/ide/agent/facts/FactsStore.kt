@@ -94,6 +94,9 @@ object FactsStore {
         if (!f.sourceConversationId.isNullOrBlank()) o.put("sourceConversationId", f.sourceConversationId)
         if (!f.citation.isNullOrBlank()) o.put("citation", f.citation)
         if (!f.legacyKey.isNullOrBlank()) o.put("legacyKey", f.legacyKey)
+        // 2026-12-15: written only when set, so a fact saved before today keeps its exact bytes.
+        if (f.kind != FactKind.OBSERVATION) o.put("kind", f.kind.id)
+        if (f.topic.isNotBlank()) o.put("topic", f.topic)
         if (f.sessionOwner.isNotBlank()) o.put("sessionOwner", f.sessionOwner)
         if (!f.supersededBy.isNullOrBlank()) o.put("supersededBy", f.supersededBy)
         // STAGE 4: only real values are written; an unknown date stays absent from the file.
@@ -157,6 +160,8 @@ object FactsStore {
             citation = o.optString("citation", "").ifBlank { null },
             legacyKey = o.optString("legacyKey", "").ifBlank { null },
             sessionOwner = o.optString("sessionOwner", ""),
+            kind = FactKind.parse(o.optString("kind", "")),
+            topic = o.optString("topic", ""),
             supersededBy = o.optString("supersededBy", "").ifBlank { null },
             conflicts = conflicts,
         )
