@@ -339,7 +339,14 @@ object AgentConnectorManager {
         val result = ConnectorsApiClient.proxyCall(token, service, method, endpoint, body, context)
         return result.fold(
             onSuccess = { it.take(6000) },
-            onFailure = { e -> "Connector call failed: ${e.message}" },
+            // 2026-12-15 (owner): one opaque sentence made a cold start, an expired sign-in and a
+            // rate limit indistinguishable, so the only move was to call again. The code and the
+            // next step now travel with the failure.
+            onFailure = { e ->
+                ConnectorFailure.report(
+                    displayNameFor(service), e.message, e is java.io.IOException,
+                )
+            },
         )
     }
 
