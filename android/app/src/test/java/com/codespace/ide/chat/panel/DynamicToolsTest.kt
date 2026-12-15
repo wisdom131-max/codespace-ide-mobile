@@ -137,8 +137,8 @@ class ToolRelevanceTest {
     @Test
     fun searchTaskSelectsSearchAndRead() {
         val names = top(ChatMode.AGENT, "Find all Kotlin files containing this class")
-        assertTrue(names.contains("grep_search") || names.contains("file_search"))
-        assertTrue(names.contains("read_file"))
+        assertTrue("top eight: " + names, names.contains("grep_search") || names.contains("file_search"))
+        assertTrue("top eight: " + names, names.contains("read_file"))
     }
 
     @Test
