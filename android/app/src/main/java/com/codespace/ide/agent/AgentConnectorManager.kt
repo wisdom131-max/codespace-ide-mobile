@@ -93,6 +93,14 @@ object AgentConnectorManager {
     @Volatile private var pendingConnectCard: String? = null
 
     /**
+     * 2026-12-15: the service whose card was raised and when. The card marker above is consumed by
+     * the UI the moment it shows the card, so the deadline needs its own record that nothing else
+     * clears.
+     */
+    @Volatile private var signInService: String? = null
+    @Volatile private var signInStartedAt: Long? = null
+
+    /**
      * OWNER REQUEST (2026-11-24): a connector that is ALREADY connected can still need its card,
      * because permissions change - read-only to full access is the case they named. The card is the
      * same one; this says which mode it opens in, so a connected service does not just say
@@ -307,6 +315,8 @@ object AgentConnectorManager {
         if (service == "github") return "GitHub connects from Settings > Accounts > Sign in with GitHub."
         val changing = purpose.trim().lowercase() == PURPOSE_PERMISSIONS
         pendingConnectCard = service
+        signInService = service
+        signInStartedAt = System.currentTimeMillis()
         pendingConnectPurpose = if (changing) PURPOSE_PERMISSIONS else null
         return if (changing) {
             "The user is being shown the permissions card for ${DISPLAY_NAMES[service]} in the chat, " +
@@ -329,6 +339,15 @@ object AgentConnectorManager {
     ): String {
         if (service !in SERVICES) {
             return "Unknown or unsupported service: $service. Available: ${SERVICES.joinToString(", ")}."
+        }
+        // 2026-12-15 (owner): a card that was never finished must not turn into a call that cannot
+        // work. Once the 10-minute deadline passes, the copilot is told it expired and given the way
+        // back in, instead of calling a service that will answer 401.
+        val startedAt = signInStartedAt
+        if (service == signInService && ConnectorSignIn.expired(startedAt, System.currentTimeMillis())) {
+            signInService = null
+            signInStartedAt = null
+            return ConnectorSignIn.expiredNotice(displayNameFor(service))
         }
         // On-device first: these three are addressed from credentials on the phone, so they must
         // not depend on a VN Code cloud sign-in that the backend proxy needs.
