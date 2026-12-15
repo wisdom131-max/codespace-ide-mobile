@@ -24,11 +24,18 @@ class DeleteMemoryAllModesTest {
     }
 
     @Test
-    fun deleteMemoryIsCoreInEveryMode() {
-        // Offered-by-relevance is not the same as always reachable; the owner's rule is the latter.
-        for (mode in ChatMode.values()) {
-            assertTrue(mode.name + " must carry delete_memory in its core set",
-                ToolMetaIndex.core(mode).contains("delete_memory"))
+    /**
+     * OWNER DECISION (2026-12-15): the core keeps only retrieve and save memory, so delete_memory
+     * and read_memory load on demand. What must still hold in EVERY mode is that it can be reached,
+     * which is what this now asserts instead of core membership.
+     */
+    fun deleteMemoryIsReachableInEveryMode() {
+        for (mode in ChatMode.entries) {
+            val plan = ToolOffer.plan(mode, "forget the memory about the build command")
+            assertTrue(
+                mode.name + " must be able to load delete_memory, got " + plan.names,
+                plan.names.contains("delete_memory"),
+            )
         }
     }
 
