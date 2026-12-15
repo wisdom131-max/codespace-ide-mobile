@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codespace.ide.agent.facts.Fact
 import com.codespace.ide.agent.facts.FactCategory
+import com.codespace.ide.agent.facts.FactKind
 import com.codespace.ide.agent.facts.FactScope
 import com.codespace.ide.agent.facts.FactStatus
 import com.codespace.ide.agent.facts.FactDates
@@ -151,6 +152,12 @@ fun FactsScreen(
         ) {
             item(key = "workingon") {
                 WorkingOnSection(context, revision, accent, textPri, textSec, panel)
+            }
+            item(key = "summaries") {
+                SummariesSection(revision, facts, accent, textPri, textSec, panel)
+            }
+            item(key = "lessons") {
+                LessonsSection(context, revision, accent, textPri, textSec, panel)
             }
             item(key = "personality") {
                 PersonalitySection(context, revision, accent, textPri, textSec, panel)
@@ -785,6 +792,135 @@ private fun ReviewSection(
  * APP acted, and separately whether the information carries a verified, user-stated or unknown
  * date. Those two are never merged into one date.
  */
+/**
+ * 2026-12-15 (owner): "today's summaries, yesterday's summaries, daily conversations histories, with
+ * the calendar as the filter (the calendar is optional)". The summaries are the SUMMARY facts
+ * MemorySummary already writes at each turn checkpoint, so this is a view, not a second store. The
+ * day chips are the calendar: they are built from the days that actually have a summary, so a filter
+ * can never be offered for a day with nothing behind it.
+ */
+@Composable
+private fun SummariesSection(
+    revision: Int,
+    facts: List<Fact>,
+    accent: Color,
+    textPri: Color,
+    textSec: Color,
+    surface: Color,
+) {
+    var open by remember { mutableStateOf(false) }
+    var day by remember { mutableStateOf<String?>(null) }
+    val groups = remember(revision) {
+        com.codespace.ide.agent.facts.SummaryDays.group(
+            facts.filter { it.kind == FactKind.SUMMARY }.map { it.updatedAt to it.content },
+            System.currentTimeMillis(),
+        )
+    }
+    val shown = if (day == null) groups else groups.filter { it.first == day }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(surface)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Summaries" + if (groups.isEmpty()) "" else " (" + groups.sumOf { it.second.size } + ")",
+                color = textSec, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(if (open) "\u25be" else "\u25b8", color = textSec, fontSize = 11.sp)
+        }
+        if (!open) return@Column
+        if (groups.isEmpty()) {
+            Text("No summaries yet. They are written as each turn finishes.", color = textSec, fontSize = 11.sp)
+            return@Column
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            DayChip("All", day == null, accent, textSec) { day = null }
+            for ((label, _) in groups) {
+                DayChip(label, day == label, accent, textSec) { day = label }
+            }
+        }
+        for ((label, lines) in shown) {
+            Text(label, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 6.dp))
+            for (line in lines.take(6)) {
+                Text("\u00b7 " + line, color = textPri, fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayChip(label: String, on: Boolean, accent: Color, idle: Color, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (on) accent else idle,
+        fontSize = 11.sp,
+        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+        modifier = Modifier.clickable { onClick() }.padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}
+
+/**
+ * 2026-12-15 (owner): the copilot's own experience, on the panel. Lessons are what it learned by
+ * doing: which tool, what went wrong, and the route that worked, so the next session skips the snag.
+ */
+@Composable
+private fun LessonsSection(
+    context: android.content.Context,
+    revision: Int,
+    accent: Color,
+    textPri: Color,
+    textSec: Color,
+    surface: Color,
+) {
+    var open by remember { mutableStateOf(false) }
+    val lessons = remember(revision) {
+        runCatching {
+            com.codespace.ide.agent.facts.ExperienceStore.load(
+                com.codespace.ide.agent.facts.FactsStore.memoryDir(context),
+            )
+        }.getOrDefault(emptyList())
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(surface)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Lessons learned" + if (lessons.isEmpty()) "" else " (" + lessons.size + ")",
+                color = textSec, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(if (open) "\u25be" else "\u25b8", color = textSec, fontSize = 11.sp)
+        }
+        if (!open) return@Column
+        if (lessons.isEmpty()) {
+            Text("Nothing yet. A snag solved a different way is saved here.", color = textSec, fontSize = 11.sp)
+            return@Column
+        }
+        for (lesson in lessons.take(10)) {
+            Text(
+                "[" + (if (lesson.tool.isBlank()) "no tool" else lesson.tool) + "] " + lesson.problem,
+                color = textPri, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+            Text("\u2192 " + lesson.route, color = accent, fontSize = 11.sp,
+                modifier = Modifier.padding(top = 1.dp))
+            if (lesson.faster.isNotBlank()) {
+                Text("faster: " + lesson.faster, color = textSec, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 1.dp))
+            }
+        }
+    }
+}
+
 /**
  * 2026-12-15 (owner): the Working On card, "project, progress today and other days too, next
  * steps, decisions and current blockers". Every one of those already travels in the turn
