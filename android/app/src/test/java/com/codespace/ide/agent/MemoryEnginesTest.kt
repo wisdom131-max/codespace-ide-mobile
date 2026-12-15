@@ -116,6 +116,35 @@ class MemoryEnginesTest {
 
     // ---- working on ----
 
+    @Test fun progressIsSplitByDayAndDeduplicated() {
+        val today = 1_000_000L
+        val sections = WorkingOn.progressByDay(
+            entries = listOf(
+                today + 500 to "wired the card",
+                today - 5_000 to "pushed 6a83a519",
+                today + 900 to "wired the card",
+                today - 9_000 to "pushed 04995fdf",
+            ),
+            todayStartMs = today,
+        )
+        assertEquals(listOf("Progress today", "Progress on earlier days"), sections.map { it.title })
+        assertEquals(listOf("wired the card"), sections[0].lines)
+        assertEquals(listOf("pushed 6a83a519", "pushed 04995fdf"), sections[1].lines)
+    }
+
+    @Test fun eachDayIsCapped() {
+        val today = 2_000_000L
+        val many = (1..8).map { today + it * 10L to "step " + it }
+        val sections = WorkingOn.progressByDay(entries = many, todayStartMs = today, capPerDay = 3)
+        assertEquals(3, sections[0].lines.size)
+        assertEquals("newest first", "step 8", sections[0].lines[0])
+    }
+
+    @Test fun noCheckpointsMeansEmptySections() {
+        val sections = WorkingOn.progressByDay(entries = emptyList(), todayStartMs = 0L)
+        assertTrue(sections.all { it.isEmpty })
+    }
+
     @Test fun thePanelCarriesTheSixSectionsBase44Shows() {
         val s = WorkingOn.sections(
             goal = "improve memory", state = "wiring", progress = "three engines landed",

@@ -30,6 +30,29 @@ object WorkingOn {
         Section("Blockers", clean(blockers)),
     )
 
+    /**
+     * 2026-12-15 (owner): "progress today and other days too". Checkpoints arrive newest first;
+     * this keeps today's progress and the most recent earlier progress apart, dropping repeats so
+     * the same sentence from three turns does not fill the card.
+     */
+    fun progressByDay(
+        entries: List<Pair<Long, String>>,
+        todayStartMs: Long,
+        capPerDay: Int = 3,
+    ): List<Section> {
+        val today = LinkedHashSet<String>()
+        val earlier = LinkedHashSet<String>()
+        for ((ms, text) in entries.sortedByDescending { it.first }) {
+            val line = text.trim().replace(Regex("\\s+"), " ")
+            if (line.isEmpty()) continue
+            if (ms >= todayStartMs) today.add(line) else earlier.add(line)
+        }
+        return listOf(
+            Section("Progress today", today.take(capPerDay)),
+            Section("Progress on earlier days", earlier.take(capPerDay)),
+        )
+    }
+
     /** True when the checkpoint carried nothing at all, so the panel can say so once. */
     fun empty(sections: List<Section>): Boolean = sections.all { it.isEmpty }
 

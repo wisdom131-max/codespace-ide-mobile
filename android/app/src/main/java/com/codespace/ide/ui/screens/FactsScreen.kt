@@ -149,6 +149,9 @@ fun FactsScreen(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 12.dp, end = 12.dp, top = 10.dp, bottom = 28.dp),
         ) {
+            item(key = "workingon") {
+                WorkingOnSection(context, revision, accent, textPri, textSec, panel)
+            }
             item(key = "personality") {
                 PersonalitySection(context, revision, accent, textPri, textSec, panel)
             }
@@ -782,6 +785,81 @@ private fun ReviewSection(
  * APP acted, and separately whether the information carries a verified, user-stated or unknown
  * date. Those two are never merged into one date.
  */
+/**
+ * 2026-12-15 (owner): the Working On card, "project, progress today and other days too, next
+ * steps, decisions and current blockers". Every one of those already travels in the turn
+ * checkpoint, so the card reads the newest checkpoint instead of asking the model to restate it.
+ */
+@Composable
+private fun WorkingOnSection(
+    context: android.content.Context,
+    revision: Int,
+    accent: Color,
+    textPri: Color,
+    textSec: Color,
+    surface: Color,
+) {
+    val all = remember(revision) {
+        val root = java.io.File(context.filesDir, "chat-checkpoints")
+        runCatching {
+            com.codespace.ide.chat.checkpoint.CheckpointStore.loadAll(root, 12)
+        }.getOrDefault(emptyList()).sortedByDescending { it.createdAtMs }
+    }
+    val newest = all.firstOrNull()
+    val todayStart = remember(revision) {
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        cal.timeInMillis
+    }
+    val sections = remember(revision) {
+        if (newest == null) {
+            emptyList()
+        } else {
+            val head = com.codespace.ide.agent.facts.WorkingOn.sections(
+                goal = newest.goal,
+                state = newest.state,
+                nextSteps = newest.nextSteps,
+                decisions = newest.decisions,
+                blockers = newest.blockers,
+            ).filter { it.title != "Progress" }
+            head + com.codespace.ide.agent.facts.WorkingOn.progressByDay(
+                entries = all.map { it.createdAtMs to it.progress },
+                todayStartMs = todayStart,
+            )
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(surface)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(
+            "Working on",
+            color = textSec, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        if (sections.isEmpty()) {
+            Text(com.codespace.ide.agent.facts.WorkingOn.NONE, color = textSec, fontSize = 12.sp)
+        }
+        for (section in sections) {
+            Text(
+                section.title,
+                color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            if (section.isEmpty) {
+                Text("nothing recorded", color = textSec, fontSize = 11.sp)
+            }
+            for (line in section.lines) {
+                Text("\u00b7 " + line, color = textPri, fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+    }
+}
+
 /**
  * 2026-12-15 (owner): "copilot's personality ... a default personality that he can change by
  * himself and I can still change it too manually ... reset back to default using a button".
