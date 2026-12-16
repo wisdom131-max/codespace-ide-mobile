@@ -268,9 +268,15 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     authUrl: 'https://huggingface.co/oauth/authorize',
     tokenUrl: 'https://huggingface.co/oauth/token',
     revokeUrl: 'https://huggingface.co/oauth/revoke',
+    // 2026-12-16: Hugging Face documents 19 scopes and read-mcp is not one of them
+    // (openid, profile, email, read-billing, read-memberships, read-repos, gated-repos,
+    // request-gated-repos, contribute-repos, write-repos, manage-repos, read-collections,
+    // write-collections, inference-api, read-endpoints, write-endpoints, jobs, webhooks,
+    // write-discussions). An unsupported scope fails the whole authorize request, so it is
+    // gone. The other twelve are all valid.
     defaultScope: 'openid profile email manage-repos write-discussions '
       + 'write-collections inference-api jobs write-endpoints webhooks '
-      + 'read-billing read-memberships read-mcp',
+      + 'read-billing read-memberships',
     apiBase: 'https://huggingface.co/api',
     clientIdEnv: 'HUGGINGFACE_OAUTH_CLIENT_ID',
     clientSecretEnv: 'HUGGINGFACE_OAUTH_CLIENT_SECRET',
