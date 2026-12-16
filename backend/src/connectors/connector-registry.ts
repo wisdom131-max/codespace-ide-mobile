@@ -184,7 +184,9 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   figma: {
     id: 'figma', name: 'Figma', authType: 'oauth',
     authUrl: 'https://www.figma.com/oauth',
-    tokenUrl: 'https://www.figma.com/api/oauth/token',
+    // 2026-12-16: www.figma.com/api/oauth/token returns "Not Found" for every request, so the
+    // code exchange could never succeed even after consent. The real endpoint is on the API host.
+    tokenUrl: 'https://api.figma.com/v1/oauth/token',
     defaultScope: 'current_user:read file_content:read file_metadata:read '
       + 'file_comments:read file_comments:write file_versions:read '
       + 'file_dev_resources:read file_dev_resources:write '
