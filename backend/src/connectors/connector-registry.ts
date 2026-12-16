@@ -230,9 +230,14 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   },
   canva: {
     id: 'canva', name: 'Canva', authType: 'oauth',
-    // Canva's token endpoint takes a JSON body (not form-encoded).
+    // 2026-12-16: the Connect API lives under /rest/v1, not /api/v1, and its token endpoint
+    // takes a FORM body. Probed directly against Canva:
+    //   POST /api/v1/oauth/token  -> 404 endpoint_not_found
+    //   POST /rest/v1/oauth/token with application/json -> 400 invalid_header_value
+    //   POST /rest/v1/oauth/token form-encoded          -> 401 on bad credentials, i.e. accepted
+    // The old JSON comment here was simply wrong and produced the 404 after consent.
     authUrl: 'https://www.canva.com/api/oauth/authorize',
-    tokenUrl: 'https://api.canva.com/api/v1/oauth/token',
+    tokenUrl: 'https://api.canva.com/rest/v1/oauth/token',
     // 2026-12-16: settled from the Developer Portal's own Authorization URL generator, which
     // builds an authorize URL from this client's configuration. Its scope= parameter is the
     // authoritative list of what the client may request, and it does NOT contain openid or
@@ -244,13 +249,13 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     // Every scope below appears verbatim in the generated URL.
     defaultScope: 'profile:read design:meta:read design:content:read design:content:write '
       + 'asset:read asset:write folder:read folder:write comment:read comment:write',
-    apiBase: 'https://api.canva.com/api/v1',
+    apiBase: 'https://api.canva.com/rest/v1',
     // Canva's docs are explicit: the authorize URL MUST carry code_challenge and
     // code_challenge_method. Without them Canva answers 400 before any consent screen.
     pkce: true,
     clientIdEnv: 'CANVA_OAUTH_CLIENT_ID',
     clientSecretEnv: 'CANVA_OAUTH_CLIENT_SECRET',
-    tokenExchange: 'json',
+    tokenExchange: 'form',
   },
   huggingface: {
     id: 'huggingface', name: 'Hugging Face', authType: 'oauth',

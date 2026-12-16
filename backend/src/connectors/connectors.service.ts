@@ -190,6 +190,9 @@ export class ConnectorsService {
         grant_type: 'authorization_code',
         redirect_uri: redirectUri,
       });
+      // PKCE providers on the form path (Canva) need the verifier in the body, same as the
+      // JSON path. Without it Canva answers invalid_grant even though the code is good.
+      if (codeVerifier) body.set('code_verifier', codeVerifier);
       resp = await fetch(conn.tokenUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
