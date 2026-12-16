@@ -233,9 +233,13 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     // Canva's token endpoint takes a JSON body (not form-encoded).
     authUrl: 'https://www.canva.com/api/oauth/authorize',
     tokenUrl: 'https://api.canva.com/api/v1/oauth/token',
+    // 2026-12-16: comment:read/comment:write removed after Canva answered invalid_scope.
+    // Canva's portal shows one row per resource with READ/WRITE boxes, and the owner's two
+    // screenshots skipped exactly the rows between brandtemplate:meta and design:meta — the
+    // comment row among them — so those grants were never made. Comments are not needed for
+    // reading or creating designs; add them back only once the row is ticked and saved.
     defaultScope: 'openid profile:read email design:meta:read design:content:read '
-      + 'design:content:write asset:read asset:write folder:read folder:write '
-      + 'comment:read comment:write',
+      + 'design:content:write asset:read asset:write folder:read folder:write',
     apiBase: 'https://api.canva.com/api/v1',
     // Canva's docs are explicit: the authorize URL MUST carry code_challenge and
     // code_challenge_method. Without them Canva answers 400 before any consent screen.
