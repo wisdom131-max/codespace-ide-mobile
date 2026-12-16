@@ -190,23 +190,33 @@ object AgentConnectorManager {
      */
     fun formatStatuses(
         statuses: List<ConnectorsApiClient.ConnectorStatus>,
+        // 2026-12-15 (owner): the listing now names an explicit state per service instead of two
+        // booleans, and a raised card is one of those states. The card fields are injectable so the
+        // output can be pinned by a test without waiting ten minutes. They sit BEFORE the callback
+        // so the existing trailing-lambda call sites still bind to onDeviceConfigured.
+        signInServiceArg: String? = signInService,
+        signInStartedAtArg: Long? = signInStartedAt,
+        nowMs: Long = System.currentTimeMillis(),
         onDeviceConfigured: ((String) -> Boolean)? = null,
     ): String {
         val sb = StringBuilder("Available connectors:\n")
         var connected = 0
         for (s in statuses) {
-            val status = when {
-                s.connected -> "[CONNECTED]"
-                !s.configured -> "[not set up by owner yet]"
-                else -> "[available]"
-            }
+            val startedAt = if (s.id == signInServiceArg) signInStartedAtArg else null
+            val state = ConnectorState.of(s.configured, s.connected, startedAt, nowMs)
+            val status = ConnectorState.label(state)
             sb.append("  ").append(status).append(' ').append(s.name).append(" (").append(s.id).append(")")
             // OWNER REPORT (2026-11-24): asked for a Slack connector, the copilot answered that it
             // "wasn't set up yet" and sent them to Settings. The listing named the state and no next
             // step, so the model invented one. Every not-connected service now carries its own route.
             if (!s.connected) {
-                sb.append(" — call request_connector(service \"").append(s.id)
-                    .append("\") to show its setup card in the chat")
+                // The route comes from the state, so an open card is never answered with a second
+                // card and an expired one is answered with exactly one fresh card.
+                val minutes = if (startedAt != null) ConnectorSignIn.minutesLeft(startedAt, nowMs) else 0
+                sb.append(
+                    ConnectorState.next(state, s.id, displayNameFor(s.id), minutes)
+                        ?: " — call request_connector(service \"" + s.id + "\") to connect it",
+                )
             } else {
                 // OWNER REQUEST (2026-11-24): connected is not finished - permissions change. The
                 // model can only know that route if the listing says it.
