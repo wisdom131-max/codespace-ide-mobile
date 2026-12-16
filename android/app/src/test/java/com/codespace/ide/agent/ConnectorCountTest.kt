@@ -17,7 +17,7 @@ class ConnectorCountTest {
     @Test
     fun theRegistryIsTheNumberThePromptStates() {
         val count = AgentConnectorManager.SERVICES.size
-        assertEquals("the prompt's stated count must match the registry", 22, count)
+        assertEquals("the prompt's stated count must match the registry", 23, count)
         assertTrue(
             "the prompt must state the count so it needs no tool",
             prompts.contains("connector registry holds " + count + " services"),

@@ -40,6 +40,11 @@ object AgentConnectorManager {
         "gmail", "gcalendar", "gdrive", "slack",
         // Phase 2 (Group A) — rows appear in the Hub; usable once server env vars are set.
         "gitlab", "notion", "figma", "linear", "jira", "discord", "canva", "huggingface",
+        // 2026-12-16 (owner request): GitHub is its own connector row. It used to be
+        // deliberately omitted because the editor's git push/pull has its own auth, but the
+        // owner wants the API connector visible so the copilot can read repos, issues and PRs
+        // without being told to go to Settings.
+        "github",
     )
 
     /** Phase 1 (Item 4): personal-API-token services — user pastes the token in the Connectors Hub. */
@@ -86,6 +91,7 @@ object AgentConnectorManager {
         "discord" to "Discord",
         "canva" to "Canva",
         "huggingface" to "Hugging Face",
+        "github" to "GitHub",
         "firebase" to "Firebase",
         "supabase" to "Supabase",
         "n8n" to "n8n",

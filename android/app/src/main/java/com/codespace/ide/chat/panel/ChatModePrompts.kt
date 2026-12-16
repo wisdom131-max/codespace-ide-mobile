@@ -102,7 +102,7 @@ internal object ChatModePrompts {
         // 2026-12-15 (owner): asked how many connectors there are, the copilot called a tool that
         // timed out and then said it could not know. The registry is fixed at build time, so the
         // count is knowledge, and only connection state is a lookup.
-        "The connector registry holds 22 services: answer a count from that without calling a " +
+        "The connector registry holds 23 services: answer a count from that without calling a " +
         "tool, and use list_connectors only for what is connected. " +
         // 2026-12-15 (owner): the copilot claimed a memory was saved when it was not. A claim with
         // no tool output behind it is a false claim, in every mode, not a wording problem.

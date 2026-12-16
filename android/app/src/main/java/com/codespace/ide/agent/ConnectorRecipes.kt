@@ -85,6 +85,13 @@ internal object ConnectorRecipes {
             "GET /api/models?search=x - search models",
             "GET /api/whoami-v2 - the signed-in account",
         ),
+        "github" to listOf(
+            "GET /user - the signed-in account",
+            "GET /repos/{owner}/{repo} - repository metadata",
+            "GET /repos/{owner}/{repo}/issues - issues",
+            "GET /repos/{owner}/{repo}/pulls - pull requests",
+            "GET /search/code?q= - code search",
+        ),
         "railway" to listOf(
             "POST /graphql {query} - Railway is GraphQL; owner token in the header",
         ),
