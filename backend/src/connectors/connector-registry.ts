@@ -12,6 +12,8 @@ export interface ConnectorDef {
   defaultScope?: string; // oauth only; PAT rows store scope='pat'
   apiBase: string;
   clientIdEnv?: string;    // oauth only
+  /** True when the provider requires PKCE (RFC 7636) on the authorize request. */
+  pkce?: boolean;
   clientSecretEnv?: string; // oauth only
   extraAuthParams?: Record<string, string>;
   /**
@@ -235,6 +237,9 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
       + 'design:content:write asset:read asset:write folder:read folder:write '
       + 'comment:read comment:write',
     apiBase: 'https://api.canva.com/api/v1',
+    // Canva's docs are explicit: the authorize URL MUST carry code_challenge and
+    // code_challenge_method. Without them Canva answers 400 before any consent screen.
+    pkce: true,
     clientIdEnv: 'CANVA_OAUTH_CLIENT_ID',
     clientSecretEnv: 'CANVA_OAUTH_CLIENT_SECRET',
     tokenExchange: 'json',

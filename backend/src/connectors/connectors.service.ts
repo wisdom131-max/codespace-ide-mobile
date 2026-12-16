@@ -5,6 +5,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConnectorToken } from './connector-token.entity';
 import { CONNECTORS } from './connector-registry';
 import { encrypt, decrypt } from './crypto.util';
+import { createHash, randomBytes } from 'crypto';
 
 const CALLBACK_PATH = '/api/v1/connectors/callback';
 const STATE_SECRET = () => process.env.JWT_SECRET || 'dev_secret';
@@ -12,6 +13,42 @@ const STATE_SECRET = () => process.env.JWT_SECRET || 'dev_secret';
 function publicBaseUrl(): string {
   return process.env.PUBLIC_BASE_URL
     || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : 'http://localhost:8080');
+}
+
+/**
+ * PKCE (RFC 7636) verifier store, keyed by the state nonce.
+ *
+ * Canva requires code_challenge on the authorize URL and code_verifier on the token
+ * exchange. The verifier must never travel in the state parameter — Canva's docs say so
+ * explicitly, because state is echoed back in the redirect and lands in browser history.
+ * It lives here instead, keyed by the nonce that IS in the signed state, and is deleted
+ * the moment it is redeemed so a replayed callback cannot reuse it.
+ *
+ * Ten minutes matches the state token's own lifetime. A server restart inside that window
+ * loses the verifier, and the callback then asks the user to connect again rather than
+ * failing silently.
+ */
+const PKCE_TTL_MS = 10 * 60 * 1000;
+const PKCE_VERIFIERS = new Map<string, { verifier: string; expires: number }>();
+
+function putVerifier(nonce: string, verifier: string): void {
+  const now = Date.now();
+  for (const [key, held] of PKCE_VERIFIERS) if (held.expires < now) PKCE_VERIFIERS.delete(key);
+  PKCE_VERIFIERS.set(nonce, { verifier, expires: now + PKCE_TTL_MS });
+}
+
+function takeVerifier(nonce?: string): string | undefined {
+  if (!nonce) return undefined;
+  const held = PKCE_VERIFIERS.get(nonce);
+  PKCE_VERIFIERS.delete(nonce);
+  if (!held || held.expires < Date.now()) return undefined;
+  return held.verifier;
+}
+
+function pkcePair(): { verifier: string; challenge: string } {
+  const verifier = randomBytes(96).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  return { verifier, challenge };
 }
 
 @Injectable()
@@ -51,10 +88,17 @@ export class ConnectorsService {
       );
     }
 
+    const nonce = randomBytes(18).toString('base64url');
     const state = this.jwt.sign(
-      { ownerId, service, nonce: Math.random().toString(36).slice(2) },
+      { ownerId, service, nonce },
       { secret: STATE_SECRET(), expiresIn: '10m' },
     );
+
+    // Providers that mandate PKCE (Canva) get a fresh verifier per request; the challenge
+    // is its SHA-256 in URL-safe base64, and the verifier waits in PKCE_VERIFIERS for the
+    // callback to redeem it.
+    const pkce = conn.pkce ? pkcePair() : undefined;
+    if (pkce) putVerifier(nonce, pkce.verifier);
 
     const params = new URLSearchParams({
       client_id: clientId,
@@ -62,6 +106,7 @@ export class ConnectorsService {
       response_type: 'code',
       scope: conn.defaultScope ?? '',
       state,
+      ...(pkce ? { code_challenge: pkce.challenge, code_challenge_method: 'S256' } : {}),
       ...(conn.extraAuthParams ?? {}),
     });
     return `${conn.authUrl}?${params.toString()}`;
@@ -89,6 +134,15 @@ export class ConnectorsService {
 
     const redirectUri = `${publicBaseUrl()}${CALLBACK_PATH}`;
 
+    // PKCE: the verifier was parked at authorize time under this nonce. One use only.
+    const codeVerifier = conn.pkce ? takeVerifier(payload.nonce) : undefined;
+    if (conn.pkce && !codeVerifier) {
+      return {
+        ok: false,
+        message: `${conn.name} needs a fresh sign-in — tap Connect again from the app.`,
+      };
+    }
+
     // Phase 2: providers differ in how the exchange must be sent.
     //  - form (default): x-www-form-urlencoded body with client credentials
     //  - json (Canva):   JSON body with client credentials in fields
@@ -114,6 +168,7 @@ export class ConnectorsService {
           client_secret: clientSecret,
           code,
           redirect_uri: redirectUri,
+          ...(codeVerifier ? { code_verifier: codeVerifier } : {}),
         }),
       });
     } else {
