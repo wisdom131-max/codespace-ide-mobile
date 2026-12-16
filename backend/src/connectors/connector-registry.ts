@@ -72,12 +72,19 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     id: 'slack', name: 'Slack', authType: 'oauth',
     authUrl: 'https://slack.com/oauth/v2/authorize',
     tokenUrl: 'https://slack.com/api/oauth.v2.access',
-    // 2026-12-16 (owner request: "allow more of all"): widened from
-    // chat:write,channels:read,users:read so the copilot can read channel history,
-    // private channels, DMs and files, not only post and list. Every scope here must
-    // also be ticked on the Slack app's Bot Token Scopes page, or Slack rejects the
-    // authorize call before the consent screen appears.
-    defaultScope: 'chat:write,chat:write.public,channels:read,channels:history,groups:read,groups:history,im:read,im:history,mpim:read,mpim:history,users:read,users:read.email,files:read,files:write,team:read,reactions:read,reactions:write,pins:read,bookmarks:read',
+    // 2026-12-16 (owner request: "no limits, make it whole"): the full bot scope set —
+    // every read and write Slack exposes to a bot token, not a curated subset. Channel and
+    // private-channel management, DM and group-DM history, files, reactions, pins, bookmarks,
+    // links, reminders, user groups and profiles are all requested.
+    //
+    // Two things a bot token cannot reach, so they are absent by nature rather than by choice:
+    //  - search:read is a USER-token scope; this flow only asks for bot scopes.
+    //  - admin.* scopes require an Enterprise Grid admin app, not a workspace OAuth app.
+    //
+    // EVERY scope below must also be ticked on the Slack app's Bot Token Scopes page. Slack
+    // rejects an authorize request that asks for a scope the app was not granted, with
+    // invalid_scope, before the consent screen is ever shown.
+    defaultScope: 'app_mentions:read,bookmarks:read,bookmarks:write,channels:history,channels:manage,channels:read,chat:write,chat:write.customize,chat:write.public,dnd:read,emoji:read,files:read,files:write,groups:history,groups:read,groups:write,im:history,im:read,im:write,links:read,links:write,mpim:history,mpim:read,mpim:write,pins:read,pins:write,reactions:read,reactions:write,reminders:read,reminders:write,team:read,usergroups:read,usergroups:write,users:read,users:read.email,users.profile:read',
     apiBase: 'https://slack.com/api',
     clientIdEnv: 'SLACK_CLIENT_ID',
     clientSecretEnv: 'SLACK_CLIENT_SECRET',
