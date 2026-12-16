@@ -43,7 +43,11 @@ object AgentConnectorManager {
     )
 
     /** Phase 1 (Item 4): personal-API-token services — user pastes the token in the Connectors Hub. */
-    private val PAT_SERVICES = listOf("sentry", "vercel", "cloudflare", "posthog", "stripe", "railway", "render")
+    /**
+     * 2026-12-16: internal so [ConnectorCredential] answers from the same list instead of keeping a
+     * second copy that could drift. Nothing else about it changed.
+     */
+    internal val PAT_SERVICES = listOf("sentry", "vercel", "cloudflare", "posthog", "stripe", "railway", "render")
 
     /**
      * On-device services (2026-11-01): Firebase, Supabase and n8n are connectors in the Hub now,
@@ -270,7 +274,7 @@ object AgentConnectorManager {
      * there's no separate "paste the code back" step anymore.
      */
     fun connectService(service: String, scopes: JSONArray?, context: Context): String {
-        if (service in PAT_SERVICES) {
+        if (ConnectorCredential.kindOf(service, "") == ConnectorCredential.Kind.PERSONAL_TOKEN) {
             return "${DISPLAY_NAMES[service]} connects with a personal API token, not a sign-in page. " +
                 "The user should open the Connectors Hub (chat kebab or Settings (App-wide)) and tap ${DISPLAY_NAMES[service]}. " +
                 "Use the request_connector tool to show them a connect card instead."
@@ -366,6 +370,18 @@ object AgentConnectorManager {
             ?: return "Not signed in to CodeSpace IDE — sign in first."
 
         val result = ConnectorsApiClient.proxyCall(token, service, method, endpoint, body, context)
+        // 2026-12-16: every call leaves a record of what was asked and whether it worked, so the
+        // answer to "what did you read" survives the turn. Recording can never break the call.
+        runCatching {
+            ConnectorDataUse.record(
+                java.io.File(context.filesDir, "connector-data-use"),
+                service,
+                method,
+                endpoint,
+                if (result.isSuccess) "ok" else "error",
+                System.currentTimeMillis(),
+            )
+        }
         return result.fold(
             onSuccess = { it.take(6000) },
             // 2026-12-15 (owner): one opaque sentence made a cold start, an expired sign-in and a
