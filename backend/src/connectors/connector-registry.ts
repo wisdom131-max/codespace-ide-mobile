@@ -268,15 +268,14 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     authUrl: 'https://huggingface.co/oauth/authorize',
     tokenUrl: 'https://huggingface.co/oauth/token',
     revokeUrl: 'https://huggingface.co/oauth/revoke',
-    // 2026-12-16: Hugging Face documents 19 scopes and read-mcp is not one of them
-    // (openid, profile, email, read-billing, read-memberships, read-repos, gated-repos,
-    // request-gated-repos, contribute-repos, write-repos, manage-repos, read-collections,
-    // write-collections, inference-api, read-endpoints, write-endpoints, jobs, webhooks,
-    // write-discussions). An unsupported scope fails the whole authorize request, so it is
-    // gone. The other twelve are all valid.
+    // 2026-12-16: read-mcp IS valid. Hugging Face's docs page lists 19 scopes and omits it,
+    // but the HF app settings page shows "Read your MCP settings" as a grantable scope, and
+    // the owner's CodeSpace IDE Connect app has it enabled. Restored so the request matches
+    // the app configuration exactly; an unrequested-but-enabled scope is harmless, a
+    // requested-but-unsupported one fails the whole authorize.
     defaultScope: 'openid profile email manage-repos write-discussions '
       + 'write-collections inference-api jobs write-endpoints webhooks '
-      + 'read-billing read-memberships',
+      + 'read-billing read-memberships read-mcp',
     apiBase: 'https://huggingface.co/api',
     clientIdEnv: 'HUGGINGFACE_OAUTH_CLIENT_ID',
     clientSecretEnv: 'HUGGINGFACE_OAUTH_CLIENT_SECRET',
