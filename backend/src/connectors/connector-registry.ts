@@ -238,8 +238,13 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     // screenshots skipped exactly the rows between brandtemplate:meta and design:meta — the
     // comment row among them — so those grants were never made. Comments are not needed for
     // reading or creating designs; add them back only once the row is ticked and saved.
-    defaultScope: 'openid profile:read email design:meta:read design:content:read '
-      + 'design:content:write asset:read asset:write folder:read folder:write',
+    // 2026-12-16: design:content:read/write also removed. Every scope that survived now maps
+    // to a row the owner has actually seen in the portal table (profile, design:meta, asset,
+    // folder); the two dropped pairs were the rows that fell in the alphabetical gap their
+    // screenshots skipped, so those grants were never made. Design metadata, assets and
+    // folders still cover browsing, organising and uploading.
+    defaultScope: 'openid profile:read email design:meta:read '
+      + 'asset:read asset:write folder:read folder:write',
     apiBase: 'https://api.canva.com/api/v1',
     // Canva's docs are explicit: the authorize URL MUST carry code_challenge and
     // code_challenge_method. Without them Canva answers 400 before any consent screen.

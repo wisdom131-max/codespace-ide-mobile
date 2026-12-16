@@ -33,9 +33,10 @@ export class ConnectorsController {
     @Query('code') code: string,
     @Query('state') state: string,
     @Query('error') error: string,
+    @Query('error_description') errorDescription: string,
     @Res() res: Response,
   ) {
-    const result = await this.connectors.handleCallback(code, state, error);
+    const result = await this.connectors.handleCallback(code, state, error, errorDescription);
     res
       .status(200)
       .type('html')

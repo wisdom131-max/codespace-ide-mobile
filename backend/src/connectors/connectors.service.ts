@@ -112,8 +112,19 @@ export class ConnectorsService {
     return `${conn.authUrl}?${params.toString()}`;
   }
 
-  async handleCallback(code?: string, state?: string, error?: string): Promise<{ ok: boolean; message: string }> {
-    if (error) return { ok: false, message: `Authorization was denied (${error}).` };
+  async handleCallback(
+    code?: string,
+    state?: string,
+    error?: string,
+    errorDescription?: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    // 2026-12-16: a refusal's real cause is in error_description. Reporting only the code
+    // ('invalid_scope') never names WHICH scope was refused, which is why Canva kept failing
+    // blind through several attempts.
+    if (error) {
+      const detail = errorDescription ? ` — ${errorDescription}` : '';
+      return { ok: false, message: `Authorization was denied (${error}${detail}).` };
+    }
     if (!code || !state) return { ok: false, message: 'Missing authorization code — please try connecting again from the app.' };
 
     let payload: any;
