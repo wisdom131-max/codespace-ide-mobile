@@ -201,8 +201,12 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     id: 'linear', name: 'Linear', authType: 'oauth',
     authUrl: 'https://linear.app/oauth/authorize',
     tokenUrl: 'https://api.linear.app/oauth/token',
-    defaultScope: 'issues:create issues:read issues:update issues:delete '
-      + 'comments:create comments:read comments:update comments:delete',
+    // 2026-12-16: Linear has only six scopes: read, write, issues:create, comments:create,
+    // timeSchedule:write, admin. The previous list asked for issues:read/update/delete and
+    // comments:read/update/delete, none of which exist, and joined them with spaces where
+    // Linear documents a comma-separated list. `read` and `write` already cover reading,
+    // creating, updating and deleting issues and comments.
+    defaultScope: 'read,write',
     apiBase: 'https://api.linear.app', // GraphQL — POST { "query": "…" } to /
     clientIdEnv: 'LINEAR_OAUTH_CLIENT_ID',
     clientSecretEnv: 'LINEAR_OAUTH_CLIENT_SECRET',
