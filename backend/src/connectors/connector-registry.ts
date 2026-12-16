@@ -233,18 +233,17 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     // Canva's token endpoint takes a JSON body (not form-encoded).
     authUrl: 'https://www.canva.com/api/oauth/authorize',
     tokenUrl: 'https://api.canva.com/api/v1/oauth/token',
-    // 2026-12-16: comment:read/comment:write removed after Canva answered invalid_scope.
-    // Canva's portal shows one row per resource with READ/WRITE boxes, and the owner's two
-    // screenshots skipped exactly the rows between brandtemplate:meta and design:meta — the
-    // comment row among them — so those grants were never made. Comments are not needed for
-    // reading or creating designs; add them back only once the row is ticked and saved.
-    // 2026-12-16: design:content:read/write also removed. Every scope that survived now maps
-    // to a row the owner has actually seen in the portal table (profile, design:meta, asset,
-    // folder); the two dropped pairs were the rows that fell in the alphabetical gap their
-    // screenshots skipped, so those grants were never made. Design metadata, assets and
-    // folders still cover browsing, organising and uploading.
-    defaultScope: 'openid profile:read email design:meta:read '
-      + 'asset:read asset:write folder:read folder:write',
+    // 2026-12-16: settled from the Developer Portal's own Authorization URL generator, which
+    // builds an authorize URL from this client's configuration. Its scope= parameter is the
+    // authoritative list of what the client may request, and it does NOT contain openid or
+    // email. Those two were the whole cause of "invalid_scope — Requested scopes are not
+    // allowed for this client": a Canva REST integration is not an OpenID Connect client.
+    //
+    // The generator does list comment:read/write and design:content:read/write, so the earlier
+    // trims are reverted here — they were guesses at a grant problem that never existed.
+    // Every scope below appears verbatim in the generated URL.
+    defaultScope: 'profile:read design:meta:read design:content:read design:content:write '
+      + 'asset:read asset:write folder:read folder:write comment:read comment:write',
     apiBase: 'https://api.canva.com/api/v1',
     // Canva's docs are explicit: the authorize URL MUST carry code_challenge and
     // code_challenge_method. Without them Canva answers 400 before any consent screen.
