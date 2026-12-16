@@ -72,7 +72,12 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     id: 'slack', name: 'Slack', authType: 'oauth',
     authUrl: 'https://slack.com/oauth/v2/authorize',
     tokenUrl: 'https://slack.com/api/oauth.v2.access',
-    defaultScope: 'chat:write,channels:read,users:read',
+    // 2026-12-16 (owner request: "allow more of all"): widened from
+    // chat:write,channels:read,users:read so the copilot can read channel history,
+    // private channels, DMs and files, not only post and list. Every scope here must
+    // also be ticked on the Slack app's Bot Token Scopes page, or Slack rejects the
+    // authorize call before the consent screen appears.
+    defaultScope: 'chat:write,chat:write.public,channels:read,channels:history,groups:read,groups:history,im:read,im:history,mpim:read,mpim:history,users:read,users:read.email,files:read,files:write,team:read,reactions:read,reactions:write,pins:read,bookmarks:read',
     apiBase: 'https://slack.com/api',
     clientIdEnv: 'SLACK_CLIENT_ID',
     clientSecretEnv: 'SLACK_CLIENT_SECRET',
