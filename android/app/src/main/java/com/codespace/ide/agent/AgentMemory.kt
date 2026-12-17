@@ -190,7 +190,20 @@ object AgentMemory {
         sessionId: String = "",
         projectId: String? = null,
         query: String = "",
-    ): String = readAllIn(FactsStore.memoryDir(context), scope, sessionId, projectId, query)
+    ): String {
+        // 2026-12-17 (owner): recall is a decision too. What memory offered for a question is the
+        // other half of "how does it work", and the answer is returned untouched.
+        val out = readAllIn(FactsStore.memoryDir(context), scope, sessionId, projectId, query)
+        runCatching {
+            CopilotDiag.record(
+                CopilotDiag.Kind.MEMORY_RECALL,
+                query.ifBlank { "(all)" },
+                out.isNotBlank(),
+                out.lineSequence().count().toString() + " lines",
+            )
+        }
+        return out
+    }
 
     fun readAllIn(
         d: File,
