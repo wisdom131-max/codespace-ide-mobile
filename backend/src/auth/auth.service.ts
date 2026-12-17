@@ -25,6 +25,9 @@ function getFirebaseAdmin(): admin.app.App {
   });
 }
 
+/** How long a token revoked by rotation stays usable, so concurrent refreshes cannot strand a session. */
+const REFRESH_GRACE_MS = () => Number(process.env.JWT_REFRESH_GRACE_MS ?? 120_000);
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -99,14 +102,35 @@ export class AuthService {
     return this.issueTokens(user.id, user.email, user.role, dto.deviceId);
   }
 
+  /**
+   * 2026-12-17: rotation used to revoke the presented token and reject any repeat, so when the
+   * app fired several requests with an expired access token only the first refresh could win.
+   * The losers got "Invalid refresh token" and, if the app discarded the winner's new token,
+   * the session was stranded until a manual sign-in. A token revoked by ROTATION is now
+   * accepted for JWT_REFRESH_GRACE_MS (default 120s) and simply issues a fresh pair, which
+   * makes overlapping refreshes idempotent. Logout is deliberately NOT covered: it pulls
+   * expiresAt forward to now, and the expiry check runs before the grace window.
+   */
   async refresh(rawToken: string) {
     const tokenHash = this.hash(rawToken);
     const stored = await this.refreshRepo.findOne({ where: { tokenHash } });
-    if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
+    const now = new Date();
+    if (!stored || stored.expiresAt < now) {
       throw new UnauthorizedException('Invalid refresh token');
     }
-    stored.revokedAt = new Date();
-    await this.refreshRepo.save(stored);
+
+    if (stored.revokedAt) {
+      const revokedAgoMs = now.getTime() - new Date(stored.revokedAt).getTime();
+      if (revokedAgoMs > REFRESH_GRACE_MS()) {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
+      // Inside the grace window a concurrent request already rotated this token.
+      // Fall through and hand back a fresh pair instead of failing the caller.
+    } else {
+      stored.revokedAt = now;
+      await this.refreshRepo.save(stored);
+    }
+
     const user = await this.users.findById(stored.userId);
     if (!user) throw new UnauthorizedException();
     return this.issueTokens(user.id, user.email, user.role, stored.deviceId);
@@ -114,7 +138,9 @@ export class AuthService {
 
   async logout(rawToken: string) {
     const tokenHash = this.hash(rawToken);
-    await this.refreshRepo.update({ tokenHash }, { revokedAt: new Date() });
+    // expiresAt is pulled forward as well, so a logged-out token is dead immediately and is
+    // never rescued by the rotation grace window in refresh().
+    await this.refreshRepo.update({ tokenHash }, { revokedAt: new Date(), expiresAt: new Date() });
     return { success: true };
   }
 
