@@ -190,7 +190,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     defaultScope: 'current_user:read file_content:read file_metadata:read '
       + 'file_comments:read file_comments:write file_versions:read '
       + 'file_dev_resources:read file_dev_resources:write '
-      + 'projects:read project_metadata:read folders:read folder_metadata:read '
+      + 'folders:read folder_metadata:read '
       + 'library_assets:read library_content:read team_library_content:read '
       + 'webhooks:read webhooks:write',
     apiBase: 'https://api.figma.com/v1',
