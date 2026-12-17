@@ -110,6 +110,8 @@ fun ThumbsRow(
     val c = ChatTokens.LocalChatColors.current
     val context = LocalContext.current
     var rating by remember(text) { mutableStateOf(ReplyFeedback.rating(context, text)) }
+    // 2026-12-17 (owner): the same tap moves the star, shared by whoever served the reply.
+    val providers = remember(text) { RatingProviders.forReply(context, text) }
     Row(
         modifier = modifier.padding(start = 2.dp),
         horizontalArrangement = if (alignEnd) androidx.compose.foundation.layout.Arrangement.End
@@ -118,10 +120,12 @@ fun ThumbsRow(
         Thumb(up = true, on = rating == true, tint = c.accent, idle = c.textSecondary) {
             rating = true
             ReplyFeedback.save(context, text, true)
+            RatingStore.save(context, text, true, providers)
         }
         Thumb(up = false, on = rating == false, tint = c.accent, idle = c.textSecondary) {
             rating = false
             ReplyFeedback.save(context, text, false)
+            RatingStore.save(context, text, false, providers)
         }
     }
 }

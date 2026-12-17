@@ -1275,7 +1275,13 @@ class ChatSession internal constructor(
         pollRoundsInTurn = 0
         com.codespace.ide.agent.PollWindow.beginTurn()
         turnStamp = System.currentTimeMillis()
-        turnTreeId = "t" + turnStamp
+        // 2026-12-17 (owner): "it doesn't always stay with the turn that triggered it... it moves to
+        // another turn maybe like a continuation". That is exactly it. continueTurn() comes through
+        // here, and this line handed the continuation a NEW tree id, so the steps it produced were
+        // filed under a new "Turn N" and the section appeared to jump to another turn mid-answer.
+        // A continuation is the same turn finishing the answer it already started, so it keeps the
+        // tree it opened. Only a genuinely new turn (or a cleared conversation) gets a new id.
+        if (!continuationTurn) turnTreeId = "t" + turnStamp
         keySlotsSeen.clear()
         keySlotsSeen.add(slotUsed)
         // P0-1 debug line: which slot answered, MEMORY-ONLY, name only. This is the line that
@@ -2689,6 +2695,18 @@ class ChatSession internal constructor(
                 lastCompletedGen = gen
                 lastFinish = ev.finish
                 recordTurnTrace(lastFinish.name)
+                // 2026-12-17 (owner): the star is "shared by the providers involved in completion of
+                // a task", so the turn records who served this reply and the thumbs row reads it back
+                // when a rating is given. One provider takes the whole star; two share it.
+                runCatching {
+                    appContext?.let { c ->
+                        com.codespace.ide.chat.ui.RatingProviders.record(
+                            c,
+                            streamBuf.toString(),
+                            listOf(selection.value.providerId),
+                        )
+                    }
+                }
                 writeTurnCheckpoint(userText, "completed", ev.finish.name)
                 // P4.3: capture before the flag is cleared - only a continuation turn emits here.
                 val wasContinuation = continuationInFlight

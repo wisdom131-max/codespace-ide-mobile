@@ -44,6 +44,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.delay
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * VS CODE'S CONVERSATION PROGRESS, ported from their own stylesheets rather than approximated.
@@ -242,12 +246,17 @@ private fun StepRow(
                     // prose, and scrollable inside a bounded height so a long output cannot swallow
                     // the conversation.
                     if (step.command.isNotBlank()) {
-                        Text(
-                            text = "$ " + step.command,
-                            color = c.textSecondary.copy(alpha = 0.85f),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "$ " + step.command,
+                                color = c.textSecondary.copy(alpha = 0.85f),
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f),
+                            )
+                            // 2026-12-17 (owner): a copy glyph on the command, like the assistant's.
+                            TreeCopyGlyph(step.command, c.textSecondary)
+                        }
                     }
                     if (step.output.isNotBlank()) {
                         Box(
@@ -266,6 +275,9 @@ private fun StepRow(
                                 fontFamily = FontFamily.Monospace,
                             )
                         }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TreeCopyGlyph(step.output, c.textSecondary)
+                        }
                     }
                 }
             }
@@ -278,6 +290,34 @@ private fun StepRow(
             }
         }
     }
+}
+
+/**
+ * 2026-12-17 (owner): "I want a copy button on the command and output it produces like mine".
+ *
+ * Same target as the chat's Copy control (14 by 16 dp glyph, 8 and 4 dp padding) so the tree and the
+ * message row read as one product, and the same one-word confirmation: "Copied" for a moment, then
+ * back, because a permanent badge would describe a moment that has passed.
+ */
+@Composable
+private fun TreeCopyGlyph(text: String, idle: androidx.compose.ui.graphics.Color) {
+    if (text.isBlank()) return
+    val clipboard = LocalClipboardManager.current
+    var copied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) { delay(1_400); copied = false }
+    }
+    Text(
+        text = if (copied) "Copied" else "\u29C9",
+        color = if (copied) idle.copy(alpha = 1f) else idle.copy(alpha = 0.6f),
+        fontSize = 9.sp,
+        modifier = Modifier
+            .clickable(onClickLabel = "Copy") {
+                clipboard.setText(AnnotatedString(text))
+                copied = true
+            }
+            .padding(horizontal = CopyTarget.PAD_HORIZONTAL_DP.dp, vertical = 2.dp),
+    )
 }
 
 /**

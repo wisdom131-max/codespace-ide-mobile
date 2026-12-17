@@ -159,6 +159,13 @@ fun FactsScreen(
             item(key = "lessons") {
                 LessonsSection(context, revision, accent, textPri, textSec, panel)
             }
+            item(key = "ratings") {
+                // 2026-12-17 (owner): "for the rating panel I asked for stars and percentage
+                // glyphs". Each provider's star fills to its share of the vote.
+                com.codespace.ide.chat.ui.RatingSection(
+                    context, revision, accent, textPri, textSec, panel,
+                )
+            }
             item(key = "personality") {
                 PersonalitySection(context, revision, accent, textPri, textSec, panel)
             }
