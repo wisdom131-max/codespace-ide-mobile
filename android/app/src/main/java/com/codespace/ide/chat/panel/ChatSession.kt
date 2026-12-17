@@ -1678,7 +1678,10 @@ class ChatSession internal constructor(
         // retry is ARMED there is no active collect to notice the cancellation, so streaming would
         // otherwise stay true and the composer would look busy forever.
         if (attempt == null || attempts.current() === attempt) {
-            if (ui.value.streaming) ui.value = ui.value.copy(streaming = false)
+            if (ui.value.streaming) {
+                ui.value = ui.value.copy(streaming = false)
+                recordTurnTrace(com.codespace.ide.engine.FinishReason.CANCELLED.name)
+            }
         }
     }
 
@@ -1751,6 +1754,57 @@ class ChatSession internal constructor(
      * MULTI-SESSION (M1): this conversation is gone. Stop the stream and refuse further saves.
      * Called by the manager after a successful delete, never by the UI.
      */
+    /**
+     * 2026-12-17 (owner request): one line per turn, in the corpus schema, written next to the event
+     * log. A field this build does not record is written as null rather than invented, because the
+     * gaps are the finding: "no blast radius was declared" has to be visible to be actionable.
+     */
+    private fun recordTurnTrace(finish: String) {
+        val ctx = appContext ?: return
+        runCatching {
+            val dir = java.io.File(ctx.filesDir, "diagnostics")
+            val since = if (turnStamp > 0L) turnStamp else System.currentTimeMillis() - 60_000L
+            val events = com.codespace.ide.agent.CopilotDiag.recent(300).filter { it.at >= since }
+            val tools = events
+                .filter { it.kind == com.codespace.ide.agent.CopilotDiag.Kind.TOOL_START }
+                .map { it.name }
+            val providers = events.count {
+                it.kind == com.codespace.ide.agent.CopilotDiag.Kind.PROVIDER_REQUEST_START
+            }
+            val reply = ui.value.rows
+                .filterIsInstance<ChatRowModel.AssistantStream>()
+                .lastOrNull()?.text.orEmpty()
+            val sel = selection.value
+            val trace = com.codespace.ide.chat.diag.TurnTrace(
+                runId = projectId + "/" + conversationId,
+                turnId = "t" + turnStamp,
+                at = System.currentTimeMillis(),
+                build = appVersionOf(ctx),
+                ownerTurn = ui.value.lastUserText,
+                stateCheck = "provider=" + sel.providerId + " model=" + sel.modelId +
+                    " mode=" + mode.name,
+                investigation = tools,
+                cost = com.codespace.ide.chat.diag.TurnTrace.Cost(
+                    toolCalls = tools.size,
+                    providerRequests = providers,
+                    replyChars = reply.length,
+                    elapsedMs = (System.currentTimeMillis() - since).coerceAtLeast(0L),
+                ),
+                finish = finish,
+            )
+            com.codespace.ide.chat.diag.TurnTraceStore.append(dir, trace.line())
+            if (com.codespace.ide.chat.diag.TraceUpload.enabled(ctx)) {
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.codespace.ide.chat.diag.TraceUpload.sendPending(ctx) }
+                }
+            }
+        }
+    }
+
+    private fun appVersionOf(ctx: android.content.Context): String = runCatching {
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty()
+    }.getOrDefault("")
+
     fun dispose() {
         disposed = true
         sendJob?.cancel()
@@ -2626,6 +2680,7 @@ class ChatSession internal constructor(
                 // answer into a complete one.
                 lastCompletedGen = gen
                 lastFinish = ev.finish
+                recordTurnTrace(lastFinish.name)
                 writeTurnCheckpoint(userText, "completed", ev.finish.name)
                 // P4.3: capture before the flag is cleared - only a continuation turn emits here.
                 val wasContinuation = continuationInFlight
@@ -2865,6 +2920,7 @@ class ChatSession internal constructor(
                 // this, an unfinished reply plus an error card was indistinguishable from an app
                 // kill, so reopening the panel replayed the request the provider had just refused.
                 lastFinish = com.codespace.ide.engine.FinishReason.FAILED
+                recordTurnTrace(com.codespace.ide.engine.FinishReason.FAILED.name)
                 // The failure card shortens the provider's own words to fit (ChatError.detail
                 // cuts at 120 chars), so the COMPLETE body was readable nowhere. Output is where
                 // VS Code puts it, and the "chat" channel is already offered by that panel's

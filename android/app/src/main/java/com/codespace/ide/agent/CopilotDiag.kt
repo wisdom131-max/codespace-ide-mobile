@@ -28,6 +28,10 @@ object CopilotDiag {
         PROVIDER_REQUEST_START, PROVIDER_REQUEST_SUCCESS, PROVIDER_REQUEST_FAILURE,
         PROVIDER_REQUEST_CANCELLED,
         RETRY_SCHEDULED, RETRY_STARTED, RETRY_EXHAUSTED,
+        // 2026-12-17 (owner): the corpus has to show how MEMORY behaves, not just that a tool ran.
+        // A save that was consolidated, corrected or refused is a decision, and a decision is the
+        // thing being compared against the other agent.
+        MEMORY_SAVE, MEMORY_RECALL,
     }
 
     /** Bounded so a long session cannot grow memory without limit. */

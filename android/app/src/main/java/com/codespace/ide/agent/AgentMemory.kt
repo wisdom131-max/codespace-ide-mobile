@@ -55,7 +55,39 @@ object AgentMemory {
      * that fact, not a second memory: that is what the old store's overwrite semantics meant, and
      * changing it would turn every repeated save into a duplicate.
      */
+    /**
+     * 2026-12-17 (owner): the memory DECISION is recorded, not just the fact.
+     *
+     * What the copilot chose to remember, what it corrected instead of duplicating, and what it
+     * refused are the behaviours under test. The store's own sentence is returned untouched, so a
+     * save behaves exactly as before; only a diagnostic line is added, and a diagnostic fault can
+     * never fail a save.
+     */
     fun saveIn(
+        d: File,
+        key: String,
+        value: String,
+        scope: MemoryScope = MemoryScope.ALL_SESSIONS,
+        sessionId: String = "",
+        category: FactCategory? = null,
+        citation: String? = null,
+        conversationId: String? = null,
+        topic: String = "",
+        kind: com.codespace.ide.agent.facts.FactKind = com.codespace.ide.agent.facts.FactKind.OBSERVATION,
+    ): String {
+        val out = saveInBody(d, key, value, scope, sessionId, category, citation, conversationId, topic, kind)
+        runCatching {
+            CopilotDiag.record(
+                CopilotDiag.Kind.MEMORY_SAVE,
+                key,
+                out.startsWith("Memory saved") || out.startsWith("Memory updated"),
+                out,
+            )
+        }
+        return out
+    }
+
+    private fun saveInBody(
         d: File,
         key: String,
         value: String,

@@ -73,6 +73,8 @@ object DiagHistoryModel {
         CopilotDiag.Kind.CONTINUATION_FAILED -> "Continuation failed"
         CopilotDiag.Kind.CONTINUATION_SKIPPED -> "Continuation skipped"
         CopilotDiag.Kind.CONTINUATION_CANCELLED -> "Continuation cancelled"
+        CopilotDiag.Kind.MEMORY_SAVE -> "Memory save"
+        CopilotDiag.Kind.MEMORY_RECALL -> "Memory recall"
     }
 
     /** Clock time only: a diagnostic row is read in the context of "just now". */

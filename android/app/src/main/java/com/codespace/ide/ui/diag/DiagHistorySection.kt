@@ -16,7 +16,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +55,35 @@ fun DiagHistorySection() {
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // 2026-12-17 (owner): the turn ledger's switch. Recording happens always; SENDING is off
+        // until the owner turns it on, so nothing leaves the device by default. The first send is
+        // immediate, so the switch does what it looks like it does.
+        val ctx = LocalContext.current
+        var upload by remember { mutableStateOf(com.codespace.ide.chat.diag.TraceUpload.enabled(ctx)) }
+        var sentNote by remember { mutableStateOf("") }
+        val sendScope = androidx.compose.runtime.rememberCoroutineScope()
+        Row(Modifier.fillMaxWidth()) {
+            Text("Send turn traces", fontSize = 12.sp)
+            Spacer(Modifier.width(6.dp))
+            Switch(
+                checked = upload,
+                onCheckedChange = { on ->
+                    upload = on
+                    com.codespace.ide.chat.diag.TraceUpload.setEnabled(ctx, on)
+                    sentNote = if (on) "sending..." else ""
+                    if (on) sendScope.launch {
+                        val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.codespace.ide.chat.diag.TraceUpload.sendPending(ctx)
+                        }
+                        sentNote = if (n > 0) "sent " + n else "nothing stored yet"
+                    }
+                },
+            )
+            if (sentNote.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text(sentNote, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Spacer(Modifier.heightIn(min = 6.dp))
         Row(Modifier.fillMaxWidth()) {
             TextButton(onClick = { kind = null }) { Text("All", fontSize = 12.sp) }
