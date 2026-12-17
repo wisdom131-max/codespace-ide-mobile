@@ -122,8 +122,7 @@ class OpenAIAdapter : ProviderAdapter {
         // (provider id custom_cloud_flare) with every message's content sent as an array. The flag
         // alone is not enough: a custom preset can point at Cloudflare without anyone setting it.
         // The host decides the wire shape, because the host is what validates it.
-        val textOnly = !config.supportsContentParts ||
-            config.baseUrl.lowercase().contains("api.cloudflare.com")
+        val textOnly = !config.supportsContentParts || EndpointUrls.isCloudflare(config.baseUrl)
         if (attachments.isEmpty() && !textOnly) return payload(window, userText, config)
         val msgs = StringBuilder()
         for (m in window) {

@@ -192,4 +192,21 @@ class EndpointUrlsTest {
             EndpointUrls.chatCompletions("https://api.cloudflare.com/client/v4/accounts/acct/ai/v1"),
         )
     }
+
+    @Test
+    fun `the cloudflare ai gateway counts as cloudflare`() {
+        // gateway.ai.cloudflare.com fronts the same /ai/v1 route and enforces the same per-model
+        // schema, so a custom provider pointed at the gateway must get the string-content rule.
+        assertTrue(EndpointUrls.isCloudflare("https://gateway.ai.cloudflare.com/v1/acct/gw/workers-ai/v1"))
+        assertTrue(EndpointUrls.isCloudflare("https://api.cloudflare.com/client/v4/accounts/a/ai/v1"))
+    }
+
+    @Test
+    fun `a lookalike host is not cloudflare`() {
+        // The old rule was a substring test, so anything ending in cloudflare.com matched and so
+        // would a host merely containing the text. Parsing the host keeps both honest.
+        assertFalse(EndpointUrls.isCloudflare("https://mycloudflare.com/v1"))
+        assertFalse(EndpointUrls.isCloudflare("https://api.example.com/cloudflare.com/v1"))
+        assertFalse(EndpointUrls.isCloudflare("https://api.openai.com/v1"))
+    }
 }

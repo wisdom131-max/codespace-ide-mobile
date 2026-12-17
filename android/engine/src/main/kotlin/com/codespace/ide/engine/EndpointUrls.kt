@@ -33,8 +33,16 @@ object EndpointUrls {
      * P0.1: is this base a Cloudflare Workers AI endpoint? Its `/ai/v1` route takes a STRING
      * `content`, so the adapter must not emit content parts for it.
      */
-    fun isCloudflare(baseUrl: String): Boolean =
-        baseUrl.trim().lowercase().contains("api.cloudflare.com")
+    fun isCloudflare(baseUrl: String): Boolean {
+        // HOST, not substring: gateway.ai.cloudflare.com (Cloudflare's AI Gateway) fronts the same
+        // /ai/v1 route and enforces the same per-model schema, so it needs the string-content rule
+        // too. Matching only "api.cloudflare.com" let a gateway URL through as a generic endpoint,
+        // which is how content ARRAYS reached a route that accepts only a string. Parsing the host
+        // also stops a look-alike such as mycloudflare.com from matching.
+        val b = baseUrl.trim().lowercase()
+        val host = b.substringAfter("://", b).substringBefore('/').substringBefore('?')
+        return host == "cloudflare.com" || host.endsWith(".cloudflare.com")
+    }
 
     /** The POST target for an OpenAI-compatible provider. */
     fun chatCompletions(baseUrl: String): String {

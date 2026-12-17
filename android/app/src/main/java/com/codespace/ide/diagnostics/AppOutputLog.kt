@@ -74,7 +74,7 @@ object AppOutputLog {
         capDropped.incrementAndGet()
         return false
     }
-    val availableChannels = listOf("info", "build", "git", "debug", "terminal", "lsp")
+    val availableChannels = listOf("info", "build", "git", "debug", "terminal", "lsp", "chat")
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
     private val mainHandler = Handler(Looper.getMainLooper())
 

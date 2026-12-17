@@ -48,4 +48,22 @@ class ChatErrorVerdictTest {
         val err = ErrorTaxonomy.classify(404, emptyMap(), "")
         assertEquals(ChatError.ModelNotFound::class.java, err.javaClass)
     }
+
+    @Test
+    fun `the output line carries the full message, not the shortened card text`() {
+        // The card shortens to 120 characters, which is why the owner could only read
+        // "required properties at '/' are 'pr...". Output must carry the whole sentence.
+        val long = "AiError: Bad input: Error: oneOf at '/' not met, 0 matches: " +
+            "required properties at '/' are 'prompt' and 'messages'; " +
+            "Type mismatch of '/messages/0/content', 'array' not in 'string'"
+        val facts = ProviderErrorFacts(
+            providerId = "custom_cloud_flare", status = 400, shape = "openai",
+            modelId = "@cf/openai/gpt-oss-120b", message = long,
+        )
+        val line = facts.outputLine()
+        assertTrue("the whole provider sentence survives", line.contains(long))
+        assertTrue("and it names the provider", line.contains("provider=custom_cloud_flare"))
+        assertTrue("and the model", line.contains("model=@cf/openai/gpt-oss-120b"))
+        assertTrue("and the status", line.contains("status=400"))
+    }
 }

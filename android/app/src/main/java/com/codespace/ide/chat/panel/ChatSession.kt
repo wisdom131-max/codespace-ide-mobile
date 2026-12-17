@@ -2843,6 +2843,19 @@ class ChatSession internal constructor(
                 }
                 _continuationUi.value = ContinuationState.CONTINUATION_FAILED
                 val err = ev.error
+                // The failure card shortens the provider's own words to fit (ChatError.detail
+                // cuts at 120 chars), so the COMPLETE body was readable nowhere. Output is where
+                // VS Code puts it, and the "chat" channel is already offered by that panel's
+                // filter, so the full facts land there. Wrapped: a logging fault must never
+                // replace the failure the owner is already being shown.
+                runCatching {
+                    val f = err.facts
+                    com.codespace.ide.diagnostics.AppOutputLog.log(
+                        if (f != null) f.outputLine()
+                        else "provider error (no body was read): " + err.userVerdict,
+                        "chat",
+                    )
+                }
                 writeTurnCheckpoint(userText, "failed", "", listOf(err.userVerdict))
                 // WP6: OPT-IN key failover on auth/credits rejection - visible,
                 // never silent, once per stored key, no wraparound.

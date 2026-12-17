@@ -47,6 +47,30 @@ data class ProviderErrorFacts(
 ) {
     /** The fact set with anything credential-bearing stripped out of the message. */
     val safeMessage: String get() = Redaction.sanitize(message)
+
+    /**
+     * One Output-channel line carrying the FULL provider error, untruncated.
+     *
+     * WHY THIS EXISTS (2026-12-17, owner report): the chat card shortens the provider's words to
+     * 120 characters, so "required properties at '/' are 'pr..." was all the owner could read and
+     * the rest of the sentence existed nowhere. This line carries every fact the classifier read,
+     * including the complete sanitised message, and ChatSession writes it to the Output panel's
+     * "chat" channel. Blank fields are skipped so the line stays readable.
+     */
+    fun outputLine(): String {
+        val sb = StringBuilder("provider error")
+        if (providerId.isNotBlank()) sb.append(" provider=").append(providerId)
+        if (modelId.isNotBlank()) sb.append(" model=").append(modelId)
+        if (status != 0) sb.append(" status=").append(status)
+        if (shape.isNotBlank()) sb.append(" shape=").append(shape)
+        if (code.isNotBlank()) sb.append(" code=").append(code)
+        if (type.isNotBlank()) sb.append(" type=").append(type)
+        if (requestId.isNotBlank()) sb.append(" requestId=").append(requestId)
+        retryAfterSec?.let { sb.append(" retryAfter=").append(it).append('s') }
+        sb.append(" message=")
+        sb.append(if (safeMessage.isNotBlank()) safeMessage else "(the body carried no message)")
+        return sb.toString()
+    }
 }
 
 object ProviderErrors {

@@ -141,6 +141,17 @@ class Stage54ContinuityTest {
     }
 
     @Test
+    fun `an openai tool-call turn carries an empty string, never null content`() {
+        // Owner report 2026-12-17: Cloudflare Workers AI rejected the request with "oneOf at '/'
+        // not met, 0 matches: required properties at '/' are 'prompt'". The null on the assistant
+        // tool-call turn was the cause. Gemini's OpenAI layer and Groq reject the same field, so
+        // this asserts the wire shape rather than one provider's behaviour.
+        val json = ok(ConversationContinuity.openAI(listOf(ok)))
+        assertFalse("content must never be null", json.contains(""""content":null"""))
+        assertTrue("content must be a string", json.contains(""""content":"","tool_calls":"""))
+    }
+
+    @Test
     fun `the engine sends the pair on the wire`() = runTest {
         var seen = ""
         val transport = object : ChatTransport {

@@ -107,7 +107,15 @@ object ConversationContinuity {
             else RenderedHistory.Ok("", listOf("An incomplete tool call was left out of the request."))
         }
         val sb = StringBuilder()
-        sb.append("{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[")
+        // content MUST be a string, never null (2026-12-17). Cloudflare Workers AI rejects a
+        // tool-call turn whose content is null with "oneOf at '/' not met, 0 matches: required
+        // properties at '/' are 'prompt'", Gemini's OpenAI-compatible layer answers 400 on the
+        // same field, and Groq's validator says "Input should be a valid string". An empty string
+        // is inside the OpenAI schema (content is string|null) and all of those validators accept
+        // it, so ONE shape works everywhere and there is no per-host list to keep. Evidence: pi
+        // issue #12194 (identical request, null fails, "" succeeds), opencode #55936, honcho's
+        // changelog ("coerced to \"\"").
+        sb.append("{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[")
         usable.forEachIndexed { i, ex ->
             if (i > 0) sb.append(',')
             sb.append("{\"id\":\"").append(escape(ex.callId)).append("\",\"type\":\"function\",\"function\":{\"name\":\"")
