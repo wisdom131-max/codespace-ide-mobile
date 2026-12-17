@@ -19,8 +19,17 @@ internal object TurnResume {
      * @param lastAssistantComplete the stored `complete` flag of the last assistant message;
      *   null when the conversation has no assistant message at all.
      */
-    fun afterRestore(lastAssistantComplete: Boolean?): Action =
-        if (lastAssistantComplete == false) Action.OFFER_RESUME else Action.NONE
+    fun afterRestore(
+        lastAssistantComplete: Boolean?,
+        finish: com.codespace.ide.engine.FinishReason = com.codespace.ide.engine.FinishReason.UNKNOWN,
+    ): Action =
+        // 2026-12-17: an unfinished reply is not by itself evidence of a killed process. A failure,
+        // a rate limit and a user stop all leave the reply unfinished too, and offering Resume for
+        // those contradicts the rule at the top of this file. Only a turn with NO recorded outcome
+        // gets the offer.
+        if (lastAssistantComplete == false &&
+            finish == com.codespace.ide.engine.FinishReason.UNKNOWN) Action.OFFER_RESUME
+        else Action.NONE
 
     /** A Resume must not start while a turn is already running, or it becomes a second turn. */
     fun canResume(action: Action, streaming: Boolean): Boolean =
@@ -49,8 +58,16 @@ internal object TurnResume {
     enum class Decision {
         /** Nothing was interrupted, or a turn is already running. */
         NONE,
-        /** Interrupted, with no step in doubt: the app continues the turn by itself. */
-        AUTO_CONTINUE,
+        /**
+         * Interrupted: the app OFFERS the action and never takes it.
+         *
+         * OWNER REPORT 2026-12-17: closing and reopening the chat resent the last failed /
+         * rate-limited / unfinished message on its own. The cause was a third value here that
+         * meant "continue without asking", and no amount of evidence can make a silent resend
+         * safe: the same shape is produced by a provider refusing the request, a rate limit, a
+         * user Stop and a process kill. That value is gone, so there is no longer a path that can
+         * send anything on restore.
+         */
         /** Interrupted, but something is unresolved: the app states it and does not continue. */
         REPORT_ONLY,
     }
@@ -60,12 +77,25 @@ internal object TurnResume {
         stepInDoubt: Boolean,
         approvalPending: Boolean,
         streaming: Boolean,
+        /**
+         * How the turn is recorded as having ended. UNKNOWN means NOTHING was recorded, which is
+         * what a process death leaves behind and the only case that may continue by itself.
+         */
+        finish: com.codespace.ide.engine.FinishReason = com.codespace.ide.engine.FinishReason.UNKNOWN,
     ): Decision = when {
         streaming -> Decision.NONE
         lastAssistantComplete != false -> Decision.NONE
-        approvalPending -> Decision.REPORT_ONLY
-        stepInDoubt -> Decision.REPORT_ONLY
-        else -> Decision.AUTO_CONTINUE
+        // OWNER REPORT 2026-12-17: reopening the chat resent the last failed / rate-limited message
+        // on its own. A recorded outcome is TERMINAL evidence: the provider refused it, the user
+        // stopped it, the filter withheld it, or the ceiling cut it. None of those is a killed
+        // process, and replaying the request would repeat it (and any side effects) unasked. An
+        // output-limit cut-off still gets its Continue bar from ContinuationState, so nothing is
+        // lost by refusing to continue it here.
+        finish != com.codespace.ide.engine.FinishReason.UNKNOWN -> Decision.NONE
+        // Nothing was recorded, so the turn MIGHT have died with the process. That earns an offer,
+        // never a send: approvalPending and stepInDoubt no longer change the answer, because no
+        // branch may dispatch a request. Resume is a tap.
+        else -> Decision.REPORT_ONLY
     }
 
     /** What the app asks the model for when it continues by itself. It names no completed step. */

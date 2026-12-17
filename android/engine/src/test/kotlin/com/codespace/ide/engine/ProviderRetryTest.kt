@@ -64,5 +64,8 @@ class ProviderRetryTest {
         assertTrue(ProviderRetry.retryableVerdict(FinishReason.UNKNOWN))
         assertFalse(ProviderRetry.retryableVerdict(FinishReason.CANCELLED))
         assertFalse(ProviderRetry.retryableVerdict(FinishReason.CONTENT_FILTER))
+        // 2026-12-17: a recorded failure grants no retry from the verdict alone; the failure's own
+        // RecoveryPlan decides from the status code, so a 401 is never repeated automatically.
+        assertFalse(ProviderRetry.retryableVerdict(FinishReason.FAILED))
     }
 }

@@ -30,6 +30,14 @@ enum class FinishReason(
     INTERRUPTED(complete = false),
     /** The user stopped it. */
     CANCELLED(complete = false),
+    /**
+     * The turn ended in a failure the app already reported to the user (a 4xx/5xx, a rate limit,
+     * a refused connection). TERMINAL, like CANCELLED: the app must never resend it on the user's
+     * behalf. Owner report 2026-12-17: closing and reopening the chat resent the last failed or
+     * rate-limited message by itself, because an unfinished reply was the only evidence the
+     * resume rule had, and a failure also leaves the reply unfinished.
+     */
+    FAILED(complete = false),
     /** Provider exposed nothing, or something we do not recognize. */
     UNKNOWN(complete = false),
     ;

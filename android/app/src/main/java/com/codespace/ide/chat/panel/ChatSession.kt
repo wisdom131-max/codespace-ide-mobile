@@ -368,6 +368,8 @@ class ChatSession internal constructor(
 
     /** 2026-12-06 (item 14): what the evidence says about continuing a restored turn. */
     @Volatile private var resumeDecision: TurnResume.Decision = TurnResume.Decision.NONE
+    /** The conversation as restored, kept so the Resume TAP can continue to the persisted boundary. */
+    @Volatile private var restoredMessages: List<com.codespace.ide.chat.StoredMessage> = emptyList()
     internal val resumeUi: kotlinx.coroutines.flow.StateFlow<TurnResume.Action> = _resumeUi
 
     /** True between "Continue" and the first event of the continuation stream. */
@@ -447,7 +449,10 @@ class ChatSession internal constructor(
                 // 2026-12-06 (item 14): the decision is acted on HERE, after the rows are applied
                 // and the engine has been seeded from them, because a continuation built before
                 // seeding would address an empty conversation.
-                if (resumeDecision == TurnResume.Decision.AUTO_CONTINUE) resumeAfterRestore(loaded.messages)
+                // 2026-12-17 (owner report): NOTHING is sent on restore. Closing and reopening the
+                // chat used to resend the last failed / rate-limited / unfinished message by itself.
+                // The boundary is kept so the Resume TAP can continue from it.
+                restoredMessages = loaded.messages
                 restoreFinished = true
                 // STAGE 4 (2026-12-05): a restored turn is checked against the boundary recorded when
                 // it finished. This runs AFTER the rows are applied, so it can only report on what was
@@ -538,6 +543,7 @@ class ChatSession internal constructor(
         // conversation whose last reply finished never offers one.
         _resumeUi.value = TurnResume.afterRestore(
             messages.lastOrNull { it.role == "assistant" }?.complete,
+            lastFinish,
         )
         // 2026-12-06 (item 14): the flag names the boundary; the journal and the approval record say
         // whether anything is still in doubt. Both are read here, before any turn can start.
@@ -556,6 +562,7 @@ class ChatSession internal constructor(
                 }.getOrDefault(false)
             } ?: false,
             streaming = ui.value.streaming,
+            finish = lastFinish,
         )
     }
 
@@ -963,7 +970,10 @@ class ChatSession internal constructor(
     fun resumeInterruptedTurn(): Boolean {
         if (!TurnResume.canResume(_resumeUi.value, ui.value.streaming)) return false
         _resumeUi.value = TurnResume.Action.NONE
-        continueTurn()
+        // 2026-12-17: the TAP continues the turn, using the boundary that was restored. This used to
+        // route to continueTurn(), which only allows an output-limit cut-off, so a turn killed with
+        // the process had no working action at all.
+        resumeAfterRestore(restoredMessages)
         return true
     }
 
@@ -1048,6 +1058,10 @@ class ChatSession internal constructor(
         continuationPrefix: String? = null,
     ) {
         if (ui.value.streaming || userText.isBlank()) return
+        // 2026-12-17: a fresh turn has NO verdict yet. Leaving the previous turn's finish here is
+        // how a failure could be stored as "finished" or a finished turn as "failed". UNKNOWN is
+        // also exactly what a process death leaves behind, which is the one case allowed to resume.
+        lastFinish = com.codespace.ide.engine.FinishReason.UNKNOWN
         // One source of truth: a turn is a continuation exactly when it carries the earlier text.
         continuationTurn = !continuationPrefix.isNullOrBlank()
         // A new turn supersedes a previous interruption: from here on the transcript is live
@@ -1630,6 +1644,10 @@ class ChatSession internal constructor(
         // thread. The generation is read here and carried with it, so the cancel always names the
         // attempt the user was looking at, even if a new send starts a moment later.
         val gen = requestGate.current
+        // 2026-12-17: Stop is the user's decision and is terminal evidence. Recorded HERE, before
+        // the command is queued, because stopForSwitch() persists immediately after calling this
+        // and the saved turn must already say "cancelled" rather than look like a killed process.
+        lastFinish = com.codespace.ide.engine.FinishReason.CANCELLED
         // Never lost: queued when there is room, delivered non-cancellably when the queue is full,
         // and applied directly when the session is already disposed and has no consumer left.
         coordinator.submitInline(SessionCommand.Cancel(gen, "user"))
@@ -2843,6 +2861,10 @@ class ChatSession internal constructor(
                 }
                 _continuationUi.value = ContinuationState.CONTINUATION_FAILED
                 val err = ev.error
+                // 2026-12-17: a failure is a recorded OUTCOME, not an interrupted process. Without
+                // this, an unfinished reply plus an error card was indistinguishable from an app
+                // kill, so reopening the panel replayed the request the provider had just refused.
+                lastFinish = com.codespace.ide.engine.FinishReason.FAILED
                 // The failure card shortens the provider's own words to fit (ChatError.detail
                 // cuts at 120 chars), so the COMPLETE body was readable nowhere. Output is where
                 // VS Code puts it, and the "chat" channel is already offered by that panel's

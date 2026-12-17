@@ -1,5 +1,6 @@
 package com.codespace.ide.chat.panel
 
+import com.codespace.ide.engine.FinishReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,9 +47,11 @@ class TurnResumeTest {
     // ── 2026-12-06 (item 14): the decision is made from evidence, not one flag ──
 
     @Test
-    fun anInterruptedTurnWithNothingInDoubtContinuesByItself() {
+    fun anInterruptedTurnWithNothingInDoubtIsOfferedNeverSent() {
+        // 2026-12-17 (owner report): this used to be AUTO_CONTINUE, which sent a resume request the
+        // moment the chat was reopened. Nothing may dispatch on restore now, so it is an offer.
         assertEquals(
-            TurnResume.Decision.AUTO_CONTINUE,
+            TurnResume.Decision.REPORT_ONLY,
             TurnResume.plan(
                 lastAssistantComplete = false,
                 stepInDoubt = false,
@@ -129,5 +132,74 @@ class TurnResumeTest {
     fun theBarSaysNothingWasResent() {
         assertTrue(TurnResume.TITLE.contains("Nothing has been resent"))
         assertEquals("Resume", TurnResume.BUTTON)
+    }
+
+    // ── 2026-12-17 (owner report): an unfinished reply is NOT proof of a killed process ──
+    //
+    // Closing and reopening the chat resent the last failed / rate-limited message on its own.
+    // A failure, a rate limit and a user stop all leave the reply unfinished, so `complete = false`
+    // alone could not tell them apart from an app kill. These pin the distinction.
+
+    private fun decision(finish: FinishReason) = TurnResume.plan(
+        lastAssistantComplete = false,
+        stepInDoubt = false,
+        approvalPending = false,
+        streaming = false,
+        finish = finish,
+    )
+
+    @Test
+    fun aFailedTurnIsNeverContinuedByItself() {
+        assertEquals(TurnResume.Decision.NONE, decision(FinishReason.FAILED))
+    }
+
+    @Test
+    fun aStoppedTurnIsNeverContinuedByItself() {
+        // The user pressed Stop. Reopening must not overrule that.
+        assertEquals(TurnResume.Decision.NONE, decision(FinishReason.CANCELLED))
+    }
+
+    @Test
+    fun anOutputLimitCutOffIsNotContinuedByTheResumeRule() {
+        // Continue is offered by ContinuationState, never by an automatic resend.
+        assertEquals(TurnResume.Decision.NONE, decision(FinishReason.OUTPUT_LIMIT))
+    }
+
+    @Test
+    fun aTurnWithNoRecordedOutcomeIsOfferedNeverSent() {
+        // UNKNOWN means nothing was recorded, which is what a process death leaves. That earns the
+        // Resume offer, and still no request: the owner taps it.
+        assertEquals(TurnResume.Decision.REPORT_ONLY, decision(FinishReason.UNKNOWN))
+    }
+
+    @Test
+    fun noRestoredTurnIsEverDispatchedWithoutATap() {
+        // The exhaustive guard: whatever the stored verdict, a restored turn is never sent.
+        val everyVerdict = listOf(
+            FinishReason.UNKNOWN, FinishReason.FAILED, FinishReason.CANCELLED,
+            FinishReason.INTERRUPTED, FinishReason.OUTPUT_LIMIT, FinishReason.CONTENT_FILTER,
+            FinishReason.NATURAL, FinishReason.STOP_SEQUENCE, FinishReason.TOOL_CALLS,
+        )
+        for (v in everyVerdict) {
+            assertTrue(
+                "a restored turn is only ever NONE or REPORT_ONLY, got " + decision(v),
+                decision(v) == TurnResume.Decision.NONE || decision(v) == TurnResume.Decision.REPORT_ONLY,
+            )
+        }
+    }
+
+    @Test
+    fun aFailedTurnOffersNoResumeBar() {
+        assertEquals(TurnResume.Action.NONE, TurnResume.afterRestore(false, FinishReason.FAILED))
+    }
+
+    @Test
+    fun aStoppedTurnOffersNoResumeBar() {
+        assertEquals(TurnResume.Action.NONE, TurnResume.afterRestore(false, FinishReason.CANCELLED))
+    }
+
+    @Test
+    fun aKilledProcessStillOffersResume() {
+        assertEquals(TurnResume.Action.OFFER_RESUME, TurnResume.afterRestore(false, FinishReason.UNKNOWN))
     }
 }

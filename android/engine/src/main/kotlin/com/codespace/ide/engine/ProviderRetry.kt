@@ -108,5 +108,9 @@ object ProviderRetry {
         FinishReason.NATURAL, FinishReason.STOP_SEQUENCE, FinishReason.TOOL_CALLS -> false
         FinishReason.OUTPUT_LIMIT -> false
         FinishReason.CONTENT_FILTER, FinishReason.CANCELLED -> false
+        // FAILED is a recorded outcome, and the verdict alone cannot say whether repeating it is
+        // safe: an auth rejection must never be retried while a 429 should be. The failure's own
+        // RecoveryPlan already answers that with the status code, so the verdict grants nothing.
+        FinishReason.FAILED -> false
     }
 }
