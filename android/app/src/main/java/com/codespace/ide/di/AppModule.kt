@@ -51,7 +51,12 @@ object AppModule {
                 response.close()
                 try {
                     val refreshReq = request.newBuilder()
-                        .url(request.url.toString().substringBeforeLast("/") + "/auth/refresh")
+                        // 2026-12-17: this used to chop the last path segment off the request
+                        // URL, which is correct for /api/v1/connectors but wrong for deeper
+                        // paths such as /api/v1/connectors/jira/auth-url, where it produced
+                        // /api/v1/connectors/jira/auth/refresh and 404'd. The backend base is
+                        // the only authority for where /auth/refresh lives.
+                        .url(BuildConfig.API_BASE_URL.trimEnd('/') + "/auth/refresh")
                         .post(
                             okhttp3.RequestBody.create(
                                 "application/json".toMediaType(),

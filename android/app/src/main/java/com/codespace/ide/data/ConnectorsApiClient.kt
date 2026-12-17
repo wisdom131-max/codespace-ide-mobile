@@ -109,18 +109,25 @@ object ConnectorsApiClient {
         val first = executeRetrying(request)
         if (first.code != 401 || context == null) return first
         first.close()
+
+        // OG05: the offline-fallback sentinel can never be refreshed by /auth/refresh, because
+        // it is not a real backend token. This check MUST stay OUTSIDE the try below: while it
+        // lived inside it, the catch-all swallowed the error and the code replayed the dead
+        // token, so the owner saw an endless 401 with no explanation instead of the one message
+        // that actually fixes it. All five callers wrap this in runCatching, so throwing here
+        // surfaces as a failed Result with this text, never a crash.
+        val store = SecureTokenStore(context)
+        val storedRefresh = store.refreshToken?.takeIf { it.isNotBlank() }
+        if (storedRefresh == LOCAL_FALLBACK_REFRESH_TOKEN) {
+            error("Signed in OFFLINE (backend unreachable at login) — Connectors need a fresh sign-in. Sign out, then sign in again.")
+        }
+        if (storedRefresh == null) return client.newCall(request).execute()
+
         var newAccess: String? = null
         try {
-            val store = SecureTokenStore(context)
-            val refreshToken = store.refreshToken?.takeIf { it.isNotBlank() } ?: return client.newCall(request).execute()
-            // OG05: sentinel check — see LOCAL_FALLBACK_REFRESH_TOKEN. Skips the
-            // doomed /auth/refresh call and surfaces the fix instead of a bare 401.
-            if (refreshToken == LOCAL_FALLBACK_REFRESH_TOKEN) {
-                error("Signed in OFFLINE (backend unreachable at login) — Connectors need a fresh sign-in. Sign out, then sign in again.")
-            }
             val refreshReq = Request.Builder()
                 .url("$API_BASE/auth/refresh")
-                .post("{\"refreshToken\":\"$refreshToken\"}".toRequestBody(JSON))
+                .post("{\"refreshToken\":\"$storedRefresh\"}".toRequestBody(JSON))
                 .build()
             client.newCall(refreshReq).execute().use { rr ->
                 if (!rr.isSuccessful) return client.newCall(request).execute()
