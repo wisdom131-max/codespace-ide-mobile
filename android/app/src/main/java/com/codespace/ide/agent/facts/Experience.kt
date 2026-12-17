@@ -76,6 +76,30 @@ internal object ExperienceStore {
         return if (write(dir, kept)) null else "save_experience could not write to disk. Nothing was saved."
     }
 
+    /**
+     * 2026-12-17 (owner): "the copilot should be able to decide when to use this new feature because
+     * simple tasks can get the work done but complex ones... it could save tokens by burning a
+     * little".
+     *
+     * The tools and the store were both built, and the prompt already names them, but nothing ever
+     * told the model that lessons EXISTED. So the choice was not a choice: it could not decide to
+     * recall something it did not know was there, and in a later session it fell into the same snag.
+     *
+     * This is the whole of that "little": one line, about twenty-two tokens, present only when there
+     * is at least one lesson. Zero lessons means zero bytes, so a fresh install is byte-identical to
+     * before. The model keeps the decision, which is what the owner asked for - it recalls for a
+     * complex task and skips a simple one.
+     *
+     * The count, not a timestamp, so the text only changes when a lesson is actually saved and the
+     * prompt stays cacheable between saves.
+     */
+    fun hint(dir: File?): String {
+        if (dir == null) return ""
+        val n = runCatching { load(dir).size }.getOrDefault(0)
+        if (n <= 0) return ""
+        return "Lessons on file: " + n + ". Call recall_experience before a complex task; skip simple ones."
+    }
+
     fun load(dir: File): List<Lesson> {
         val f = file(dir)
         if (!f.isFile) return emptyList()

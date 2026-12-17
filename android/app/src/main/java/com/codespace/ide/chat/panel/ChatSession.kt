@@ -2459,8 +2459,16 @@ class ChatSession internal constructor(
             mode, sendTools, offered, wsBlock,
             if (mcpHint.isBlank()) mcpDocs else mcpDocs + "\n\n" + mcpHint,
             loaded, memory, nativeToolWire,
-            listOf(blocks, switchBlock, checkpointBlock, identityBlock, FailureLedger.digest())
-                .filter { it.isNotBlank() }.joinToString("\n\n"),
+            listOf(
+                blocks, switchBlock, checkpointBlock, identityBlock, FailureLedger.digest(),
+                // 2026-12-17 (owner): tells the model lessons exist so it can choose. Empty when
+                // there are none, so a fresh install sends exactly what it sent before.
+                appContext?.let {
+                    com.codespace.ide.agent.facts.ExperienceStore.hint(
+                        com.codespace.ide.agent.facts.FactsStore.memoryDir(it),
+                    )
+                } ?: "",
+            ).filter { it.isNotBlank() }.joinToString("\n\n"),
             persona = appContext?.let {
                 com.codespace.ide.agent.persona.CopilotPersona.promptLine(
                     com.codespace.ide.agent.facts.FactsStore.memoryDir(it),
