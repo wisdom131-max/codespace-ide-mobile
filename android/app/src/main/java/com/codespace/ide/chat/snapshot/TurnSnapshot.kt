@@ -287,11 +287,13 @@ internal object TurnBoundary {
         restoredOutcomeChars: Int,
         restoredCheckpointDigest: String,
         restoredStepCount: Int = -1,
+        /** 2026-12-17 (owner): the tree store prunes by design, so a lower count is not evidence. */
+        storePruned: Boolean = false,
     ): List<String> {
         val notes = ArrayList<String>(3)
         // A negative count means "the caller did not count", which is not evidence of loss. A count
         // of zero with recorded steps IS evidence: the turn ran work and the restored tree has none.
-        if (restoredStepCount >= 0 && snapshot.stepCount > restoredStepCount) {
+        if (!storePruned && restoredStepCount >= 0 && snapshot.stepCount > restoredStepCount) {
             val lost = snapshot.stepCount - restoredStepCount
             notes.add(
                 "this turn ran " + snapshot.stepCount + " steps when it finished; " + lost +
@@ -362,6 +364,17 @@ internal object TurnBoundary {
         restoredOutcomeChars: Int,
         checkpointDigests: Collection<String>,
         restoredStepCount: Int = -1,
+        /**
+         * 2026-12-17 (owner): "the snapshot error showed when I expanded the thinking tree", and he
+         * was right that I had fixed the wrong one - this is the check he saw.
+         *
+         * The tree store keeps the newest 120 steps for the whole conversation and prunes the rest.
+         * That pruning is deliberate and bounded, so an old turn losing its steps is the store
+         * working as designed, NOT work going missing. Counting it as a failure made every restore
+         * of a long conversation report "Snapshot check" with missing steps, which is what he saw.
+         * When the store has pruned, the step count is no longer evidence either way.
+         */
+        storePruned: Boolean = false,
     ): List<String> {
         val found = if (snapshot.checkpointHash.isBlank()) "" else {
             checkpointDigests.firstOrNull {

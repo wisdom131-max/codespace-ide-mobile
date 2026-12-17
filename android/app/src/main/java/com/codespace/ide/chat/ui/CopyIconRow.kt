@@ -2,6 +2,7 @@ package com.codespace.ide.chat.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -53,7 +54,7 @@ fun CopyIconRow(
     val clipboard = LocalClipboardManager.current
     var copied by remember(text) { mutableStateOf(false) }
     LaunchedEffect(copied) {
-        if (copied) { delay(1_400); copied = false }
+        if (copied) { delay(900); copied = false }
     }
     if (text.isBlank()) return
     Row(
@@ -62,23 +63,28 @@ fun CopyIconRow(
             .padding(top = 2.dp),
         horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
     ) {
-        Text(
-            text = if (copied) "Copied" else "\u29C9",
-            color = if (copied) c.accent else c.textSecondary,
-            fontSize = ChatTokens.FONT_MICRO.sp,
+        Box(
+            // OWNER DECISION 2026-11-16: the 48dp expansion this branch added in checkpoint 5 was
+            // REVERTED at the owner's explicit request. The Copy target stays the glyph's own
+            // measured ~30x24dp (14dp glyph + 8dp horizontal padding, 16dp glyph + 4dp vertical),
+            // deliberately. The role and the "Copy message" action label are kept because they cost
+            // no pixels, and no parent hitbox or gesture layer may defeat this size again.
             modifier = Modifier
-                // OWNER DECISION 2026-11-16: the 48dp expansion this branch added in checkpoint 5 was
-                // REVERTED at the owner's explicit request. The Copy target stays the glyph's own
-                // measured ~30x24dp (14dp glyph + 8dp horizontal padding, 16dp glyph + 4dp vertical),
-                // deliberately. The role and the "Copy message" action label are kept because they cost
-                // no pixels, and no parent hitbox or gesture layer may defeat this size again.
                 .semantics { role = Role.Button }
                 .clickable(onClickLabel = "Copy message") {
                     clipboard.setText(AnnotatedString(text))
                     copied = true
                 }
                 .padding(horizontal = 8.dp, vertical = 4.dp),
-        )
+        ) {
+            // 2026-12-17 (owner): same confirmation as the tree - a check in a tiny outlined square.
+            CopyTapIcon(
+                copied = copied,
+                tint = c.accent,
+                idle = c.textSecondary,
+                boxSize = 16.dp,
+            )
+        }
         // 2026-12-15 (owner): the rating glyphs sit beside Copy, same size, no extra chrome.
         ThumbsRow(text)
     }

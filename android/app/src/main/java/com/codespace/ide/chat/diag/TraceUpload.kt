@@ -58,16 +58,27 @@ object TraceUpload {
         var sent = 0
         var at = from
         while (at < lines.size && sent < limit) {
-            if (!post(lines[at])) break
-            at++
-            sent++
+            val code = post(lines[at])
+            if (code in 200..299) {
+                at++
+                sent++
+                continue
+            }
+            // 2026-12-17 (owner): a line the server will never accept must not block the ones
+            // behind it. This used to break on ANY failure, so one rejected line stopped every
+            // later line forever - which is why nothing ever arrived even with the switch on.
+            if (code in 400..499) {
+                at++
+                continue
+            }
+            break   // 5xx or no connection: transient, keep the cursor and retry next turn
         }
         if (sent > 0) runCatching { cursorFile.writeText(at.toString()) }
         return sent
     }
 
-    /** One line, one request. True only on a 2xx. Never throws. */
-    private fun post(line: String): Boolean = try {
+    /** One line, one request. Returns the HTTP code, or 0 when no answer came. Never throws. */
+    private fun post(line: String): Int = try {
         val c = (URL(endpoint()).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 8_000
@@ -79,8 +90,8 @@ object TraceUpload {
         val code = c.responseCode
         runCatching { if (code in 200..299) c.inputStream?.close() else c.errorStream?.close() }
         c.disconnect()
-        code in 200..299
+        code
     } catch (_: Throwable) {
-        false
+        0
     }
 }

@@ -50,7 +50,28 @@ data class TurnTrace(
     )
 
     /** The body, without the hash. The hash is taken over exactly this text. */
+    /**
+     * The body, without the hash. The hash is taken over exactly this text.
+     *
+     * 2026-12-17 (owner): the size ceiling is enforced HERE, by construction, not by trusting a
+     * field cap. The server refuses a line over 8 KB and the uploader used to stop dead on that
+     * refusal, so one long turn blocked every turn after it. Fields are capped first, then whole
+     * tool entries are dropped from the end until the line fits, and the record SAYS it was cut
+     * short so a shortened turn can never be read as a complete one.
+     */
     fun body(): String {
+        var entries = investigation.take(MAX_ENTRIES)
+        var dropped = investigation.size - entries.size
+        while (true) {
+            val text = render(entries, dropped > 0)
+            if (text.toByteArray(Charsets.UTF_8).size <= MAX_LINE_BYTES - 300) return text
+            if (entries.isEmpty()) return text
+            entries = entries.dropLast(1)
+            dropped++
+        }
+    }
+
+    private fun render(entries: List<String>, truncated: Boolean): String {
         val sb = StringBuilder(512)
         sb.append('{')
         sb.append("\"ledger\":\"").append(LEDGER).append("\",")
@@ -58,15 +79,16 @@ data class TurnTrace(
         sb.append("\"turn\":\"").append(esc(turnId)).append("\",")
         sb.append("\"at\":").append(at).append(',')
         sb.append("\"build\":\"").append(esc(build)).append("\",")
-        sb.append("\"ownerTurn\":\"").append(esc(ownerTurn)).append("\",")
+        sb.append("\"ownerTurn\":\"").append(escc(ownerTurn, MAX_TEXT)).append("\",")
         sb.append("\"intentClass\":").append(nul(intentClass)).append(',')
-        sb.append("\"stateCheck\":\"").append(esc(stateCheck)).append("\",")
+        sb.append("\"stateCheck\":\"").append(escc(stateCheck, MAX_TEXT)).append("\",")
         sb.append("\"investigation\":[")
-        investigation.forEachIndexed { i, s ->
+        entries.forEachIndexed { i, s ->
             if (i > 0) sb.append(',')
-            sb.append('"').append(esc(s)).append('"')
+            sb.append('"').append(escc(s, MAX_ENTRY)).append('"')
         }
         sb.append("],")
+        if (truncated) sb.append("\"investigationTruncated\":true,")
         sb.append("\"decisionPoints\":").append(nul(decisionPoints)).append(',')
         sb.append("\"drift\":").append(nul(drift)).append(',')
         sb.append("\"verification\":").append(nul(verification)).append(',')
@@ -89,6 +111,25 @@ data class TurnTrace(
     companion object {
         const val LEDGER = "copilot"
 
+        /**
+         * 2026-12-17 (owner): "I've already toggled that stuff for sending my stuff to you but you
+         * don't seem to get them". The backend refuses a line over 8 KB, and the uploader stopped
+         * dead on the first refusal WITHOUT advancing its cursor - so one oversized line wedged the
+         * queue for good and nothing ever arrived again. A long question plus a long tool list is
+         * enough to get there.
+         *
+         * The fix is here as well as in the uploader: the app must never build a line the server
+         * will refuse. Truncation is MARKED, so a shortened field can never be read as the whole
+         * thing, and the hash still matches what was sent.
+         */
+        const val MAX_LINE_BYTES = 8_000
+        internal const val MAX_TEXT = 1_500
+        internal const val MAX_ENTRY = 120
+        internal const val MAX_ENTRIES = 40
+
+        internal fun cap(s: String, max: Int): String =
+            if (s.length <= max) s else s.take(max) + "[truncated]"
+
         /** SHA-256 as lowercase hex. Deterministic on the same content, by construction. */
         fun hashOf(s: String): String = try {
             val d = MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
@@ -99,6 +140,9 @@ data class TurnTrace(
             // A hash that cannot be computed must not silently look like a hash.
             "unhashed"
         }
+
+        /** Escaped AND capped, so no single field can push a line past the server's limit. */
+        private fun escc(s: String, max: Int): String = esc(cap(s, max))
 
         private fun esc(s: String): String =
             CopilotDiag.redact(s)

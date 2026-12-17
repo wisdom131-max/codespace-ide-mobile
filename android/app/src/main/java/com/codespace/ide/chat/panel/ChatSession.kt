@@ -2152,10 +2152,13 @@ class ChatSession internal constructor(
         if (snapshots.isEmpty()) return
         // The grouping itself is pure and unit-tested (TurnBoundary.groupRestoredTurns): a turn id read
         // from the wrong column, or a note counted as an answer, would quietly change every verdict.
+        val treeSteps = com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
+        // 2026-12-17 (owner): at the cap, the oldest steps have been pruned by design, so a lower
+        // restored count is not evidence that work was lost. See checkRestoredTurn.
+        val storePruned = treeSteps.size >= com.codespace.ide.chat.ThinkingTreeStore.MAX_STEPS
         val restored = com.codespace.ide.chat.snapshot.TurnBoundary.groupRestoredTurns(
             messages = messages,
-            steps = com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
-                .map { it.turnId to it.label },
+            steps = treeSteps.map { it.turnId to it.label },
         )
         val digests = com.codespace.ide.chat.checkpoint.CheckpointStore
             .load(java.io.File(ctx.filesDir, "chat-checkpoints"), conversationId, 200)
@@ -2169,6 +2172,7 @@ class ChatSession internal constructor(
                 restoredOutcomeChars = turn.outcomeChars,
                 checkpointDigests = digests,
                 restoredStepCount = turn.workSteps,
+                storePruned = storePruned,
             )
             if (notes.isEmpty()) continue
             com.codespace.ide.chat.ThinkingTreeStore.append(

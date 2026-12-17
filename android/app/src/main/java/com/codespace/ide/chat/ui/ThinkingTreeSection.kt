@@ -309,51 +309,21 @@ private fun TreeCopyGlyph(text: String, idle: androidx.compose.ui.graphics.Color
     LaunchedEffect(copied) {
         if (copied) { delay(900); copied = false }
     }
-    // 2026-12-17 (owner): "I don't want the copied word I want it removed add something like the
-    // way others does theirs maybe like a fade out then a floating pill says copied then fade in but
-    // quick but noticeable". So the glyph never changes its own wording: it steps aside, the pill
-    // speaks over it without moving the line, and the glyph comes back.
-    val glyphAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (copied) 0f else 1f,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 140),
-        label = "copyGlyphFade",
-    )
-    Box(Modifier.wrapContentSize(Alignment.Center)) {
-        Text(
-            text = "\u29C9",
-            color = idle.copy(alpha = 0.6f),
-            fontSize = 9.sp,
-            modifier = Modifier
-                .alpha(glyphAlpha)
-                .clickable(onClickLabel = "Copy") {
-                    clipboard.setText(AnnotatedString(text))
-                    copied = true
-                }
-                .padding(horizontal = CopyTarget.PAD_HORIZONTAL_DP.dp, vertical = 2.dp),
+    // 2026-12-17 (owner): no word, no pill. The glyph fades and a check in a tiny outlined square
+    // pops in its place, on the same control the reply row uses so the two cannot drift apart.
+    Box(
+        Modifier
+            .clickable(onClickLabel = "Copy") {
+                clipboard.setText(AnnotatedString(text))
+                copied = true
+            }
+            .padding(horizontal = CopyTarget.PAD_HORIZONTAL_DP.dp, vertical = 2.dp),
+    ) {
+        CopyTapIcon(
+            copied = copied,
+            tint = idle,
+            idle = idle.copy(alpha = 0.6f),
         )
-        // unbounded: the pill is wider than the glyph, so it floats over the row instead of
-        // pushing the command text sideways while it is visible.
-        androidx.compose.animation.AnimatedVisibility(
-            visible = copied,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .wrapContentSize(Alignment.Center, unbounded = true),
-            enter = androidx.compose.animation.fadeIn(
-                androidx.compose.animation.core.tween(durationMillis = 110),
-            ) + androidx.compose.animation.scaleIn(initialScale = 0.88f),
-            exit = androidx.compose.animation.fadeOut(
-                androidx.compose.animation.core.tween(durationMillis = 200),
-            ),
-        ) {
-            Text(
-                text = "Copied",
-                color = idle,
-                fontSize = 9.sp,
-                modifier = Modifier
-                    .background(idle.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
     }
 }
 

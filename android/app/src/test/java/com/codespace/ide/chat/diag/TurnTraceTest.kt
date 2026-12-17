@@ -132,3 +132,74 @@ class TurnTraceTest {
         }
     }
 }
+
+/**
+ * 2026-12-17 (owner): "I've already toggled that stuff for sending my stuff to you but you don't
+ * seem to get them".
+ *
+ * The backend refuses a line over 8 KB. The app could build one - a long question plus a long tool
+ * list - and the uploader then stopped dead without advancing its cursor, so one oversized line
+ * blocked every line after it for good. Two rules are asserted here: a line the app builds is
+ * always small enough to be accepted, and a shortened field says so instead of pretending to be
+ * the whole thing.
+ */
+class TurnTraceSizeTest {
+
+    private fun trace(ownerTurn: String, tools: List<String>) = TurnTrace(
+        runId = "proj/conv",
+        turnId = "t1700000000000",
+        at = 1_700_000_000_000L,
+        build = "1.0.0",
+        ownerTurn = ownerTurn,
+        stateCheck = "provider=openai",
+        investigation = tools,
+        cost = TurnTrace.Cost(
+            toolCalls = tools.size,
+            providerRequests = 1,
+            replyChars = 10,
+            elapsedMs = 1_000,
+        ),
+        finish = "NATURAL",
+    )
+
+    @Test
+    fun aVeryLongTurnStillBuildsALineTheServerWillAccept() {
+        val line = trace(
+            ownerTurn = "x".repeat(50_000),
+            tools = List(500) { "read_file " + "y".repeat(500) },
+        ).line()
+        val bytes = line.toByteArray(Charsets.UTF_8).size
+        assertTrue(
+            "a line of " + bytes + " bytes would be refused by the 8 KB cap",
+            bytes <= TurnTrace.MAX_LINE_BYTES,
+        )
+    }
+
+    @Test
+    fun aShortenedFieldIsMarkedSoItCannotReadAsTheWholeThing() {
+        // Asserted on the cap itself, so a failure here names the truncation rule rather than the
+        // whole line. A shortened field must never read as the complete one.
+        val capped = TurnTrace.cap("z".repeat(50_000), TurnTrace.MAX_TEXT)
+        assertTrue(
+            "a field over the cap must be shortened, got " + capped.length,
+            capped.length < 50_000,
+        )
+        assertTrue(
+            "the shortening must be visible, ended with: " + capped.takeLast(24),
+            capped.endsWith("[truncated]"),
+        )
+        // And the line built from it is still small enough for the server.
+        val line = trace("z".repeat(50_000), listOf("read_file")).line()
+        assertTrue(
+            "the line built from a 50k question must fit the 8 KB cap, got " + line.length,
+            line.toByteArray(Charsets.UTF_8).size <= TurnTrace.MAX_LINE_BYTES,
+        )
+    }
+
+    @Test
+    fun anOrdinaryTurnIsNotTouched() {
+        val line = trace("fix the reopen resend", listOf("read_file", "write_file")).line()
+        assertTrue("nothing to shorten, nothing shortened", !line.contains("truncated"))
+        assertTrue(line.contains("fix the reopen resend"))
+    }
+}

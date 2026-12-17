@@ -268,4 +268,43 @@ class TurnSnapshotTest {
         val s = TurnBoundary.record(turnId = "t1", atMs = 1L, outcomeChars = 0)
         assertTrue(TurnBoundary.reconcile(s, emptyList(), 900, "").isEmpty())
     }
+
+    /**
+     * 2026-12-17 (owner): "the snapshot error showed when I expanded the thinking tree", and he was
+     * right that I had fixed the wrong one. The tree store keeps the newest 120 steps and prunes the
+     * rest, so an old turn losing its steps is the store working as designed. Counting that as a
+     * failure made every restore of a long conversation report "Snapshot check", which is what he
+     * saw. Both directions are pinned: pruned means no verdict, unpruned still reports real loss.
+     */
+    @Test
+    fun `a pruned tree is not evidence that work was lost`() {
+        val snapshot = TurnBoundary.record(
+            turnId = "t1", atMs = 1L, tools = listOf("read_file"), stepCount = 9,
+        )
+        val pruned = TurnBoundary.reconcile(
+            snapshot = snapshot,
+            restoredTools = emptyList(),
+            restoredOutcomeChars = 0,
+            restoredCheckpointDigest = "",
+            restoredStepCount = 0,
+            storePruned = true,
+        )
+        assertEquals("pruning is the store's own bound, not a loss", emptyList<String>(), pruned)
+    }
+
+    @Test
+    fun `without pruning a missing step is still reported`() {
+        val snapshot = TurnBoundary.record(
+            turnId = "t1", atMs = 1L, tools = listOf("read_file"), stepCount = 9,
+        )
+        val notes = TurnBoundary.reconcile(
+            snapshot = snapshot,
+            restoredTools = emptyList(),
+            restoredOutcomeChars = 0,
+            restoredCheckpointDigest = "",
+            restoredStepCount = 0,
+            storePruned = false,
+        )
+        assertTrue("real loss must still be visible", notes.isNotEmpty())
+    }
 }
