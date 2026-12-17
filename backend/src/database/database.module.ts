@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '../users/user.entity';
 import { RefreshToken } from '../auth/refresh-token.entity';
-import { Project } from '../repos/project.entity';
+import { Project } from '../projects/project.entity';
 
 @Module({
   imports: [
