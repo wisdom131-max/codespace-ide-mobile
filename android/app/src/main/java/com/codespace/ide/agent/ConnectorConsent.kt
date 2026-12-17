@@ -16,6 +16,9 @@ internal object ConnectorConsent {
     fun isReadOnly(method: String?): Boolean =
         method?.trim()?.uppercase() in READ_METHODS
 
+    /** 2026-12-17 (owner): which connector a call is for. The session grant is scoped to it. */
+    fun service(argumentsJson: String?): String? = arg(argumentsJson, "service")
+
     private fun arg(argumentsJson: String?, key: String): String? =
         Regex("\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
             .find(argumentsJson ?: "")

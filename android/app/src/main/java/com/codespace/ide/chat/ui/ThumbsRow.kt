@@ -138,12 +138,18 @@ private fun Thumb(
         imageVector = ThumbGlyph.ThumbsUp,
         contentDescription = if (up) "Good reply" else "Bad reply",
         tint = if (on) tint else idle,
+        // 2026-12-17 (owner): "the glyphs were not visible... I could see the black boxes when I
+        // tap on the empty spaces". They were tappable and blank because size(16.dp) came BEFORE
+        // padding(8,4): padding applies INSIDE the box the size set, so the drawing area collapsed
+        // to 16 - 16 = 0 dp wide and 8 dp tall, and the touch target stayed. Padding now wraps the
+        // glyph exactly the way the Copy target does (14+8*2 by 16+4*2), so the two sit on the same
+        // metrics instead of looking deformed beside each other.
         modifier = Modifier
-            .size(16.dp)
+            .padding(horizontal = CopyTarget.PAD_HORIZONTAL_DP.dp, vertical = CopyTarget.PAD_VERTICAL_DP.dp)
+            .size(CopyTarget.GLYPH_WIDTH_DP.dp, CopyTarget.GLYPH_HEIGHT_DP.dp)
             // the owner's "use it flipped": thumbs-down is the same glyph mirrored
             .scale(scaleX = if (up) 1f else -1f, scaleY = 1f)
             .semantics { role = Role.Button }
-            .clickable(onClickLabel = if (up) "Rate good" else "Rate bad") { onClick() }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .clickable(onClickLabel = if (up) "Rate good" else "Rate bad") { onClick() },
     )
 }

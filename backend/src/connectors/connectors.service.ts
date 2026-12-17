@@ -341,14 +341,33 @@ export class ConnectorsService {
     if (!conn) throw new BadRequestException(`Unknown connector: ${service}`);
     const token = await this.getValidAccessToken(ownerId, service);
 
-    const url = path.startsWith('http') ? path : `${conn.apiBase}${path.startsWith('/') ? '' : '/'}${path}`;
+    const upper = method.toUpperCase();
+    // 2026-12-17 (owner): "the connectors all returned errors". They did, and it was ours:
+    // the model sometimes sends a body alongside a GET, and undici refuses that with
+    // "TypeError: Request with GET/HEAD method cannot have body", which surfaced to the owner as
+    // our 500 INTERNAL while the copilot blamed the provider. A GET has no body, so the scalar
+    // fields of that body become query parameters instead - the intent survives, the request is
+    // legal, and a read can no longer fail on how the caller phrased it.
+    const hasBody = upper !== 'GET' && upper !== 'HEAD' && !!body;
+    let url = path.startsWith('http') ? path : `${conn.apiBase}${path.startsWith('/') ? '' : '/'}${path}`;
+    if (!hasBody && body && typeof body === 'object' && upper !== 'HEAD') {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
+        if (v === null || v === undefined) continue;
+        if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+          qs.append(k, String(v));
+        }
+      }
+      const extra = qs.toString();
+      if (extra) url += (url.includes('?') ? '&' : '?') + extra;
+    }
     const resp = await fetch(url, {
-      method: method.toUpperCase(),
+      method: upper,
       headers: {
         Authorization: `Bearer ${token}`,
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: hasBody ? JSON.stringify(body) : undefined,
     });
     const text = await resp.text();
     let data: any;

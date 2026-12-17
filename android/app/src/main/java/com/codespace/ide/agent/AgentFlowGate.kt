@@ -40,6 +40,12 @@ object AgentFlowGate {
         /** ROUND 5: lets the card offer "Always allow <tool>" — may be null in headless calls. */
         val onAlwaysAllow: (() -> Unit)? = null,
         /**
+         * 2026-12-17: the key a SESSION grant is stored under. Computed where the arguments are
+         * known, because a connector's grant is scoped to the SERVICE and a command's to its exact
+         * arguments. Recomputing at approve() time would have used the wrong rule.
+         */
+        val sessionScope: String = "",
+        /**
          * P2c (CH03): "Trust this project" quick-action — non-null when this call
          * was gated by PROJECT TRUST (untrusted project, first gated action).
          * The card calls it (persist trust) and then approves this call.
@@ -131,14 +137,24 @@ object AgentFlowGate {
         argsSummary: String,
         forceApproval: Boolean = false,
         onTrust: (() -> Unit)? = null,
+        /**
+         * 2026-12-17 (owner): "tapping allow connector for this session and when he wants to use
+         * it again in the same session it still prompts me". Two faults met here. The forced rule
+         * was re-derived from the bare tool name, so the 2026-12-14 read/write distinction never
+         * reached the gate and EVERY connector call asked. And the session key fingerprinted the
+         * arguments, which for a connector means the exact query: a second read was a new question.
+         * The rule now gets the arguments, and a connector grant is scoped to the service.
+         */
+        argumentsJson: String? = null,
     ): ApprovalVerdict {
-        val forced = forceApproval || requiresForcedApproval(toolName)
+        val forced = forceApproval || requiresForcedApproval(toolName, argumentsJson)
         // A forced tool never consults the level or the session set: reading them would only
         // create a chance to honour them.
         val autoApproved = !forced && ChatPermissionStore.isAutoApproved(context, toolName)
         // Section 6: an explicit "allow for this session" answer is honoured WITHOUT
         // touching the persisted permission level - it dies with the process.
-        val sessionAllowed = !forced && isSessionAllowed(toolName, argsSummary)
+        val sessionScope = sessionKeyFor(toolName, argumentsJson, argsSummary)
+        val sessionAllowed = !forced && isSessionKeyAllowed(sessionScope)
         // 2026-12-06 (item 10): a card is durable state, not a dialog that dies with the process.
         // The record is written when the card is actually published (inside awaitDecision, so an
         // auto-approved call never touches the disk) and removed the moment it settles.
@@ -149,6 +165,8 @@ object AgentFlowGate {
                 autoApproved = autoApproved,
                 sessionAllowed = sessionAllowed,
                 onTrust = onTrust,
+                forced = forced,
+                sessionScope = sessionScope,
                 persistAlways = { ChatPermissionStore.allowTool(context, toolName) },
                 onPublish = {
                     com.codespace.ide.agent.approval.PendingApprovalStore.record(
@@ -188,21 +206,28 @@ object AgentFlowGate {
         onPublish: (() -> Unit)? = null,
         /** Called when the wait settles, whatever the verdict. */
         onSettled: (() -> Unit)? = null,
+        /** Resolved by [awaitApproval]; null keeps the name-only rule the tests pin. */
+        forced: Boolean? = null,
+        /** The key a SESSION grant is stored under; null falls back to the argument fingerprint. */
+        sessionScope: String? = null,
     ): ApprovalVerdict {
-        if (!mustAsk(toolName, autoApproved, sessionAllowed)) {
+        val forcedNow = forced ?: requiresForcedApproval(toolName)
+        // NOT (forced || !(auto || session)): the call proceeds only when it is not forced AND
+        // something already answered for it. Inverting this makes every allowed call ask again.
+        if (!forcedNow && (autoApproved || sessionAllowed)) {
             // No card: the policy authorized this call. Distinct from a user decision.
             CopilotDiag.record(CopilotDiag.Kind.EXECUTION_AUTHORIZED, toolName, true, "policy")
             return ApprovalVerdict.APPROVED
         }
         CopilotDiag.record(
             CopilotDiag.Kind.APPROVAL_REQUIRED, toolName, true,
-            if (requiresForcedApproval(toolName)) "forced" else "ask",
+            if (forcedNow) "forced" else "ask",
         )
         return approvalSlot.withLock {
             val deferred = CompletableDeferred<Boolean>()
             // A forced tool asks again next time, so offering "Always allow" would promise
             // something this gate will not honour. The card shows Approve / Decline only.
-            val alwaysAllow: (() -> Unit)? = if (!offersAlwaysAllow(toolName)) null else ({
+            val alwaysAllow: (() -> Unit)? = if (forcedNow) null else ({
                 persistAlways?.invoke()
                 deferred.complete(true)
             })
@@ -217,6 +242,7 @@ object AgentFlowGate {
                 deferred = deferred,
                 onAlwaysAllow = alwaysAllow,
                 onTrust = onTrust,
+                sessionScope = sessionScope ?: sessionKey(toolName, argsSummary),
             )
             // 2026-12-06: the record is written AFTER the card exists, so the file can never claim a
             // question that the UI never showed.
@@ -296,6 +322,31 @@ object AgentFlowGate {
     fun isSessionAllowed(toolName: String, argsSummary: String): Boolean =
         synchronized(sessionAllowed) { sessionAllowed.contains(sessionKey(toolName, argsSummary)) }
 
+    internal fun isSessionKeyAllowed(key: String): Boolean =
+        synchronized(sessionAllowed) { sessionAllowed.contains(key) }
+
+    internal fun rememberKey(key: String) {
+        synchronized(sessionAllowed) { sessionAllowed.add(key) }
+    }
+
+    /**
+     * 2026-12-17 (owner): the key a SESSION grant is remembered under.
+     *
+     * A connector is scoped to the SERVICE, because "let it read my Gmail this session" is the
+     * thing the owner agreed to; the exact query is not a boundary and asking again for every new
+     * query is what made the card noise. Everything else keeps the 8.4 argument fingerprint, so a
+     * different command or a different write path still asks - that safety is untouched.
+     *
+     * A connector WRITE never reaches this path at all: it is forced, so no grant can cover it.
+     */
+    internal fun sessionKeyFor(toolName: String, argumentsJson: String?, argsSummary: String): String {
+        if (toolName == "use_connector") {
+            val svc = ConnectorConsent.service(argumentsJson)?.trim()?.lowercase()
+            if (!svc.isNullOrEmpty()) return "use_connector#service:" + svc
+        }
+        return sessionKey(toolName, argsSummary)
+    }
+
     fun rememberForSession(toolName: String) {
         synchronized(sessionAllowed) { sessionAllowed.add(toolName) }
     }
@@ -319,7 +370,9 @@ object AgentFlowGate {
         if (!p.deferred.complete(true)) return false
         when (scope) {
             ApprovalScope.ONCE -> Unit
-            ApprovalScope.SESSION -> rememberForSession(p.toolName, p.argsSummary)
+            ApprovalScope.SESSION -> rememberKey(
+                p.sessionScope.ifBlank { sessionKey(p.toolName, p.argsSummary) },
+            )
             ApprovalScope.ALWAYS -> p.onAlwaysAllow?.invoke()
         }
         return true
