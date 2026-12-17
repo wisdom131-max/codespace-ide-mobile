@@ -25,6 +25,25 @@ fun encodeSelection(sel: PanelSelection): String = JSONObject()
     .toString()
 
 /** Pure: null on unreadable/incomplete JSON - caller falls back to defaults. */
+/**
+ * 2026-12-17 (owner): the custom-endpoint display order he sets by numbering rows and tapping the
+ * check glyph. Pure so a JVM test can pin the round trip; a corrupt value must never scramble the
+ * list, so [decodeOrder] yields an empty order and the store's own order is used instead.
+ */
+fun encodeOrder(ids: List<String>): String = JSONArray(ids).toString()
+
+fun decodeOrder(json: String?): List<String> {
+    if (json.isNullOrBlank()) return emptyList()
+    return try {
+        val a = JSONArray(json)
+        (0 until a.length()).mapNotNull { i ->
+            a.optString(i, "").takeIf { it.isNotEmpty() }
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+}
+
 fun decodeSelection(json: String): PanelSelection? {
     return try {
         val o = JSONObject(json)
@@ -74,6 +93,7 @@ object ChatSettingsPrefs {
     private const val KEY_READ_ALOUD = "read_replies_aloud"
     private const val KEY_SELECTION = "last_selection"
     private const val KEY_OVERRIDES = "context_overrides"
+    private const val KEY_ENDPOINT_ORDER = "custom_endpoint_order"
     private const val KEY_EMBEDDING_HIDDEN = "embedding_status_hidden"
 
     /**
@@ -184,6 +204,16 @@ object ChatSettingsPrefs {
     }
 
     /** The "reset chat settings" row: failover, selection, overrides. Keys are NOT touched. */
+    /** The custom endpoints in the order the owner last committed, or empty for "the store's order". */
+    fun endpointOrder(): List<String> = decodeOrder(prefs?.getString(KEY_ENDPOINT_ORDER, null))
+
+    fun setEndpointOrder(ids: List<String>) {
+        val editor = prefs?.edit() ?: return
+        if (ids.isEmpty()) editor.remove(KEY_ENDPOINT_ORDER)
+        else editor.putString(KEY_ENDPOINT_ORDER, encodeOrder(ids))
+        editor.apply()
+    }
+
     fun resetAll() {
         prefs?.edit()?.clear()?.apply()
     }

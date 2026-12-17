@@ -1,8 +1,10 @@
 package com.codespace.ide.chat.panel
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,11 +13,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -30,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -975,6 +984,11 @@ private fun ProviderModelDialog(
     var model by remember { mutableStateOf(current.modelId) }
     // B2: bump to re-read the endpoint's model lists after a failed read.
     var pickerRetry by remember { mutableStateOf(0) }
+    // 2026-12-17 (owner): the custom-endpoint order mode. [marks] holds endpoint ids in the order he
+    // tapped them, so the number in each box IS its rank; nothing moves until he taps the glyph.
+    var arranging by remember { mutableStateOf(false) }
+    var marks by remember { mutableStateOf(emptyList<String>()) }
+    var orderBump by remember { mutableStateOf(0) }
     // WP7: context-window override state (dialog-body scope; confirmButton reads it).
     var overrideText by remember(current) {
         mutableStateOf(
@@ -983,6 +997,14 @@ private fun ProviderModelDialog(
     val c = ChatTokens.LocalChatColors.current
     // Providers with stored keys (WP1 read-only migration), custom endpoints last.
     val keyProviders: List<StoredKeySlot> = snapshot.keySlots.filter { it.hasKey }
+    // 2026-12-17 (owner): custom endpoints in the order he last committed. Anything he has not
+    // numbered keeps the store's own order below the numbered ones, and a stale stored id is
+    // ignored rather than rendered.
+    val customEndpoints: List<StoredEndpoint> = remember(snapshot, orderBump) {
+        val byId = snapshot.endpoints.associateBy { it.id }
+        EndpointOrder.arrange(snapshot.endpoints.map { it.id }, ChatSettingsPrefs.endpointOrder())
+            .mapNotNull { byId[it] }
+    }
     // U1: the coherence rules the dialog obeys (never invent a mixed pair).
     val cfg = remember(snapshot) { configuredProvidersFrom(snapshot) }
     // WP3: native adapters (Gemini/Anthropic) come from stored keys;
@@ -1110,24 +1132,51 @@ private fun ProviderModelDialog(
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 )
-                // WP4: entry into the custom endpoints editor.
-                Text(
-                    "Add / manage custom endpoints",
-                    color = c.accent,
-                    fontSize = ChatTokens.FONT_SMALL.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showEndpoints = true }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-                snapshot.endpoints.forEach { ep: StoredEndpoint ->
-                    Text(
-                        ep.label + " (custom endpoint)",
-                        color = if (ep.providerId == current.providerId) c.accent else c.text,
-                        fontSize = ChatTokens.FONT_SMALL.sp,
+                // 2026-12-17 (owner): the custom-endpoint header. The switch sits on the row's
+                // trailing edge where a settings switch belongs, and the apply glyph appears
+                // immediately beside it, only while the order mode is on, so the row never jumps
+                // width when it appears. The header exists only when there is something to order.
+                if (customEndpoints.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Custom endpoints",
+                            color = c.textSecondary,
+                            fontSize = ChatTokens.FONT_SMALL.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (arranging) {
+                            OrderApplyGlyph(tint = c.accent) {
+                                // Committing: the numbered ids become the stored order, the marks
+                                // clear, and the mode stays on so a second pass is one tap away.
+                                ChatSettingsPrefs.setEndpointOrder(marks)
+                                marks = emptyList()
+                                orderBump++
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Switch(
+                            checked = arranging,
+                            onCheckedChange = { on ->
+                                arranging = on
+                                // Leaving the mode drops an unapplied numbering; nothing moved.
+                                if (!on) marks = emptyList()
+                            },
+                        )
+                    }
+                }
+                customEndpoints.forEach { ep: StoredEndpoint ->
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
+                                if (arranging) {
+                                    marks = if (ep.id in marks) marks - ep.id else marks + ep.id
+                                    return@clickable
+                                }
                                 val typed = model.takeIf { it.isNotBlank() }
                                 val next = com.codespace.ide.chat.panel.SelectionResolver.applyProvider(
                                     ep.providerId,
@@ -1141,8 +1190,34 @@ private fun ProviderModelDialog(
                                 }
                             }
                             .padding(vertical = ChatTokens.GAP.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (arranging) {
+                            OrderMarkBox(
+                                number = marks.indexOf(ep.id) + 1,
+                                accent = c.accent,
+                                idle = c.textSecondary,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(
+                            ep.label,
+                            color = if (ep.providerId == current.providerId) c.accent else c.text,
+                            fontSize = ChatTokens.FONT_SMALL.sp,
+                        )
+                    }
                 }
+                // The editor entry stays the block's last row: adding is what you do after reading
+                // the list, and it keeps the numbering rows above it untouched.
+                Text(
+                    "Add / manage custom endpoints",
+                    color = c.accent,
+                    fontSize = ChatTokens.FONT_SMALL.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showEndpoints = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                )
                 // BATCH 8: the searchable model picker (ModelPickerSpec) finally has a
                 // caller. It sits ABOVE the free-text id so the common path is a tap, and the
                 // free-text box stays for ids this build has never heard of.
@@ -1469,6 +1544,66 @@ private fun ChatQueueStrip(
                     modifier = Modifier.clickable { onDrop(index) }.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * The order-mode apply control: a check inside a small outlined square.
+ *
+ * 2026-12-17 (owner): "near the toggle will be a check mark glyph that only shows when the toggle is
+ * switched on". Same shape language as the copy confirmation he asked for, so the panel reads as one
+ * design instead of two, and a 28dp box keeps a real touch target without inflating the header row.
+ */
+@Composable
+private fun OrderApplyGlyph(tint: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(shape)
+            .border(1.5.dp, tint, shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.Check,
+            contentDescription = "Apply this order",
+            tint = tint,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+/**
+ * One endpoint's rank box: empty when unmarked, filled with its number when marked.
+ *
+ * Always the same 20dp square whether or not the order mode is on, so every label in the block
+ * starts on the same line and switching the mode cannot make the list look ragged.
+ */
+@Composable
+private fun OrderMarkBox(number: Int, accent: Color, idle: Color) {
+    val marked = number > 0
+    val shape = RoundedCornerShape(4.dp)
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(shape)
+            .background(if (marked) accent.copy(alpha = 0.18f) else Color.Transparent)
+            .border(
+                width = if (marked) 1.5.dp else 1.dp,
+                color = if (marked) accent else idle.copy(alpha = 0.5f),
+                shape = shape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (marked) {
+            Text(
+                text = number.toString(),
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
