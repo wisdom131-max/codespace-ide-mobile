@@ -84,33 +84,83 @@ object WorkspaceManager {
      * Returns the output File on success, throws on error.
      * Must be called from a coroutine (does IO on Dispatchers.IO).
      */
-    suspend fun createSnapshot(ctx: Context, projectDir: File): File = withContext(Dispatchers.IO) {
+    /** Where a snapshot went, so the caller can say so honestly instead of guessing a path. */
+    data class SnapshotOut(val name: String, val savedTo: String)
+
+    /**
+     * 2026-12-17 (owner): "when the app or chat panel or whatever tries saving snapshots it always
+     * failed I need it diagnosed and fixed".
+     *
+     * DIAGNOSIS. This built a File under the PUBLIC Downloads folder and wrote to it with a plain
+     * FileOutputStream. That is exactly what Android 10 and later forbid: a direct file write into
+     * Downloads needs all-files access, which the app declares but is not granted by default, so the
+     * open threw EACCES every single time. The comment claiming "no MANAGE_EXTERNAL_STORAGE needed"
+     * was the bug: it is needed, precisely because a raw File was being used.
+     *
+     * FIX. On Android 10 and later the archive is published through MediaStore, which is the
+     * supported way to place a file in Downloads, needs no permission of its own, and gives a real
+     * error when it refuses. Older releases keep the direct write they can still perform. The zip
+     * layout is unchanged: entries are still relative to the project's parent, so an archive made
+     * before this fix restores the same way as one made after.
+     */
+    suspend fun createSnapshot(ctx: Context, projectDir: File): SnapshotOut = withContext(Dispatchers.IO) {
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
         val name  = "${projectDir.name}_snapshot_$stamp.zip"
 
-        val outFile = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // Android 10+ — write to app-owned Downloads sub-dir (no MANAGE_EXTERNAL_STORAGE needed)
-            val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            File(dl, "CodespaceIDE").apply { mkdirs() }.let { File(it, name) }
-        } else {
-            val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            dl.mkdirs()
-            File(dl, name)
+        fun writeZip(out: java.io.OutputStream) {
+            ZipOutputStream(out).use { zos ->
+                projectDir.walkTopDown()
+                    .filter { it.isFile }
+                    .filter { !it.path.contains("/.ide-trash/") }   // exclude trash
+                    .filter { !it.path.contains("/.autosave/") }    // exclude autosave
+                    .forEach { file ->
+                        // relativeToOrNull, not parentFile!!: a project at a filesystem root used to
+                        // crash here with a null-pointer that read as "Snapshot failed: null".
+                        val entryName = projectDir.parentFile
+                            ?.let { file.relativeToOrNull(it)?.path }
+                            ?: file.name
+                        zos.putNextEntry(ZipEntry(entryName))
+                        file.inputStream().use { it.copyTo(zos) }
+                        zos.closeEntry()
+                    }
+            }
         }
 
-        ZipOutputStream(FileOutputStream(outFile)).use { zos ->
-            projectDir.walkTopDown()
-                .filter { it.isFile }
-                .filter { !it.path.contains("/.ide-trash/") }   // exclude trash
-                .filter { !it.path.contains("/.autosave/") }    // exclude autosave
-                .forEach { file ->
-                    val entryName = file.relativeTo(projectDir.parentFile!!).path
-                    zos.putNextEntry(ZipEntry(entryName))
-                    file.inputStream().use { it.copyTo(zos) }
-                    zos.closeEntry()
+        val folder = Environment.DIRECTORY_DOWNLOADS + "/CodespaceIDE"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = ctx.contentResolver
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, folder)
+                put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val uri = resolver.insert(collection, values)
+                ?: throw java.io.IOException("the Downloads folder refused a new entry")
+            try {
+                resolver.openOutputStream(uri)?.use { writeZip(it) }
+                    ?: throw java.io.IOException("the new Downloads entry could not be opened")
+                val done = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
                 }
+                resolver.update(uri, done, null, null)
+            } catch (e: Exception) {
+                // A half-written entry must not be left behind looking like a usable snapshot.
+                runCatching { resolver.delete(uri, null, null) }
+                throw e
+            }
+            return@withContext SnapshotOut(name, folder)
         }
-        outFile
+
+        val dir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "CodespaceIDE",
+        ).apply { mkdirs() }
+        if (!dir.isDirectory) throw java.io.IOException("the Downloads folder could not be created")
+        val outFile = File(dir, name)
+        FileOutputStream(outFile).use { writeZip(it) }
+        SnapshotOut(name, folder)
     }
 
     // ─────────────────────────────────────────────────────────────────────────

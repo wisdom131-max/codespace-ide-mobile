@@ -451,10 +451,15 @@ private fun ChatBody(
                         // The live turn renders from stored steps too, so a step looks the same
                         // while it runs and after the turn closes.
                         tree = if (state.streaming) {
-                            com.codespace.ide.chat.ui.ThinkingPlacement.liveTurn(storedSteps)
+                            com.codespace.ide.chat.ui.ThinkingPlacement.liveTurn(
+                                storedSteps, state.activeTurnId,
+                            )
                         } else storedSteps,
                         liveLabel = liveLabel,
                         running = state.streaming,
+                        // Its own key, so the live section's open state cannot collide with the
+                        // ROOT_TURN bucket that a blank key falls into.
+                        turnKey = state.activeTurnId,
                     )
                     val replyAt = rows.indexOfLast { it is ChatRowModel.AssistantStream }
                     rows = if (replyAt >= 0) rows.take(replyAt) + thinkingRow + rows.drop(replyAt)
@@ -468,6 +473,7 @@ private fun ChatBody(
                     ChatRenderState(
                         rows = rows,
                         conversationKey = activeId,
+                        activeTurnId = state.activeTurnId,
                         onRetry = { session.retry() },
                         onSendAnyway = { session.sendAnyway() },
                         onCancel = { session.dismissOverBudget() },

@@ -205,12 +205,17 @@ class ThinkingPlacementTest {
             step("a1", "tA", "Searching"), step("a2", "tA", "Checkpoint"),
             step("b1", "tB", "Fetching"),
         )
-        val live = ThinkingPlacement.liveTurn(stored)
-        assertEquals("only the newest turn is live", listOf("b1"), live.map { it.id })
+        val live = ThinkingPlacement.liveTurn(stored, "tB")
+        assertEquals("only the live turn's steps are live", listOf("b1"), live.map { it.id })
         assertEquals("no stored steps means no live tree", emptyList<TreeStep>(),
-            ThinkingPlacement.liveTurn(emptyList()))
+            ThinkingPlacement.liveTurn(emptyList(), "tB"))
         assertEquals("a step with no turn id is not drawn as live", emptyList<TreeStep>(),
-            ThinkingPlacement.liveTurn(listOf(step("x", "", "Working"))))
+            ThinkingPlacement.liveTurn(listOf(step("x", "", "Working")), ""))
+        // 2026-12-17 (owner): the reported bug, pinned. A new turn that has recorded no step yet
+        // must show nothing - not the previous turn's work dressed up as live. Taking the id from
+        // the newest stored step is what made an old, collapsed tree open itself mid-task.
+        assertEquals("a new turn with no steps does not inherit the last turn's work",
+            emptyList<TreeStep>(), ThinkingPlacement.liveTurn(stored, "tC"))
     }
 
     @Test

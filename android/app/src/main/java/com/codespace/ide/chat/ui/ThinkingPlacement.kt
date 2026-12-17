@@ -125,9 +125,13 @@ internal object ThinkingPlacement {
      * header with no steps at all. The turn in flight is the last turn the store knows about, and
      * it now renders from the same steps as every finished turn.
      */
-    fun liveTurn(stored: List<TreeStep>): List<TreeStep> {
-        val turn = stored.lastOrNull()?.turnId.orEmpty()
-        return if (turn.isBlank()) emptyList() else stored.filter { it.turnId == turn }
+    fun liveTurn(stored: List<TreeStep>, turnId: String): List<TreeStep> {
+        // 2026-12-17 (owner): this used to take the turn id from the newest stored step, which at
+        // the start of a turn is the PREVIOUS turn. The live section then carried the old work,
+        // running = true, so an old tree the reader had left collapsed opened itself. The id is
+        // passed in now, and a turn with no steps yet is simply empty.
+        if (turnId.isBlank()) return emptyList()
+        return stored.filter { it.turnId == turnId }
     }
 
     /**

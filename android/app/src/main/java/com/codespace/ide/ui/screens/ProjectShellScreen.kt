@@ -1263,13 +1263,18 @@ fun ProjectShellScreen(
                 scope.launch {
                     try {
                         val projectDir = com.codespace.ide.util.ProjectPathResolver.resolveProjectRootFile(context, projectId) ?: java.io.File(context.filesDir, "projects/$projectId")
-                        val outFile = WorkspaceManager.createSnapshot(context, projectDir)
+                        val out = WorkspaceManager.createSnapshot(context, projectDir)
                         // RG12 (2026-09-26): snapshots are EXPORT-ONLY (there is no in-app restore yet);
                         // the success message says so instead of implying an import path exists.
-                        snapshotMessage = "Saved to Downloads/CodespaceIDE/${outFile.name} - export-only (no in-app restore yet; unzip manually into the project folder to recover)."
+                        snapshotMessage = "Saved to ${out.savedTo}/${out.name} - export-only (no in-app restore yet; unzip manually into the project folder to recover)."
                         showNotification("Snapshot created!", "success")
                     } catch (e: Exception) {
-                        showNotification("Snapshot failed: ${e.message}", "error")
+                        // 2026-12-17 (owner): "Snapshot failed: null" told him nothing. The class name
+                        // is reported when the platform gives no message.
+                        showNotification(
+                            "Snapshot failed: " + (e.message ?: e.javaClass.simpleName),
+                            "error",
+                        )
                     }
                 }
             }

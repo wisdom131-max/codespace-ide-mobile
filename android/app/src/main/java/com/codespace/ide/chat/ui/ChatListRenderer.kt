@@ -14,6 +14,16 @@ data class ChatRenderState(
      * conversation, so the section needs the key it should remember under.
      */
     val conversationKey: String = "",
+    /**
+     * 2026-12-17 (owner): which turn is in flight right now.
+     *
+     * The live section used to infer it as "the turn of the newest stored step". At the start of a
+     * turn that has recorded no step yet, the newest stored step belongs to the PREVIOUS turn, so
+     * the live section re-hosted that turn's work and - being running - expanded it. That is the
+     * "I opened an old thinking tree and it expands instead of staying collapsed" report. The turn
+     * id is known when the turn starts, so it is published instead of guessed.
+     */
+    val activeTurnId: String = "",
     val onRetry: () -> Unit = {},
     val onSendAnyway: () -> Unit = {},
     val onCancel: () -> Unit = {},

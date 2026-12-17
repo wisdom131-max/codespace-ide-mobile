@@ -39,6 +39,12 @@ data class ChatPanelUiState(
      * to show it. This counts tree writes instead, so the reader sees the node the moment it exists.
      */
     val treeRevision: Int = 0,
+    /**
+     * 2026-12-17 (owner): which turn is in flight. Published when the turn starts, because the
+     * panel cannot guess it: at the start of a turn the newest stored step still belongs to the
+     * previous one, and the live section would re-host that turn's work and expand it.
+     */
+    val activeTurnId: String = "",
 )
 
 /**
@@ -1282,6 +1288,9 @@ class ChatSession internal constructor(
         // A continuation is the same turn finishing the answer it already started, so it keeps the
         // tree it opened. Only a genuinely new turn (or a cleared conversation) gets a new id.
         if (!continuationTurn) turnTreeId = "t" + turnStamp
+        // 2026-12-17 (owner): the panel must not have to guess which turn is live. See
+        // ChatRenderState.activeTurnId for the failure that guessing caused.
+        ui.value = ui.value.copy(activeTurnId = turnTreeId)
         keySlotsSeen.clear()
         keySlotsSeen.add(slotUsed)
         // P0-1 debug line: which slot answered, MEMORY-ONLY, name only. This is the line that
@@ -1829,6 +1838,7 @@ class ChatSession internal constructor(
         com.codespace.ide.agent.PollWindow.beginTurn()
         turnStamp = System.currentTimeMillis()
         turnTreeId = "t" + turnStamp
+        ui.value = ui.value.copy(activeTurnId = turnTreeId)
         keySlotsSeen.clear()
         // 2026-12-14 (owner): a cleared conversation must not carry the old session's failures into
         // the new one's prompt, or the copilot would refuse work it never attempted here.
@@ -1839,7 +1849,9 @@ class ChatSession internal constructor(
         // other half. Without this the transcript looks empty while the model still remembers
         // everything that was just cleared - the worst of both states.
         engine.restoreHistory(emptyList())
-        ui.value = ui.value.copy(rows = emptyList(), streaming = false, lastUserText = "")
+        ui.value = ui.value.copy(
+            rows = emptyList(), streaming = false, lastUserText = "", activeTurnId = "",
+        )
     }
 
     /** Bundled capability with the WP7 user override applied (unknown model + override works too). */
