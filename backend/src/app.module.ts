@@ -10,7 +10,6 @@ import { AiModule } from './ai/ai.module';
 import { SyncModule } from './sync/sync.module';
 import { ProjectsModule } from './projects/projects.module';
 import { ConnectorsModule } from './connectors/connectors.module';
-import { DiagnosticsModule } from './diagnostics/diagnostics.module';
 import { HealthController } from './common/health.controller';
 
 @Module({
@@ -25,7 +24,6 @@ import { HealthController } from './common/health.controller';
     SyncModule,
     ProjectsModule,
     ConnectorsModule,
-    DiagnosticsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

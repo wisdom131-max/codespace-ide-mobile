@@ -1064,6 +1064,14 @@ class ChatSession internal constructor(
         continuationPrefix: String? = null,
     ) {
         if (ui.value.streaming || userText.isBlank()) return
+        // 2026-12-18 (owner): the local record keeps the words. The question goes in exactly as
+        // typed, before any prompt shaping can touch it, and tools inherit this conversation.
+        appContext?.let { c ->
+            com.codespace.ide.chat.records.ChatRecords.setConversation(conversationId)
+            com.codespace.ide.chat.records.ChatRecords.record(
+                c, conversationId, com.codespace.ide.chat.records.ChatRecords.Kind.USER, userText,
+            )
+        }
         // 2026-12-17: a fresh turn has NO verdict yet. Leaving the previous turn's finish here is
         // how a failure could be stored as "finished" or a finished turn as "failed". UNKNOWN is
         // also exactly what a process death leaves behind, which is the one case allowed to resume.
@@ -1807,12 +1815,30 @@ class ChatSession internal constructor(
                 ),
                 finish = finish,
             )
-            com.codespace.ide.chat.diag.TurnTraceStore.append(dir, trace.line())
-            if (com.codespace.ide.chat.diag.TraceUpload.enabled(ctx)) {
-                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { com.codespace.ide.chat.diag.TraceUpload.sendPending(ctx) }
-                }
-            }
+            // 2026-12-18 (owner): "disconnect everything concerning the retrieval of records".
+            // Nothing is sent anywhere now. The same turn groups are written into the local record
+            // as one more line, so the shape the corpus compared is kept while the content is added.
+            com.codespace.ide.chat.records.ChatRecords.record(
+                ctx,
+                conversationId,
+                com.codespace.ide.chat.records.ChatRecords.Kind.TURN,
+                "",
+                name = finish,
+                fields = mapOf(
+                    "turn" to trace.turnId,
+                    "intentClass" to (trace.intentClass ?: ""),
+                    "stateCheck" to trace.stateCheck,
+                    "investigation" to trace.investigation.joinToString(", "),
+                    "decisionPoints" to (trace.decisionPoints ?: ""),
+                    "drift" to (trace.drift ?: ""),
+                    "verification" to (trace.verification ?: ""),
+                    "blastRadius" to (trace.blastRadius ?: ""),
+                    "toolCalls" to trace.cost.toolCalls.toString(),
+                    "providerRequests" to trace.cost.providerRequests.toString(),
+                    "replyChars" to trace.cost.replyChars.toString(),
+                    "elapsedMs" to trace.cost.elapsedMs.toString(),
+                ),
+            )
         }
     }
 
@@ -2710,6 +2736,17 @@ class ChatSession internal constructor(
                 // answer into a complete one.
                 lastCompletedGen = gen
                 lastFinish = ev.finish
+                // 2026-12-18 (owner): the answer itself, not just its length.
+                appContext?.let { c ->
+                    com.codespace.ide.chat.records.ChatRecords.record(
+                        c,
+                        conversationId,
+                        com.codespace.ide.chat.records.ChatRecords.Kind.REPLY,
+                        streamBuf.toString(),
+                        name = lastFinish.name,
+                        fields = mapOf("finish" to lastFinish.name),
+                    )
+                }
                 recordTurnTrace(lastFinish.name)
                 // 2026-12-17 (owner): the star is "shared by the providers involved in completion of
                 // a task", so the turn records who served this reply and the thumbs row reads it back

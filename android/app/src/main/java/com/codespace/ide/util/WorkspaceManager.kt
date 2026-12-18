@@ -233,6 +233,38 @@ object WorkspaceManager {
         Pair(outFile, intent)
     }
 
+    /**
+     * 2026-12-18 (owner): the chat record lives in app-private storage, which no file manager can
+     * open. This zips the whole folder into the cache (the path the FileProvider already exposes for
+     * diagnostics) and hands back a share intent, so the record can leave the phone when he wants it
+     * to and only then. Returns null when there is nothing recorded yet.
+     */
+    suspend fun shareChatRecords(ctx: Context): Pair<File, Intent>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val src = com.codespace.ide.chat.records.ChatRecords.root(ctx)
+            if (!src.isDirectory) return@runCatching null
+            val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
+            val outDir = File(ctx.cacheDir, "diagnostics").apply { mkdirs() }
+            val outFile = File(outDir, "chat-records_$stamp.zip")
+            ZipOutputStream(FileOutputStream(outFile)).use { zos ->
+                src.walkTopDown().filter { it.isFile }.forEach { f ->
+                    val name = f.relativeTo(src).path
+                    zos.putNextEntry(ZipEntry(name))
+                    f.inputStream().use { it.copyTo(zos) }
+                    zos.closeEntry()
+                }
+            }
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.provider", outFile)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/zip"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "VN Code chat records $stamp")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            outFile to intent
+        }.getOrNull()
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // P7-4  WORKSPACE TRASH
     // ─────────────────────────────────────────────────────────────────────────
