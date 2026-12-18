@@ -2979,9 +2979,11 @@ internal fun TerminalPane(
         // I2 — TERMINAL BRIDGE: paste→explain chip (VS Code chatTerminalCommandPaste analog)
         TerminalPasteAiChip(onAskAi = onAskAi)
 
-        // U6-c: what the AGENT ran, with its real status, duration and output. Renders
-        // nothing until an agent command has actually run.
-        TerminalAgentRunStrip()
+        // U6-c: the agent run strip used to be drawn HERE, as a Column sibling, and that is what
+        // made the terminal go black: the strip's appearance changed the height the TerminalView
+        // was measured against, and the native surface kept its old geometry until a resize forced
+        // a new layout. It now renders as an overlay inside the terminal's own Box (see below), so
+        // the terminal is measured identically whether or not a run is showing.
 
         // ── Full laptop-style extra keys bar ───────────────────────────────────
         // Row 1: F1–F12  |  Row 2: Sticky modifiers + nav cluster + symbols + Ctrl combos
@@ -3280,6 +3282,13 @@ internal fun TerminalPane(
                         }
                     }
                 )
+                    // U6-c (2026-12-18 owner): the agent run strip floats OVER the terminal instead
+                    // of sharing its column, so showing a run cannot change the height the terminal
+                    // is measured against - that height change is what turned the terminal black
+                    // until a resize forced a new layout. Declared after the view so it draws on
+                    // top, and top-aligned because terminal output scrolls upward: it covers the
+                    // oldest lines, never the prompt being typed at the bottom.
+                    TerminalAgentRunStrip(Modifier.align(Alignment.TopCenter))
                 } // close Box
             }
         }

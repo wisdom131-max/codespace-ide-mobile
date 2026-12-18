@@ -42,14 +42,21 @@ import com.codespace.ide.agent.AgentTerminalFeed
  * its own id so a recomposition or pane re-open cannot duplicate a row.
  */
 @Composable
-internal fun TerminalAgentRunStrip() {
+internal fun TerminalAgentRunStrip(modifier: Modifier = Modifier) {
     val runs = AgentTerminalFeed.runs
     if (runs.isEmpty()) return
     // Expansion is per-run and survives recomposition; a NEW run starts collapsed.
     val expanded = remember { mutableStateMapOf<Long, Boolean>() }
     val latestFirst = runs.toList().takeLast(3).reversed()
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)) {
+    // The caller supplies the placement (it overlays the terminal, so it must not claim height of
+    // its own), and the background here keeps terminal text from bleeding through the rows.
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(Color(0xFF1E1E1E).copy(alpha = 0.96f))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+    ) {
         for (run in latestFirst) {
             key(run.id) {
                 AgentRunRow(
