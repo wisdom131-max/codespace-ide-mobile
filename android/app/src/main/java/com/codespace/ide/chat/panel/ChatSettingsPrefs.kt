@@ -106,6 +106,13 @@ object ChatSettingsPrefs {
     /** M5: "current_session" | "all_sessions". Read at every memory access, not cached. */
     private const val KEY_MEMORY_SCOPE = "memory_scope"
 
+    /**
+     * 2026-12-18 (owner): "hidden on default so he can do work but I can't see it unless I ask him."
+     * Read by the transcript when it decides whether to build a turn's work section, so the default
+     * lives in WorkVisibility and this key only stores what he chose.
+     */
+    private const val KEY_WORK_VISIBLE = "copilot_work_visible"
+
     /** PROJECT EIGHT 8.1: per-provider reasoning effort, appended with the provider id. */
     private const val KEY_EFFORT_PREFIX = "reasoning_effort_"
 
@@ -122,6 +129,14 @@ object ChatSettingsPrefs {
     }
 
     fun failoverOptIn(): Boolean = prefs?.getBoolean(KEY_FAILOVER, false) ?: false
+
+    /** Whether a turn's work is shown. Hidden unless the owner asked: see WorkVisibility. */
+    fun workVisible(): Boolean =
+        WorkVisibility.show(prefs?.getBoolean(KEY_WORK_VISIBLE, WorkVisibility.DEFAULT))
+
+    fun setWorkVisible(on: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_WORK_VISIBLE, on)?.apply()
+    }
 
     fun memoryScopeId(): String =
         prefs?.getString(KEY_MEMORY_SCOPE, com.codespace.ide.agent.MemoryScope.DEFAULT.id)

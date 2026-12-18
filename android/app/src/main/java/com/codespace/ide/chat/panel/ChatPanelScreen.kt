@@ -443,16 +443,26 @@ private fun ChatBody(
                 // grey rows underneath it. Each FINISHED turn now keeps its own section, in place,
                 // and its work notes are no longer drawn as standalone rows.
                 val thinkingSeconds = ((thinkTickMs - state.streamStartedMs) / 1000L).coerceAtLeast(0L).toInt()
-                var rows = com.codespace.ide.chat.ui.ThinkingPlacement.apply(
-                    rows = state.rows,
-                    stored = storedSteps,
-                    running = state.streaming,
-                    seconds = thinkingSeconds,
-                )
+                // 2026-12-18 (owner): work is hidden unless he asked for it. The rows are FILTERED
+                // rather than the section collapsed, because a collapsed section still announces
+                // that work happened and he asked not to see it. Nothing about the turn changes:
+                // the steps were recorded and the tools ran; only the view is withheld.
+                val workVisible = com.codespace.ide.chat.panel.ChatSettingsPrefs.workVisible()
+                var rows = if (workVisible) {
+                    com.codespace.ide.chat.ui.ThinkingPlacement.apply(
+                        rows = state.rows,
+                        stored = storedSteps,
+                        running = state.streaming,
+                        seconds = thinkingSeconds,
+                    )
+                } else {
+                    state.rows.filterNot { it is ChatRowModel.Thinking }
+                }
                 // The turn in flight is drawn live, above the reply it is still writing. When the
                 // store has not caught up yet (a step recorded a moment ago), the live list stands in
                 // for it rather than showing nothing.
-                val liveSectionNeeded = state.streaming || (storedSteps.isEmpty() && liveSteps.isNotEmpty())
+                val liveSectionNeeded = workVisible &&
+                    (state.streaming || (storedSteps.isEmpty() && liveSteps.isNotEmpty()))
                 if (liveSectionNeeded) {
                     val thinkingRow = ChatRowModel.Thinking(
                         thinkingSeconds,
@@ -716,6 +726,13 @@ private fun ChatBody(
                     // "which tools do I have for X" is answerable without reading 110 names.
                     // 2026-12-06: /revert plans first and applies only on "/revert go".
                     "revert" -> session.handleRevertCommand()
+                    // 2026-12-18 (owner): the only way work becomes visible, because hidden is the
+                    // default and he wants to ask for it rather than switch it on permanently.
+                    "work" -> {
+                        val now = !com.codespace.ide.chat.panel.ChatSettingsPrefs.workVisible()
+                        com.codespace.ide.chat.panel.ChatSettingsPrefs.setWorkVisible(now)
+                        session.note(com.codespace.ide.chat.panel.WorkVisibility.describe(now))
+                    }
                     "tools" -> session.note(
                         ToolCatalogue.describe(
                             mode = chatMode,
