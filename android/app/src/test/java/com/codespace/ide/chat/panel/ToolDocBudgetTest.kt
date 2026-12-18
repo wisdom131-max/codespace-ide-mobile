@@ -97,7 +97,11 @@ class ToolDocBudgetTest {
         // the copilot's own experience. The test printed 28,217 before the raise, and this note
         // carries that number, as the rule above requires. The PROMPT budget is asserted
         // separately and still passes, so a request sees the same set of tools as before.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 28300)
+        // 2026-12-18 (owner, "implement the mcp fix to its fullest"): raised from 28,300 to 29,000
+        // for the three MCP management tools. The test printed 28,631 before the raise, and this
+        // note carries that number, as the rule above requires. They are what stops the copilot
+        // researching a server it could install, so the growth buys behaviour rather than prose.
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 29000)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

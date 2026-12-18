@@ -1089,6 +1089,41 @@ internal object ToolRegistry {
                 "\"uri\":{\"type\":\"string\"}}}",
             modes = READ_ALL,
         ),
+        // 2026-12-18 (owner): the management half of MCP. Installing, inspecting and removing a
+        // server were all reachable from the settings panel and from nowhere the copilot could call,
+        // which is why it researched a server it had already been told about. Named in the mcp_
+        // namespace so the gate forces approval, exactly like mcp_read_resource.
+        ToolSpec(
+            name = "mcp_add_server",
+            displayName = "Adding an MCP server",
+            description = "Install an MCP server so its tools become usable here. Give the name to " +
+                "show in the app and the command that starts it, for example " +
+                "\"npx -y @modelcontextprotocol/server-filesystem /host-files\". Use this when the " +
+                "user names a server or asks for one, instead of researching it again. Reports the " +
+                "tools it discovered and any runtime that is missing. Always asks for approval.",
+            schema = OBJ + ",\"properties\":{\"name\":{\"type\":\"string\"}," +
+                "\"command\":{\"type\":\"string\"}},\"required\":[\"name\",\"command\"]}",
+            // A write, so Ask stays read-only. It still asks for approval through the mcp_ gate.
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
+            name = "mcp_list_servers",
+            displayName = "Listing MCP servers",
+            description = "List the MCP servers configured on this device: whether each is enabled " +
+                "and running, and how many tools, prompts and resources it exposes. Check this " +
+                "before telling the user which servers exist or what they can do.",
+            schema = OBJ + ",\"properties\":{}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
+            name = "mcp_remove_server",
+            displayName = "Removing an MCP server",
+            description = "Remove a configured MCP server by name, along with its stored secrets " +
+                "and cached tools. Destructive and permanent. Always asks for approval.",
+            schema = OBJ + ",\"properties\":{\"name\":{\"type\":\"string\"}}," +
+                "\"required\":[\"name\"]}",
+            modes = WRITE_MODES,
+        ),
         ToolSpec(
             name = "update_identity",
             displayName = "Updating identity",

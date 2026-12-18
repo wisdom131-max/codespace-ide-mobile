@@ -281,6 +281,11 @@ You can use multiple tools in sequence. When done, give a final summary.
         // 2026-12-05: the two additions this stage made. Both are advertised in every mode, so both
         // must be in this list or the registry promises a name the executor does not accept.
         "tool_health", "mcp_read_resource",
+        // 2026-12-18 (owner): "he tried researching it over again instead of using the information
+        // he had and installing the mcp". Installing existed only in the settings panel, so the
+        // copilot could describe a server and never add one. All three go through the same
+        // McpClientManager calls the panel uses, so the validation rules cannot drift.
+        "mcp_add_server", "mcp_list_servers", "mcp_remove_server",
         // ZIP (2026-11-12): three tools on the one engine the app already ships.
         "zip_create", "zip_extract", "zip_list", "docx_create", "docx_edit", "xlsx_write", "pptx_create", "media_info", "image_convert", "video_frames", "image_ocr", "task_plan",
         // Package Intelligence (owner approval 2026-11-12): read-only inspection, one of them offline.
@@ -827,6 +832,9 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "mcp_read_resource" -> com.codespace.ide.agent.McpClientManager.readResource(
                     context, args.optString("server"), args.optString("uri"),
                 )
+                "mcp_add_server" -> addMcpServer(args, context)
+                "mcp_list_servers" -> listMcpServers(context)
+                "mcp_remove_server" -> removeMcpServer(args, context)
                 "tool_health" -> com.codespace.ide.agent.ToolFailureStats.report(
                     context, args.optInt("limit", 8),
                 )
@@ -1445,6 +1453,81 @@ You can use multiple tools in sequence. When done, give a final summary.
      * Writes one bounded identity section. It is injected into every later prompt through the
      * existing blocks channel, so a standing instruction stops depending on the model remembering it.
      */
+    /**
+     * 2026-12-18 (owner): the copilot installs the server itself instead of researching it twice.
+     * Same path as the settings panel (addServerChecked), so name/command validation and the
+     * duplicate rule are shared rather than reimplemented, and the answer names what the server
+     * exposes so the next call can use it immediately.
+     */
+    private suspend fun addMcpServer(
+        args: org.json.JSONObject,
+        context: android.content.Context,
+    ): String {
+        val name = args.optString("name").trim()
+        val command = args.optString("command").trim()
+        com.codespace.ide.agent.McpClientManager.addServerChecked(context, name, command)
+            ?.let { return "Not added: $it" }
+        val runtime = com.codespace.ide.agent.McpClientManager.requiredRuntime(command)
+        val missing = runtime != null &&
+            !com.codespace.ide.agent.McpClientManager.runtimePresent(context, runtime)
+        // Discover now so the reply can name the tools instead of promising them later.
+        runCatching { com.codespace.ide.agent.McpClientManager.refreshTools(context) }
+        val tools = com.codespace.ide.agent.McpClientManager.cachedToolsFor(name)
+        val listed = when {
+            tools.isEmpty() -> "none discovered yet"
+            tools.size > 12 -> tools.take(12).joinToString(", ") { it.name } +
+                " and ${tools.size - 12} more"
+            else -> tools.joinToString(", ") { it.name }
+        }
+        return buildString {
+            append("Added MCP server \"").append(name).append("\" (").append(command).append("). ")
+            if (missing) {
+                append("Its runtime \"").append(runtime).append("\" is not installed, so it ")
+                append("cannot start until it is. ")
+            }
+            append("Tools: ").append(listed).append(".")
+            if (missing) append(" Tell the user which runtime is missing; do not claim the tools work yet.")
+        }
+    }
+
+    /** The configured servers as they really are: enabled, running, and what each exposes. */
+    private fun listMcpServers(context: android.content.Context): String {
+        val servers = try {
+            com.codespace.ide.agent.McpClientManager.loadConfig(context)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (servers.isEmpty()) {
+            return "No MCP servers are configured on this device. Add one with mcp_add_server."
+        }
+        val prompts = com.codespace.ide.agent.McpClientManager.cachedPrompts()
+        val resources = com.codespace.ide.agent.McpClientManager.cachedResources()
+        return servers.joinToString("\n") { cfg ->
+            val tools = com.codespace.ide.agent.McpClientManager.cachedToolsFor(cfg.name)
+            "- " + cfg.name +
+                ": " + (if (cfg.enabled) "enabled" else "disabled") +
+                ", " + (if (com.codespace.ide.agent.McpClientManager.isRunning(cfg.name))
+                    "running" else "not running") +
+                ", " + tools.size + " tools, " +
+                prompts.count { it.server == cfg.name } + " prompts, " +
+                resources.count { it.server == cfg.name } + " resources"
+        }
+    }
+
+    private fun removeMcpServer(
+        args: org.json.JSONObject,
+        context: android.content.Context,
+    ): String {
+        val name = args.optString("name").trim()
+        val exists = runCatching {
+            com.codespace.ide.agent.McpClientManager.loadConfig(context)
+                .any { it.name.equals(name, ignoreCase = true) }
+        }.getOrDefault(false)
+        if (!exists) return "No MCP server named \"$name\" is configured, so nothing was removed."
+        com.codespace.ide.agent.McpClientManager.removeServer(context, name)
+        return "Removed MCP server \"$name\". Its stored secrets and cached tools are gone too."
+    }
+
     private fun updateIdentity(args: org.json.JSONObject, context: android.content.Context): String {
         val section = args.optString("section").trim().lowercase()
         if (section !in com.codespace.ide.chat.identity.IdentityStore.SECTIONS) {

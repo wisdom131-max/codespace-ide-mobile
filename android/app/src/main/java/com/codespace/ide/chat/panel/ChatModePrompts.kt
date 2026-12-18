@@ -116,10 +116,11 @@ internal object ChatModePrompts {
      * telling the copilot how to save mcps". There was none, and the prompt only ever mentioned how
      * many are connected.
      */
-    const val MCP_RULE: String = " (9) MCP: servers are added in the app's MCP settings and their " +
-        "tools then appear as tools. Check what you already researched this session, and what is " +
-        "already configured, before researching one again; confirm it appears in the connected " +
-        "list before saying it is installed."
+    const val MCP_RULE: String = " (9) MCP: you install servers YOURSELF with mcp_add_server " +
+        "(name and the command that starts it), inspect them with mcp_list_servers, and remove them " +
+        "with mcp_remove_server. Never research a server you already have the details for: add it, " +
+        "then use its tools. If mcp_add_server reports a missing runtime, say which one; do not " +
+        "claim its tools work until mcp_list_servers shows it running."
 
     const val CONNECTOR_RULE: String = " (7) Connectors: a service named plainly (mail, calendar, " +
         "sheets, slack, notion, jira) is a connector request: list_connectors first, then " +

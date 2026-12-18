@@ -43,6 +43,21 @@ internal object ToolMetaIndex {
             ToolCategory.MCP,
             listOf("resource", "resources", "mcp", "uri", "read"),
         ),
+        "mcp_add_server" to ToolMeta(
+            ToolCategory.MCP,
+            listOf("mcp", "install", "add", "server", "connector", "setup"),
+            destructive = true,
+        ),
+        "mcp_list_servers" to ToolMeta(
+            ToolCategory.MCP,
+            listOf("mcp", "servers", "list", "installed", "connectors"),
+            cost = ToolCost.CHEAP,
+        ),
+        "mcp_remove_server" to ToolMeta(
+            ToolCategory.MCP,
+            listOf("mcp", "remove", "uninstall", "server", "delete"),
+            destructive = true,
+        ),
         "tool_health" to ToolMeta(
             ToolCategory.AGENT,
             listOf("failure", "failures", "failing", "error", "errors", "health", "retry", "diagnostics"),
