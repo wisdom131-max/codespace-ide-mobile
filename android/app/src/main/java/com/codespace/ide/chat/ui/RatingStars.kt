@@ -123,15 +123,28 @@ object RatingStore {
     fun save(
         context: android.content.Context,
         text: String,
-        up: Boolean,
+        up: Boolean?,
         providers: List<String>,
     ): Boolean = saveIn(file(context), text, up, providers)
 
-    /** The file-level core, so the rule can be asserted without an Android Context. */
-    fun saveIn(f: File, text: String, up: Boolean, providers: List<String>): Boolean = runCatching {
+    /**
+     * The file-level core, so the rule can be asserted without an Android Context.
+     *
+     * 2026-12-18 (owner): "Make the clearing clear the star as you recommended". A cleared mark is
+     * written as its own tap rather than by editing or deleting a line, because the file is
+     * append-only and a rewrite is how a ledger starts lying. Replay already keeps the last tap per
+     * reply, so "none" needs no special ordering rule: it simply wins, and that reply stops
+     * contributing. Nothing that happened is erased; the withdrawal is on the record too.
+     */
+    fun saveIn(f: File, text: String, up: Boolean?, providers: List<String>): Boolean = runCatching {
         f.parentFile?.mkdirs()
+        val verdict = when (up) {
+            true -> "up"
+            false -> "down"
+            null -> "none"
+        }
         f.appendText(
-            key(text) + SEP + (if (up) "up" else "down") + SEP +
+            key(text) + SEP + verdict + SEP +
                 encodeShares(RatingRules.shares(providers)) + SEP +
                 System.currentTimeMillis() + "\n",
         )
@@ -146,12 +159,18 @@ object RatingStore {
 
     fun scoresIn(f: File): List<ProviderScore> {
         if (!f.isFile) return emptyList()
-        val lastPerReply = LinkedHashMap<String, Pair<Boolean, Map<String, Double>>>()
+        // 2026-12-18 (owner): the last tap wins, and a withdrawal is a tap. A cleared reply
+        // contributes nothing, so its star goes back rather than being subtracted twice.
+        val lastPerReply = LinkedHashMap<String, Pair<Boolean?, Map<String, Double>>>()
         runCatching {
             f.readLines().forEach { line ->
                 val parts = line.split(SEP)
                 if (parts.size < 4) return@forEach
-                val up = parts[1] == "up"
+                val up = when (parts[1]) {
+                    "up" -> true
+                    "down" -> false
+                    else -> null
+                }
                 val shares = decodeShares(parts[2])
                 if (shares.isEmpty()) return@forEach
                 lastPerReply[parts[0]] = up to shares
@@ -162,6 +181,7 @@ object RatingStore {
         val ups = LinkedHashMap<String, Int>()
         val downs = LinkedHashMap<String, Int>()
         lastPerReply.values.forEach { (up, shares) ->
+            if (up == null) return@forEach
             shares.forEach { (provider, share) ->
                 stars[provider] = RatingRules.apply(stars[provider] ?: 0.0, up, share)
                 if (up) ups[provider] = (ups[provider] ?: 0) + 1

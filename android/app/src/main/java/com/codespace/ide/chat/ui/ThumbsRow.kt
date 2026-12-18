@@ -133,13 +133,14 @@ fun ThumbsRow(
             val next: Boolean? = if (rating == true) null else true
             rating = next
             ReplyFeedback.save(context, text, next)
-            if (next != null) RatingStore.save(context, text, next, providers)
+            // 2026-12-18 (owner): clearing the mark clears the star it awarded, as one withdrawal.
+            RatingStore.save(context, text, next, providers)
         }
         Thumb(up = false, on = rating == false, tint = c.accent, idle = c.textSecondary) {
             val next: Boolean? = if (rating == false) null else false
             rating = next
             ReplyFeedback.save(context, text, next)
-            if (next != null) RatingStore.save(context, text, next, providers)
+            RatingStore.save(context, text, next, providers)
         }
     }
 }

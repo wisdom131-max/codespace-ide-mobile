@@ -150,3 +150,73 @@ class RatingStarsTest {
         assertEquals(RatingStore.key("hello"), RatingStore.key("  hello\n"))
     }
 }
+
+/**
+ * 2026-12-18 (owner): "Make the clearing clear the star as you recommended."
+ *
+ * A cleared thumb used to leave the star behind, because the ledger is append-only and nothing
+ * withdrew it. The withdrawal is now written as its own tap and wins like any other last tap, so the
+ * star goes back to what the remaining replies earned. These pin that, in both directions, and pin
+ * that one reply's withdrawal cannot touch another reply's star.
+ */
+class RatingWithdrawalTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val file get() = java.io.File(tmp.root, "ratings-stars.jsonl")
+
+    private fun tap(text: String, up: Boolean?, providers: List<String>) =
+        RatingStore.saveIn(file, text, up, providers)
+
+    private fun stars(provider: String): Double =
+        RatingStore.scoresIn(file).firstOrNull { it.provider == provider }?.stars ?: 0.0
+
+    @Test
+    fun clearingAThumbTakesItsStarBack() {
+        tap("reply one", true, listOf("cloudflare"))
+        assertEquals(1.0, stars("cloudflare"), 0.0001)
+        tap("reply one", null, listOf("cloudflare"))
+        assertEquals("a cleared thumb must not leave a star behind", 0.0, stars("cloudflare"), 0.0001)
+    }
+
+    @Test
+    fun clearingADownLeavesNothingSubtractedTwice() {
+        tap("reply one", false, listOf("cloudflare"))
+        assertEquals("a down at zero changes nothing", 0.0, stars("cloudflare"), 0.0001)
+        tap("reply one", null, listOf("cloudflare"))
+        assertEquals(0.0, stars("cloudflare"), 0.0001)
+    }
+
+    @Test
+    fun clearingOneReplyLeavesAnotherRepliesStar() {
+        // A star is capped at one vote, so two ups on one provider cannot show isolation. Two
+        // replies on two providers can: clearing one must leave the other exactly where it was.
+        tap("first answer", true, listOf("cloudflare"))
+        tap("second answer", true, listOf("openai"))
+        assertEquals(1.0, stars("cloudflare"), 0.0001)
+        assertEquals(1.0, stars("openai"), 0.0001)
+        tap("first answer", null, listOf("cloudflare"))
+        assertEquals("only the cleared reply loses its star", 0.0, stars("cloudflare"), 0.0001)
+        assertEquals("the other reply keeps its star", 1.0, stars("openai"), 0.0001)
+    }
+
+    @Test
+    fun twoUpsThenBothClearedLeavesNothing() {
+        tap("first answer", true, listOf("cloudflare"))
+        tap("second answer", true, listOf("cloudflare"))
+        assertEquals("a star is worth one vote however many ups", 1.0, stars("cloudflare"), 0.0001)
+        tap("first answer", null, listOf("cloudflare"))
+        tap("second answer", null, listOf("cloudflare"))
+        assertEquals(0.0, stars("cloudflare"), 0.0001)
+    }
+
+    @Test
+    fun aWithdrawalIsWrittenDownRatherThanErased() {
+        tap("reply one", true, listOf("cloudflare"))
+        tap("reply one", null, listOf("cloudflare"))
+        val lines = file.readLines().filter { it.isNotBlank() }
+        assertEquals("nothing is deleted from the ledger", 2, lines.size)
+        assertTrue("the withdrawal is on the record", lines.last().contains("\u001fnone\u001f"))
+    }
+}
