@@ -2173,15 +2173,31 @@ class ChatSession internal constructor(
         ctx: android.content.Context,
         messages: List<com.codespace.ide.chat.StoredMessage>,
     ) {
+        // 2026-12-18 (owner): "implement it so long it works perfectly". The check no longer writes
+        // itself into the thinking tree. It used to append a FAILED step to the very turn it was
+        // auditing, which consumed the tree's 120-step budget, and the pruning that budget forces
+        // then deleted the steps being compared, so it fed itself. It also never withdrew a verdict
+        // that later came good, so one failure stayed in the turn for good. Findings now go to the
+        // local record and the tree keeps only work that actually happened.
+        val treeSteps = com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
+        val stale = treeSteps.filter { it.nodeId.startsWith("snap/") }
+        for (node in stale) {
+            runCatching {
+                com.codespace.ide.chat.ThinkingTreeStore.remove(
+                    ctx, projectId, conversationId, node.nodeId,
+                )
+            }
+        }
+        if (stale.isNotEmpty()) {
+            // The tree is read from disk, so a removal needs the same signal a write does.
+            ui.value = ui.value.copy(treeRevision = ui.value.treeRevision + 1)
+        }
+
         val root = java.io.File(ctx.filesDir, "chat-turns")
         val snapshots = com.codespace.ide.chat.snapshot.TurnSnapshotStore.load(root, conversationId, 20)
         if (snapshots.isEmpty()) return
-        // The grouping itself is pure and unit-tested (TurnBoundary.groupRestoredTurns): a turn id read
-        // from the wrong column, or a note counted as an answer, would quietly change every verdict.
-        val treeSteps = com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId)
-        // 2026-12-17 (owner): at the cap, the oldest steps have been pruned by design, so a lower
-        // restored count is not evidence that work was lost. See checkRestoredTurn.
         val storePruned = treeSteps.size >= com.codespace.ide.chat.ThinkingTreeStore.MAX_STEPS
+        // The grouping is pure and unit-tested (TurnBoundary.groupRestoredTurns).
         val restored = com.codespace.ide.chat.snapshot.TurnBoundary.groupRestoredTurns(
             messages = messages,
             steps = treeSteps.map { it.turnId to it.label },
@@ -2189,7 +2205,8 @@ class ChatSession internal constructor(
         val digests = com.codespace.ide.chat.checkpoint.CheckpointStore
             .load(java.io.File(ctx.filesDir, "chat-checkpoints"), conversationId, 200)
             .map { it.digest() }
-        var reported = false
+        // The checkpoint store is bounded at 200, so a full list means older entries were pruned.
+        val checkpointPruned = digests.size >= 200
         for (snapshot in snapshots) {
             val turn = restored[snapshot.turnId] ?: com.codespace.ide.chat.snapshot.RestoredTurn()
             val notes = com.codespace.ide.chat.snapshot.TurnBoundary.checkRestoredTurn(
@@ -2198,26 +2215,19 @@ class ChatSession internal constructor(
                 restoredOutcomeChars = turn.outcomeChars,
                 checkpointDigests = digests,
                 restoredStepCount = turn.workSteps,
+                checkpointStorePruned = checkpointPruned,
                 storePruned = storePruned,
             )
             if (notes.isEmpty()) continue
-            com.codespace.ide.chat.ThinkingTreeStore.append(
-                ctx, projectId, conversationId,
-                com.codespace.ide.chat.ThinkingTreeStore.Step(
-                    nodeId = "snap/" + conversationId + "/" + snapshot.turnId,
-                    turnId = snapshot.turnId,
-                    label = SNAPSHOT_CHECK_LABEL,
-                    detail = notes.joinToString("; "),
-                    ok = false,
-                    state = "FAILED",
-                    atMs = System.currentTimeMillis(),
-                ),
-            )
-            reported = true
-        }
-        if (reported) {
-            // The tree is read from disk, so a write here needs its own signal to be drawn.
-            ui.value = ui.value.copy(treeRevision = ui.value.treeRevision + 1)
+            runCatching {
+                com.codespace.ide.chat.records.ChatRecords.record(
+                    ctx,
+                    conversationId,
+                    com.codespace.ide.chat.records.ChatRecords.Kind.NOTE,
+                    notes.joinToString("; "),
+                    name = "snapshot check " + snapshot.turnId,
+                )
+            }
         }
     }
 
@@ -2285,6 +2295,7 @@ class ChatSession internal constructor(
             )
         }
     }
+
 
     private fun applyPendingRevert() {
         val plan = pendingRevert

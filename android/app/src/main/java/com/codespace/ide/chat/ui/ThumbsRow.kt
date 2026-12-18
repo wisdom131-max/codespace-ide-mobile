@@ -80,10 +80,19 @@ object ReplyFeedback {
 
     fun key(text: String): String = Integer.toHexString(text.hashCode()) + "-" + text.length
 
-    fun save(context: android.content.Context, text: String, up: Boolean): Boolean = runCatching {
+    fun save(context: android.content.Context, text: String, up: Boolean): Boolean =
+        save(context, text, up as Boolean?)
+
+    /** [up] null clears the mark. The line is append-only like every other, so nothing is rewritten. */
+    fun save(context: android.content.Context, text: String, up: Boolean?): Boolean = runCatching {
         val f = file(context)
         f.parentFile?.mkdirs()
-        f.appendText(key(text) + "\u001f" + (if (up) "up" else "down") + "\u001f" + System.currentTimeMillis() + "\n")
+        val mark = when (up) {
+            true -> "up"
+            false -> "down"
+            null -> "none"
+        }
+        f.appendText(key(text) + "\u001f" + mark + "\u001f" + System.currentTimeMillis() + "\n")
         true
     }.getOrDefault(false)
 
@@ -95,7 +104,7 @@ object ReplyFeedback {
         return runCatching {
             f.readLines().lastOrNull { it.startsWith(k + "\u001f") }
                 ?.split("\u001f")?.getOrNull(1)
-                ?.let { it == "up" }
+                ?.let { when (it) { "up" -> true; "down" -> false; else -> null } }
         }.getOrNull()
     }
 }
@@ -117,15 +126,20 @@ fun ThumbsRow(
         horizontalArrangement = if (alignEnd) androidx.compose.foundation.layout.Arrangement.End
         else androidx.compose.foundation.layout.Arrangement.Start,
     ) {
+        // 2026-12-18 (owner): "tapping on a thumbs up and tapping on it again doesn't un mark it".
+        // A tap on the thumb that is already on now clears it, and the cleared state is written as
+        // "none" so a reopen cannot resurrect the old mark.
         Thumb(up = true, on = rating == true, tint = c.accent, idle = c.textSecondary) {
-            rating = true
-            ReplyFeedback.save(context, text, true)
-            RatingStore.save(context, text, true, providers)
+            val next: Boolean? = if (rating == true) null else true
+            rating = next
+            ReplyFeedback.save(context, text, next)
+            if (next != null) RatingStore.save(context, text, next, providers)
         }
         Thumb(up = false, on = rating == false, tint = c.accent, idle = c.textSecondary) {
-            rating = false
-            ReplyFeedback.save(context, text, false)
-            RatingStore.save(context, text, false, providers)
+            val next: Boolean? = if (rating == false) null else false
+            rating = next
+            ReplyFeedback.save(context, text, next)
+            if (next != null) RatingStore.save(context, text, next, providers)
         }
     }
 }
@@ -151,8 +165,11 @@ private fun Thumb(
         modifier = Modifier
             .padding(horizontal = CopyTarget.PAD_HORIZONTAL_DP.dp, vertical = CopyTarget.PAD_VERTICAL_DP.dp)
             .size(CopyTarget.GLYPH_WIDTH_DP.dp, CopyTarget.GLYPH_HEIGHT_DP.dp)
-            // the owner's "use it flipped": thumbs-down is the same glyph mirrored
-            .scale(scaleX = if (up) 1f else -1f, scaleY = 1f)
+            // 2026-12-18 (owner): "one of the gylphs was not a thumbs down and both were thumbs
+            // ups". A horizontal mirror only turns a thumbs-up around to face the other way, so
+            // both still read as up. A thumbs-down is the same glyph turned over, so the flip is on
+            // both axes.
+            .scale(scaleX = if (up) 1f else -1f, scaleY = if (up) 1f else -1f)
             .semantics { role = Role.Button }
             .clickable(onClickLabel = if (up) "Rate good" else "Rate bad") { onClick() },
     )

@@ -289,6 +289,8 @@ internal object TurnBoundary {
         restoredStepCount: Int = -1,
         /** 2026-12-17 (owner): the tree store prunes by design, so a lower count is not evidence. */
         storePruned: Boolean = false,
+        /** 2026-12-18 (owner): the checkpoint store is capped too, so absence is not loss either. */
+        checkpointStorePruned: Boolean = false,
     ): List<String> {
         val notes = ArrayList<String>(3)
         // A negative count means "the caller did not count", which is not evidence of loss. A count
@@ -309,7 +311,10 @@ internal object TurnBoundary {
                     restoredOutcomeChars,
             )
         }
-        if (snapshot.checkpointHash.isNotBlank()) {
+        // 2026-12-18 (owner): the checkpoint store keeps the newest 200 and prunes the rest, so an
+        // old turn whose checkpoint aged out was being reported as a missing checkpoint. Pruning is
+        // not loss, exactly as with the tree.
+        if (snapshot.checkpointHash.isNotBlank() && !checkpointStorePruned) {
             val found = TurnSnapshot.fingerprintOf(restoredCheckpointDigest)
             if (found.isBlank()) notes.add("the checkpoint recorded for this turn was not found")
             else if (found != snapshot.checkpointHash) notes.add("the checkpoint no longer matches its record")
@@ -348,7 +353,10 @@ internal object TurnBoundary {
             if (message.role != "assistant") continue
             val key = message.turnId.trim()
             if (key.isEmpty()) continue
-            chars[key] = (chars[key] ?: 0) + message.text.length
+            // 2026-12-18 (owner): the LAST reply for the turn is the answer. Summing every message
+            // that shared the id counted a retried or continued attempt twice, so the restored length
+            // exceeded the recorded one and the check reported drift that was never loss.
+            chars[key] = message.text.length
         }
         val turns = LinkedHashMap<String, RestoredTurn>()
         for (key in labels.keys + chars.keys) {
@@ -364,6 +372,8 @@ internal object TurnBoundary {
         restoredOutcomeChars: Int,
         checkpointDigests: Collection<String>,
         restoredStepCount: Int = -1,
+        /** 2026-12-18 (owner): the checkpoint store is capped too, so absence is not loss either. */
+        checkpointStorePruned: Boolean = false,
         /**
          * 2026-12-17 (owner): "the snapshot error showed when I expanded the thinking tree", and he
          * was right that I had fixed the wrong one - this is the check he saw.
@@ -381,6 +391,18 @@ internal object TurnBoundary {
                 TurnSnapshot.fingerprintOf(it) == snapshot.checkpointHash
             } ?: ""
         }
-        return reconcile(snapshot, restoredToolLabels, restoredOutcomeChars, found, restoredStepCount)
+        // 2026-12-18 (owner): "the snapshot issues I think it worsened" - this is why. The flags
+        // were accepted here and then DROPPED, because this call passed five positional arguments
+        // and never forwarded storePruned or checkpointStorePruned. So the pruning suppression
+        // added on 2026-12-17 never reached the rule in the path the app actually calls.
+        return reconcile(
+            snapshot = snapshot,
+            restoredTools = restoredToolLabels,
+            restoredOutcomeChars = restoredOutcomeChars,
+            restoredCheckpointDigest = found,
+            restoredStepCount = restoredStepCount,
+            storePruned = storePruned,
+            checkpointStorePruned = checkpointStorePruned,
+        )
     }
 }

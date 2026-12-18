@@ -144,12 +144,16 @@ class TurnSnapshotTest {
     }
 
     @Test
-    fun severalAssistantMessagesOfOneTurnAreSummed() {
+    fun `the last reply of a turn is its answer, not every attempt added up`() {
+        // 2026-12-18 (owner): this used to assert the SUM (5). A retry or a continuation inside one
+        // turn leaves more than one assistant message carrying that turn id, so the sum exceeded the
+        // length recorded when the turn finished and the restore check reported drift that was never
+        // loss. The turn's answer is the reply it ended with.
         val turns = TurnBoundary.groupRestoredTurns(
             messages = listOf(msg("assistant", "abc", "t1"), msg("assistant", "de", "t1")),
             steps = emptyList(),
         )
-        assertEquals(5, turns.getValue("t1").outcomeChars)
+        assertEquals(2, turns.getValue("t1").outcomeChars)
     }
 
     @Test
@@ -306,5 +310,65 @@ class TurnSnapshotTest {
             storePruned = false,
         )
         assertTrue("real loss must still be visible", notes.isNotEmpty())
+    }
+}
+
+/**
+ * 2026-12-18 (owner): "the snapshot issues I think it worsened". Both rules below were reporting
+ * drift that was never loss, which is why the check fired on turns that had lost nothing.
+ */
+class TurnSnapshotNoiseTest {
+
+    private fun msg(role: String, text: String, turn: String) =
+        com.codespace.ide.chat.StoredMessage(role = role, text = text, turnId = turn)
+
+    @Test
+    fun `a retried reply is the last one, not the sum of every attempt`() {
+        // A retry inside one turn leaves more than one assistant message carrying that turn id.
+        // Summing them made the restored length exceed the recorded one on every retried turn.
+        val turns = TurnBoundary.groupRestoredTurns(
+            messages = listOf(
+                msg("assistant", "first attempt", "t1"),
+                msg("assistant", "the real answer", "t1"),
+            ),
+            steps = emptyList(),
+        )
+        assertEquals(
+            "the restored answer is the last reply for the turn",
+            "the real answer".length,
+            turns["t1"]?.outcomeChars,
+        )
+    }
+
+    @Test
+    fun `a pruned checkpoint store is not a missing checkpoint`() {
+        val snapshot = TurnBoundary.record(
+            turnId = "t1", atMs = 1L, checkpointDigest = "goal=fix; state=done",
+        )
+        val notes = TurnBoundary.checkRestoredTurn(
+            snapshot = snapshot,
+            restoredToolLabels = emptyList(),
+            restoredOutcomeChars = 0,
+            checkpointDigests = emptyList(),
+            restoredStepCount = -1,
+            checkpointStorePruned = true,
+        )
+        assertEquals("pruning is the store's own bound, not a loss", emptyList<String>(), notes)
+    }
+
+    @Test
+    fun `an unpruned store still reports a checkpoint that is genuinely gone`() {
+        val snapshot = TurnBoundary.record(
+            turnId = "t1", atMs = 1L, checkpointDigest = "goal=fix; state=done",
+        )
+        val notes = TurnBoundary.checkRestoredTurn(
+            snapshot = snapshot,
+            restoredToolLabels = emptyList(),
+            restoredOutcomeChars = 0,
+            checkpointDigests = listOf("goal=something else"),
+            restoredStepCount = -1,
+            checkpointStorePruned = false,
+        )
+        assertTrue("a missing checkpoint in an unpruned store is real: $notes", notes.isNotEmpty())
     }
 }

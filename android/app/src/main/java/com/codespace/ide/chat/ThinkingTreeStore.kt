@@ -237,6 +237,25 @@ object ThinkingTreeStore {
         return writeTo(root, projectId, conversationId, existing)
     }
 
+    /**
+     * 2026-12-18 (owner): the tree needs to be able to take a node back out. The snapshot check used
+     * to write its verdicts in here as steps and could never withdraw one, so a failure written once
+     * stayed in the turn for good. Removal is by id, so it can only ever delete the exact node asked
+     * for.
+     */
+    fun remove(context: Context, projectId: String, conversationId: String, nodeId: String): Boolean =
+        removeFrom(rootOf(context), projectId, conversationId, nodeId)
+
+    fun removeFrom(root: File, projectId: String, conversationId: String, nodeId: String): Boolean {
+        if (nodeId.isBlank()) return false
+        if (!identified(projectId, conversationId)) return false
+        val existing = loadFrom(root, projectId, conversationId).toMutableList()
+        val at = existing.indexOfFirst { it.nodeId == nodeId }
+        if (at < 0) return false
+        existing.removeAt(at)
+        return writeTo(root, projectId, conversationId, existing)
+    }
+
     fun writeTo(root: File, projectId: String, conversationId: String, steps: List<Step>): Boolean {
         if (!identified(projectId, conversationId)) return false
         val arr = JSONArray()

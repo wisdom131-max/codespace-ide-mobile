@@ -202,3 +202,33 @@ class ThinkingTreeStoreTest {
         assertEquals(ids, ThinkingTreeStore.loadFrom(root, "p1", "c1").map { it.nodeId })
     }
 }
+
+/**
+ * 2026-12-18 (owner): the tree must be able to take a node back out. The snapshot check used to
+ * write verdicts in here and could never withdraw one, so a failure written once stayed for good.
+ */
+class ThinkingTreeRemovalTest {
+
+    private fun step(id: String, label: String = "read_file", turn: String = "t1") =
+        com.codespace.ide.chat.ThinkingTreeStore.Step(
+            nodeId = id, turnId = turn, label = label, detail = "", ok = true, state = "DONE", atMs = 1L,
+        )
+
+    @Test
+    fun `a node can be removed by id and the rest are untouched`() {
+        val root = kotlin.io.path.createTempDirectory("tree-remove").toFile()
+        assertTrue(com.codespace.ide.chat.ThinkingTreeStore.appendTo(root, "p1", "c1", step("snap/c1/t1", "Snapshot check")))
+        assertTrue(com.codespace.ide.chat.ThinkingTreeStore.appendTo(root, "p1", "c1", step("real1")))
+        assertTrue(com.codespace.ide.chat.ThinkingTreeStore.removeFrom(root, "p1", "c1", "snap/c1/t1"))
+        val left = com.codespace.ide.chat.ThinkingTreeStore.loadFrom(root, "p1", "c1")
+        assertEquals("only the check node went", listOf("real1"), left.map { it.nodeId })
+    }
+
+    @Test
+    fun `removing something that is not there changes nothing`() {
+        val root = kotlin.io.path.createTempDirectory("tree-remove2").toFile()
+        com.codespace.ide.chat.ThinkingTreeStore.appendTo(root, "p1", "c1", step("real1"))
+        assertFalse(com.codespace.ide.chat.ThinkingTreeStore.removeFrom(root, "p1", "c1", "nope"))
+        assertEquals(1, com.codespace.ide.chat.ThinkingTreeStore.loadFrom(root, "p1", "c1").size)
+    }
+}

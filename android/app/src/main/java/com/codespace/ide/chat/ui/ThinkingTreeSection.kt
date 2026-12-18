@@ -243,44 +243,26 @@ private fun StepRow(
                             fontSize = 11.sp,
                         )
                     }
-                    // The command and its output, in the shape a terminal gives them: a prompt line,
-                    // then the answer in a surface block. Monospace so a command is not reflowed into
-                    // prose, and scrollable inside a bounded height so a long output cannot swallow
-                    // the conversation.
-                    if (step.command.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "$ " + step.command,
-                                color = c.textSecondary.copy(alpha = 0.85f),
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.weight(1f),
-                            )
-                            // 2026-12-17 (owner): a copy glyph on the command, like the assistant's.
-                            TreeCopyGlyph(step.command, c.textSecondary)
-                        }
-                    }
-                    if (step.output.isNotBlank()) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 3.dp)
-                                .heightIn(max = 180.dp)
-                                .background(c.surfaceAlt, RoundedCornerShape(8.dp))
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                text = step.output,
-                                color = c.textSecondary.copy(alpha = 0.8f),
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TreeCopyGlyph(step.output, c.textSecondary)
-                        }
-                    }
+                    // 2026-12-18 (owner): each gets its own labelled, scrollable box with the
+                    // copy control inside it, the way the assistant's own command and output blocks
+                    // read. Before this the command was a prompt line with the glyph hanging off the
+                    // end, and the output's glyph sat outside the block entirely.
+                    StepBlock(
+                        label = "Command",
+                        body = step.command,
+                        surface = c.surfaceAlt,
+                        border = c.border,
+                        text = c.textSecondary,
+                        idle = c.textSecondary,
+                    )
+                    StepBlock(
+                        label = "Output",
+                        body = step.output,
+                        surface = c.surfaceAlt,
+                        border = c.border,
+                        text = c.textSecondary,
+                        idle = c.textSecondary,
+                    )
                 }
             }
             if (hasDetail) {
@@ -294,38 +276,6 @@ private fun StepRow(
     }
 }
 
-/**
- * 2026-12-17 (owner): "I want a copy button on the command and output it produces like mine".
- *
- * Same target as the chat's Copy control (14 by 16 dp glyph, 8 and 4 dp padding) so the tree and the
- * message row read as one product, and the same one-word confirmation: "Copied" for a moment, then
- * back, because a permanent badge would describe a moment that has passed.
- */
-@Composable
-private fun TreeCopyGlyph(text: String, idle: androidx.compose.ui.graphics.Color) {
-    if (text.isBlank()) return
-    val clipboard = LocalClipboardManager.current
-    var copied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) { delay(900); copied = false }
-    }
-    // 2026-12-17 (owner): no word, no pill. The glyph fades and a check in a tiny outlined square
-    // pops in its place, on the same control the reply row uses so the two cannot drift apart.
-    Box(
-        Modifier
-            .clickable(onClickLabel = "Copy") {
-                clipboard.setText(AnnotatedString(text))
-                copied = true
-            }
-            .padding(horizontal = CopyTarget.PAD_HORIZONTAL_DP.dp, vertical = 2.dp),
-    ) {
-        CopyTapIcon(
-            copied = copied,
-            tint = idle,
-            idle = idle.copy(alpha = 0.6f),
-        )
-    }
-}
 
 /**
  * `.chat-thinking-title-shimmer`: a highlight swept across the text itself. 400% background, 2s
