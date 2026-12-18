@@ -55,30 +55,6 @@ fun DiagHistorySection() {
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // 2026-12-18 (owner): "disconnect everything concerning the retrieval of records". Nothing
-        // is sent anywhere any more, so the switch is gone rather than left off. The record lives on
-        // this phone instead, one folder per conversation and one JSONL file per day.
-        Text(
-            "Records stay on this phone: filesDir/chat-records, one folder per conversation.",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // App-private storage is invisible to a file manager, so the folder can be taken off the
-        // phone on demand and never on its own.
-        val shareCtx = LocalContext.current
-        val shareScope = androidx.compose.runtime.rememberCoroutineScope()
-        TextButton(onClick = {
-            shareScope.launch {
-                com.codespace.ide.util.WorkspaceManager.shareChatRecords(shareCtx)?.let { pair ->
-                    runCatching {
-                        shareCtx.startActivity(
-                            android.content.Intent.createChooser(pair.second, "Share chat records")
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }
-                }
-            }
-        }) { Text("Share chat records", fontSize = 12.sp) }
         Spacer(Modifier.heightIn(min = 6.dp))
         Row(Modifier.fillMaxWidth()) {
             TextButton(onClick = { kind = null }) { Text("All", fontSize = 12.sp) }

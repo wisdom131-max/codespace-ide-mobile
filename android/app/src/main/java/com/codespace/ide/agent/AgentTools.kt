@@ -594,27 +594,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         if (!com.codespace.ide.chat.panel.PromptBudget.toolRequest()) {
             return com.codespace.ide.chat.panel.PromptBudget.exhaustedMessage()
         }
-        // 2026-12-18 (owner): "commands run, output". This is the one place every dispatch passes
-        // through, so the arguments and the full result are captured here rather than in each tool.
-        val started = System.currentTimeMillis()
         val out = executeToolBodyRaw(name, args, context)
-        runCatching {
-            com.codespace.ide.chat.records.ChatRecords.record(
-                context,
-                "",
-                com.codespace.ide.chat.records.ChatRecords.Kind.TOOL,
-                out,
-                name = name,
-                durationMs = (System.currentTimeMillis() - started).coerceAtLeast(0L),
-                fields = buildMap {
-                    put("args", args.toString())
-                    val command = args.optString("command")
-                    if (command.isNotBlank()) put("command", command)
-                    val workdir = args.optString("workdir")
-                    if (workdir.isNotBlank()) put("workdir", workdir)
-                },
-            )
-        }
         StuckDetector.noteError(name, out)?.let { return it }
         return out
     }
