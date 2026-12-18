@@ -43,6 +43,15 @@ internal object ToolMetaIndex {
             ToolCategory.MCP,
             listOf("resource", "resources", "mcp", "uri", "read"),
         ),
+        "terminal_output" to ToolMeta(
+            ToolCategory.TERMINAL,
+            listOf("terminal", "output", "read", "log", "what", "printed", "error"),
+            cost = ToolCost.CHEAP,
+        ),
+        "terminal_send" to ToolMeta(
+            ToolCategory.TERMINAL,
+            listOf("terminal", "type", "send", "enter", "answer", "prompt", "input"),
+        ),
         "mcp_add_server" to ToolMeta(
             ToolCategory.MCP,
             listOf("mcp", "install", "add", "server", "connector", "setup"),

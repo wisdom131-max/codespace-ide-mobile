@@ -276,6 +276,9 @@ You can use multiple tools in sequence. When done, give a final summary.
         // Wave 1 Groups B/C/D (owner approval 2026-11-11).
         "file_stat", "disk_usage", "copy_path",
         "terminal_list", "terminal_kill", "job_status",
+        // 2026-12-18 (owner, "make the terminal to the fullest"): reading a terminal and typing
+        // into one were the two things VS Code's copilot could do that ours could not.
+        "terminal_output", "terminal_send",
         "coverage_read", "entity_schema_read", "memory_search", "search_history",
         "recall_context", "search_conversation", "update_identity", "delegate", "stop_subagents", "recall_output", "session_log",
         // 2026-12-05: the two additions this stage made. Both are advertised in every mode, so both
@@ -811,6 +814,8 @@ You can use multiple tools in sequence. When done, give a final summary.
                 )
                 "terminal_kill" -> JobTools.terminalKill(args.optString("id"))
                     .render()
+                "terminal_output" -> terminalOutput(args)
+                "terminal_send" -> terminalSend(args)
                 "job_status" -> DeterministicPoll.run(
                     args.optString("poll"),
                     read = {
@@ -1459,6 +1464,62 @@ You can use multiple tools in sequence. When done, give a final summary.
      * duplicate rule are shared rather than reimplemented, and the answer names what the server
      * exposes so the next call can use it immediately.
      */
+    /**
+     * 2026-12-18 (owner, "make the terminal to the fullest"): the copilot could list a terminal and
+     * kill one, never read one. VS Code's equivalent is getTerminalOutputTool. This reads the pane's
+     * real transcript through the registry, which is the only thing that knows what a session
+     * actually printed, and reduces it with the digest rather than cutting it off.
+     */
+    private fun terminalOutput(args: org.json.JSONObject): String {
+        val open = com.codespace.ide.terminal.TerminalSessionRegistry.list()
+        if (open.isEmpty()) return "No terminals are open, so there is no output to read."
+        val asked = args.optString("id").trim()
+        val target = if (asked.isNotEmpty()) {
+            asked
+        } else {
+            open.firstOrNull { it.isActive }?.id ?: open.first().id
+        }
+        val maxLines = args.optInt("lines", 80).coerceIn(10, 400)
+        val raw = com.codespace.ide.terminal.TerminalSessionRegistry.output(target)
+        if (raw == null) {
+            return "Terminal \"$target\" has no readable output. Open terminals: " +
+                open.joinToString(", ") { it.id } + "."
+        }
+        return "Terminal $target:\n" + TerminalOutputDigest.digest(raw, maxLines)
+    }
+
+    /**
+     * 2026-12-18 (owner): typing into a live terminal is what lets the copilot answer an
+     * interactive prompt, press Enter for a program that is waiting, or drive a REPL. VS Code's
+     * sendToTerminalTool is the same idea. The text goes through the pane's own session, so it is a
+     * keystroke and not a second process, and an empty text sends only Enter, which is the case
+     * that matters when a program is blocked on a question.
+     */
+    private fun terminalSend(args: org.json.JSONObject): String {
+        val open = com.codespace.ide.terminal.TerminalSessionRegistry.list()
+        if (open.isEmpty()) return "No terminals are open, so there is nothing to send to."
+        val asked = args.optString("id").trim()
+        val target = if (asked.isNotEmpty()) {
+            asked
+        } else {
+            open.firstOrNull { it.isActive }?.id ?: open.first().id
+        }
+        val text = args.optString("text")
+        val payload = if (text.isEmpty()) "\n" else text.trimEnd('\n') + "\n"
+        val ok = com.codespace.ide.terminal.TerminalSessionRegistry.sendText(target, payload)
+        return if (ok) {
+            if (text.isEmpty()) {
+                "Sent Enter to terminal $target."
+            } else {
+                "Sent to terminal $target: " + text.trim().take(120) +
+                    ". Use terminal_output to read what it printed back."
+            }
+        } else {
+            "Could not type into \"$target\": no pane accepted it. Open terminals: " +
+                open.joinToString(", ") { it.id } + "."
+        }
+    }
+
     private suspend fun addMcpServer(
         args: org.json.JSONObject,
         context: android.content.Context,

@@ -31,11 +31,25 @@ object TerminalSessionRegistry {
     /** Stop one session. Supplied by the pane so the kill uses the SAME teardown as a tab close. */
     private var stopper: ((String) -> Boolean)? = null
 
+    // 2026-12-18 (owner, "make the terminal to the fullest"): the registry published what a
+    // terminal IS but not what it can DO, so the copilot could list and kill one and never read or
+    // type into it. Both hooks come from the pane, so they use the pane's own session and client:
+    // no second process, no replay of a command that already ran.
+    private var writer: ((String, String) -> Boolean)? = null
+    private var reader: ((String) -> String?)? = null
+
     @Synchronized
-    fun publish(next: List<Session>, stop: ((String) -> Boolean)? = null) {
+    fun publish(
+        next: List<Session>,
+        write: ((String, String) -> Boolean)? = null,
+        read: ((String) -> String?)? = null,
+        stop: ((String) -> Boolean)? = null,
+    ) {
         sessions.clear()
         sessions.addAll(next)
         if (stop != null) stopper = stop
+        if (write != null) writer = write
+        if (read != null) reader = read
     }
 
     @Synchronized
@@ -46,6 +60,22 @@ object TerminalSessionRegistry {
 
     @Synchronized
     fun list(): List<Session> = sessions.toList()
+
+    /** Type into a live terminal, exactly as a keystroke would. False when no pane can do it. */
+    @Synchronized
+    fun sendText(id: String, text: String): Boolean {
+        val w = writer ?: return false
+        if (find(id) == null) return false
+        return try { w(id, text) } catch (_: Exception) { false }
+    }
+
+    /** What the terminal currently shows. Null when the pane cannot read it. */
+    @Synchronized
+    fun output(id: String): String? {
+        val r = reader ?: return null
+        if (find(id) == null) return null
+        return try { r(id) } catch (_: Exception) { null }
+    }
 
     @Synchronized
     fun find(id: String): Session? = sessions.firstOrNull { it.id == id }

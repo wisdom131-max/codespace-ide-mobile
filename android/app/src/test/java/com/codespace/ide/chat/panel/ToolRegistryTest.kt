@@ -33,6 +33,9 @@ class ToolRegistryTest {
         // 2026-12-18: listing configured MCP servers reads state and changes nothing, so Ask may
         // do it. Installing and removing are writes and stay in EDIT and AGENT.
         "mcp_list_servers",
+        // 2026-12-18: reading what a terminal shows is read-only, so Ask may do it. Typing into a
+        // live shell is a write and stays in EDIT and AGENT.
+        "terminal_output",
         "recall_output",
         "session_log",
         "get_errors", "get_changed_files", "request_connector", "service_read",
@@ -85,10 +88,10 @@ class ToolRegistryTest {
         // + the seven debug tools.
         // 139 on 2026-12-05: memory_history. Both counts are re-derived from the registry, so a
         // future addition fails here instead of shipping a promise the executor cannot keep.
-        assertEquals("every registered tool is listed exactly once", 145, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 147, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 145, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 147, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -370,6 +373,10 @@ class ToolRegistryTest {
             "mcp_add_server" to (listOf("name", "command") to emptyList<String>()),
             "mcp_list_servers" to (emptyList<String>() to emptyList<String>()),
             "mcp_remove_server" to (listOf("name") to emptyList<String>()),
+            // 2026-12-18: the terminal pair. Both address a terminal by id and default to the
+            // active one, so neither has a required argument.
+            "terminal_output" to (emptyList<String>() to listOf("id", "lines")),
+            "terminal_send" to (emptyList<String>() to listOf("id", "text")),
         )
         // Two directions, each with its own meaning: an expectation for a tool that is not
         // registered is a stale lie, and an exposed tool with no expectation means the model is

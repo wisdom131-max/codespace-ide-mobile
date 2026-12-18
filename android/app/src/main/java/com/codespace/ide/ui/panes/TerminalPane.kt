@@ -1024,6 +1024,10 @@ internal fun TerminalPane(
     var showSshManager    by remember { mutableStateOf(false) }
     var showTextExpansions by remember { mutableStateOf(false) }
     var showExtraKeys     by remember { mutableStateOf(false) }
+    // 2026-12-18 (owner): one persistent switch for the copilot's terminal work, so hiding it is a
+    // setting rather than dismissing runs one at a time. Default on: hiding is a choice, not a
+    // behaviour change for anyone who has not asked for it.
+    var showAgentWork     by remember { mutableStateOf(prefs.getBoolean("KEY_AGENT_WORK", true)) }
     var showQuickActions by remember { mutableStateOf(true) }
     var isRootMode        by remember { mutableStateOf(false) }
     var acEnabled         by remember { mutableStateOf(false) }
@@ -2365,6 +2369,14 @@ internal fun TerminalPane(
                         text = { Text(if (showQuickActions) "Hide Quick Actions" else "Show Quick Actions", color = Color(0xFFCCCCCC), fontSize = 13.sp) },
                         onClick = { showMenu = false; showQuickActions = !showQuickActions })
                     DropdownMenuItem(
+                        leadingIcon = { Text(if (showAgentWork) "\u25C9" else "\u25CB", fontSize = 13.sp, color = Color(0xFF969696)) },
+                        text = { Text(if (showAgentWork) "Hide Copilot's Terminal Work" else "Show Copilot's Terminal Work", color = Color(0xFFCCCCCC), fontSize = 13.sp) },
+                        onClick = {
+                            showMenu = false
+                            showAgentWork = !showAgentWork
+                            prefs.edit().putBoolean("KEY_AGENT_WORK", showAgentWork).apply()
+                        })
+                    DropdownMenuItem(
                         leadingIcon = { Text("🎨", fontSize = 13.sp, color = Color(0xFFCCCCCC)) },
                         text = { Text("Color Scheme: ${activeScheme.name}", color = Color(0xFFCCCCCC), fontSize = 13.sp) },
                         onClick = { showMenu = false; showSchemeMenu = true }
@@ -3288,7 +3300,7 @@ internal fun TerminalPane(
                     // until a resize forced a new layout. Declared after the view so it draws on
                     // top, and top-aligned because terminal output scrolls upward: it covers the
                     // oldest lines, never the prompt being typed at the bottom.
-                    TerminalAgentRunStrip(Modifier.align(Alignment.TopCenter))
+                    if (showAgentWork) TerminalAgentRunStrip(Modifier.align(Alignment.TopCenter))
                 } // close Box
             }
         }
@@ -3543,7 +3555,31 @@ private fun publishTerminalSessions(
             )
         )
     }
-    com.codespace.ide.terminal.TerminalSessionRegistry.publish(rows) { id ->
+    com.codespace.ide.terminal.TerminalSessionRegistry.publish(
+        rows,
+        write = { id, text ->
+            val tab = tabs.firstOrNull { it.id == id }
+            if (tab == null) {
+                false
+            } else {
+                try {
+                    // The pane's own session, so this is a keystroke and not a second process.
+                    tab.session.write(text)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        },
+        read = { id ->
+            val tab = tabs.firstOrNull { it.id == id }
+            try {
+                tab?.session?.getEmulator()?.screen?.getTranscriptText()
+            } catch (_: Exception) {
+                null
+            }
+        },
+    ) { id ->
         val tab = tabs.firstOrNull { it.id == id }
         if (tab == null) {
             false

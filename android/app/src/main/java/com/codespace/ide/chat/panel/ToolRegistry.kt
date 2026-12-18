@@ -1093,6 +1093,31 @@ internal object ToolRegistry {
         // server were all reachable from the settings panel and from nowhere the copilot could call,
         // which is why it researched a server it had already been told about. Named in the mcp_
         // namespace so the gate forces approval, exactly like mcp_read_resource.
+        // 2026-12-18 (owner, "make the terminal to the fullest"): the two halves of a terminal the
+        // copilot could not touch. Reading is read-only, so Ask may do it; typing into a live shell
+        // is a write and stays in Edit and Agent.
+        ToolSpec(
+            name = "terminal_output",
+            displayName = "Reading a terminal",
+            description = "Read what an open terminal currently shows, reduced to the lines that " +
+                "matter: the first and last few verbatim plus every line naming a failure, error, " +
+                "warning or verdict, with a note saying how many lines were left out. Call " +
+                "terminal_list first if you do not know the id; with no id it reads the active one.",
+            schema = OBJ + ",\"properties\":{\"id\":{\"type\":\"string\"}," +
+                "\"lines\":{\"type\":\"number\",\"description\":\"10 to 400, default 80.\"}}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
+            name = "terminal_send",
+            displayName = "Typing in a terminal",
+            description = "Type into a live terminal as if you pressed the keys: answering an " +
+                "interactive prompt, pressing Enter for a program that is waiting, or driving a " +
+                "REPL. Send an empty text to send just Enter. This is the user's own shell, so it " +
+                "runs nothing new; use run_command for a fresh command.",
+            schema = OBJ + ",\"properties\":{\"id\":{\"type\":\"string\"}," +
+                "\"text\":{\"type\":\"string\"}}}",
+            modes = WRITE_MODES,
+        ),
         ToolSpec(
             name = "mcp_add_server",
             displayName = "Adding an MCP server",

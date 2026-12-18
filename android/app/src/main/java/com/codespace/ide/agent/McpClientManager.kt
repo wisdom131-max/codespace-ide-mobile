@@ -943,12 +943,46 @@ class McpServerSession(
         val trimmed = line.trim()
         if (trimmed.isEmpty()) return
         val obj = try { JSONObject(trimmed) } catch (_: Exception) { return } // startup noise on stdout — ignore
+        val method = obj.optString("method")
+        // 2026-12-18 (owner, "mcp to the fullest"): a server-initiated REQUEST carries BOTH an id
+        // and a method. This used to fall into the reply branch because of the id, find nothing in
+        // pending, and vanish, leaving the server waiting for an answer that never came. Requests
+        // are now answered in the protocol's own words.
+        if (method.isNotEmpty() && obj.has("id")) {
+            answerServerRequest(obj.opt("id"), method)
+            return
+        }
         val id = obj.opt("id")
         if (id is Number) {
             pending.remove(id.toInt())?.complete(obj)
-        } else if (obj.optString("method").startsWith("notifications/")) {
-            AppOutputLog.log("[$name] ${obj.optString("method")}", "mcp")
+        } else if (method.startsWith("notifications/")) {
+            AppOutputLog.log("[$name] $method", "mcp")
         }
+    }
+
+    /**
+     * Answer what a server asks of the CLIENT. Two are served and the rest are refused explicitly:
+     * a silent drop hangs the server, and an invented answer is worse. roots/list returns no roots
+     * because this app has not published a workspace root to MCP yet; that is a real answer, and a
+     * server that needs one can say so rather than guess at a path.
+     */
+    private fun answerServerRequest(id: Any?, method: String) {
+        val reply = JSONObject().put("jsonrpc", "2.0").put("id", id)
+        when (method) {
+            "roots/list" -> reply.put(
+                "result",
+                JSONObject().put("roots", org.json.JSONArray()),
+            )
+            "ping" -> reply.put("result", JSONObject())
+            else -> reply.put(
+                "error",
+                JSONObject()
+                    .put("code", -32601)
+                    .put("message", "VN Code Copilot does not implement $method"),
+            )
+        }
+        AppOutputLog.log("[$name] server request $method answered", "mcp")
+        runCatching { writeLine(reply.toString()) }
     }
 
     private fun writeLine(json: String) {
@@ -999,7 +1033,10 @@ class McpServerSession(
     suspend fun initialize() {
         val params = JSONObject()
             .put("protocolVersion", "2024-11-05")
-            .put("capabilities", JSONObject())
+            // 2026-12-18: roots is declared because this client ANSWERS roots/list. Sampling and
+            // elicitation are deliberately NOT declared: claiming a capability we cannot serve is
+            // worse than a server knowing it is unavailable.
+            .put("capabilities", JSONObject().put("roots", JSONObject().put("listChanged", false)))
             .put("clientInfo", JSONObject().put("name", "codespace-ide").put("version", "1.0"))
         request("initialize", params, 30_000L)
         notify("notifications/initialized", JSONObject())
