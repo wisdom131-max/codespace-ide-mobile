@@ -128,12 +128,20 @@ class PortedRulesTest {
         }
     }
 
+    /**
+     * 2026-12-18 (owner): "anytime the copilot starts working he stops halfway through and needs a
+     * follow up message to continue". The old rule capped three failed attempts and told it to stop
+     * and ask, which it applied to whole tasks. The cap stays, because a loop is still a loop; what
+     * changed is that a stuck STEP no longer licenses abandoning the request.
+     */
     @Test
-    fun everyModeCapsTheSameFileAtThreeAttempts() {
+    fun everyModeCapsTheSameCallWithoutAbandoningTheTask() {
         for (mode in ChatMode.values()) {
             val text = ChatModePrompts.instruction(mode)
-            assertTrue(mode.name + " must cap a repeated fix", text.contains("three failed attempts"))
-            assertTrue(mode.name + " must say to ask instead of a fourth try",
+            assertTrue(mode.name + " must cap a repeated call", text.contains("SAME call"))
+            assertTrue(mode.name + " must say the task continues",
+                text.contains("do the rest") || text.contains("carry on"))
+            assertFalse(mode.name + " must not license abandoning the task",
                 text.contains("instead of trying a fourth"))
         }
     }

@@ -45,9 +45,16 @@ internal object PromptBudget {
      * one of them - the exact silent failure this floor exists to prevent, and the reason the number
      * is raised to leave the same ~450 the comment below describes.
      */
-    private const val ASK_FLOOR = 6_400
+    // 2026-12-18 (owner): the two rules he reported as broken (look in THIS conversation before
+    // external memory; connector approval once per session) put Ask's fixed text at 8,452. A floor
+    // that cannot hold that plus the memory reserve silently drops every saved fact, which is the
+    // opposite of the fix, so the floor moves with it rather than the rule being trimmed away.
+    private const val ASK_FLOOR = 6_500
     private const val ASK_CEILING = 8_000
-    private const val AGENT_FLOOR = 12_500
+    // 2026-12-18 (owner): Agent gained the filesystem and MCP rules (guest paths, no silent
+    // fallback, use the guest terminal, never research an MCP twice). Its fixed text no longer fits
+    // under the old floor with memory, so the floor rises with it; the ceiling is unchanged.
+    private const val AGENT_FLOOR = 15_000
     private const val AGENT_CEILING = 24_000
     /** Characters per token, the same rough ratio the context panel already uses. */
     private const val CHARS_PER_TOKEN = 4

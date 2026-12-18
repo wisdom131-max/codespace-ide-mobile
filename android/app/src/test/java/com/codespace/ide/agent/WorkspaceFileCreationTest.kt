@@ -68,8 +68,11 @@ class WorkspaceFileCreationTest {
     @Test
     fun thePromptForbidsInventingAPath() {
         val src = File("src/main/java/com/codespace/ide/chat/panel/ChatModePrompts.kt").readText()
-        assertTrue(src.contains("never invent a path"))
-        assertTrue("and says when to ask", src.contains("ask which folder before writing"))
+        // 2026-12-18 (owner): the clause moved into FILESYSTEM_RULE and now says to ask once, and
+        // only when no folder was named. The guard keeps its intent: a path is never invented, and
+        // the prompt states exactly when a question is allowed.
+        assertTrue(src.lowercase().contains("never invent a path"))
+        assertTrue("and says when to ask", src.contains("which one when several things match"))
     }
 
     @Test

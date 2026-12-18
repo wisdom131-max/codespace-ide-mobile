@@ -35,13 +35,21 @@ internal object ChatInstructions {
     // 2026-12-14 (owner): raised from 7,500 by 200 to carry the connector approval rule in
     // CONNECTOR_RULE. Measured, not guessed: the Ask fixed prompt is 7,234 chars with the rule,
     // so 7,700 leaves 466 for memory, above the 400 the facts block needs.
-    const val ASK_CAP = 8_800 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
+    // 2026-12-18 (owner): +100 for the two rules he reported (look in THIS conversation before
+    // external memory; connector approval once per session). Fixed text is 8,452, so the cap must
+    // leave the 400-character memory reserve reachable rather than dropping saved facts.
+    const val ASK_CAP = 8_900 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
     // 2026-12-14: measured, not assumed. With the connector rule in every mode the Agent fixed
     // prompt is 12,173 chars, which left 327 for memory, below the 400 a block needs. Raised to
     // 12,600 so the floor leaves 427. Edit measured 10,903 and Ask 6,691, both with room.
     // 2026-12-14 (owner): raised from 12,600 by 300 for the connector approval rule in
     // CONNECTOR_RULE, which the Agent prompt also carries.
-    const val AGENT_CAP = 14000
+    // 2026-12-18 (owner): +400 for the filesystem and MCP rules (guest paths and no silent
+    // fallback, use the guest terminal, never research an MCP twice). Measured 14,244 with memory.
+    // 2026-12-18 (owner): 15,200 = the measured fixed text (13,794) plus the 600-character memory
+    // reserve and room for the workspace listing. At 14,400 the workspace block and memory competed
+    // and memory lost, which is the silent fact-drop the floor exists to prevent.
+    const val AGENT_CAP = 15_200
 
     fun capFor(mode: ChatMode): Int =
         PromptBudget.capFor(mode, if (mode == ChatMode.ASK) ASK_CAP else AGENT_CAP)

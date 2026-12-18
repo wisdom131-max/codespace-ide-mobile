@@ -1152,13 +1152,19 @@ You can use multiple tools in sequence. When done, give a final summary.
         // command lands in guest HOME (git "not a git repository"). Translate
         // host->guest when the path maps (/host-files, /sdcard, rootfs); guest-style
         // paths and untranslatable paths pass through unchanged (old behavior).
-        val guestWorkdir = workdir?.let { wd ->
-            val translated = ProotInstaller.hostToGuestPath(context, wd)
-            if (translated != null && translated != wd) {
-                com.codespace.ide.diagnostics.AppOutputLog.log(
-                    "[C4] run_command workdir translated host->guest: " + wd + " -> " + translated, "terminal")
-                translated
-            } else wd
+        // 2026-12-18 (owner, the "bridge" folder): PathDialects documents that a null translation means
+        // "do not pretend it is accessible" and that callers FAIL CLOSED. This caller used to pass the
+        // unmapped path straight through, the guest `[-d]` guard then failed silently, and the command
+        // ran in guest HOME instead - `rm -rf bridge` printed nothing, exited zero, and deleted nothing
+        // in the folder the owner meant. The decision is now made before anything runs.
+        val translatedWorkdir = workdir?.let { ProotInstaller.hostToGuestPath(context, it) }
+        if (workdir != null && translatedWorkdir != null && translatedWorkdir != workdir) {
+            com.codespace.ide.diagnostics.AppOutputLog.log(
+                "[C4] run_command workdir translated host->guest: " + workdir + " -> " + translatedWorkdir, "terminal")
+        }
+        val guestWorkdir = when (val decision = CommandCwd.decide(workdir, translatedWorkdir)) {
+            is CommandCwd.Decision.Refuse -> return decision.message
+            is CommandCwd.Decision.Guest -> decision.path.ifBlank { null }
         }
         // U6-c: announce the run BEFORE it executes, so a long-running command is visible
         // in the terminal pane while it runs, not only after it returns. execOnce is a

@@ -23,11 +23,16 @@ class FactsPromptBudgetTest {
 
     // 2026-12-14: ChatInstructions.ASK_CAP, raised to 7,500 when the connector rule joined every
     // mode's instruction (measured fixed prompt 7,095, so the floor still leaves 405 for memory).
-    private val askCap = 8_800
+    // 2026-12-18 (owner): +100 for the two rules he reported as broken (look in THIS conversation
+    // before external memory; connector approval is once per session). The fixed text is 8,452, so
+    // this keeps the 400-character memory floor reachable instead of silently dropping facts.
+    private val askCap = 8_900
 
     /** Below this the memory block is not a block: it is a truncated fragment or nothing. */
     private val MIN_MEMORY_ROOM = 400
-    private val agentCap = 14_000 // 2026-12-14: measured, see ChatInstructions.AGENT_CAP
+    // 2026-12-18 (owner): +300 for the filesystem and MCP rules (guest paths, no silent fallback,
+    // use the guest terminal, never research an MCP twice). Measured 14,244 with memory.
+    private val agentCap = 15_200 // matches ChatInstructions.AGENT_CAP, raised with the new rules
 
     @Before
     fun freshTask() {
