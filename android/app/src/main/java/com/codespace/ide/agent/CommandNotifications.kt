@@ -119,6 +119,24 @@ internal object CommandNotifications {
         }
     }
 
+    /**
+     * E9 (2026-12-19): a note that is already written, for a run that did not finish. The standard
+     * [note] renders "command completed with exit code N", which would be a lie for a run that died
+     * with the app, so those come through here instead of being forced into a template that does not
+     * fit them.
+     */
+    fun noteRaw(line: String) {
+        synchronized(pending) {
+            val f = file()
+            if (f != null) {
+                appendToDisk(f, line)
+            } else {
+                if (pending.size >= MAX_PENDING) pending.removeFirst()
+                pending.addLast(line)
+            }
+        }
+    }
+
     /** Everything waiting, and nothing waiting afterwards. Called once per request. */
     fun take(): List<String> = synchronized(pending) {
         val f = file()
@@ -156,7 +174,8 @@ internal object CommandNotifications {
         return "\n\n## FINISHED WHILE YOU WERE NOT WAITING\n" +
             "These commands were still running when you last heard from them, and they have now " +
             "finished. Read the result and act on it. Do NOT run any of them again: they already " +
-            "ran, and re-running repeats the side effects.\n" +
+            "ran, and re-running repeats the side effects. The exception is a note that says the " +
+            "command ended with the app: that one did not finish, so running it again is correct.\n" +
             notes.joinToString("\n\n")
     }
 

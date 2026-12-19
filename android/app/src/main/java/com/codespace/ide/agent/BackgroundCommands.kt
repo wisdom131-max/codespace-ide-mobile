@@ -73,6 +73,10 @@ internal object BackgroundCommands {
         workdir: String?,
         runId: Long,
     ): Deferred<String> {
+        // E9: a run in flight is written down BEFORE it starts, so a process that dies with the app
+        // is not a silent disappearance, and a command that finishes instantly cannot end before it
+        // began. Cleared in the job's finally, so a normal finish leaves nothing behind.
+        runCatching { RunLedger.begin(runId, command) }
         val job = scope.async {
             try {
                 // B1: no cap. The caller's inline wait is what is bounded, not the command: a slow
@@ -84,7 +88,12 @@ internal object BackgroundCommands {
                     timeoutSeconds = 0L,
                     maxLines = 2000,
                     logTag = "agent-run",
-                    onProcess = { p -> processes[runId] = p },
+                    onProcess = { p ->
+                        processes[runId] = p
+                        // E9: the pid is what lets a restart tell a run that survived from one
+                        // that died with the app. Recorded as soon as the process exists.
+                        runCatching { RunLedger.pid(runId, RunLedger.pidOf(p)) }
+                    },
                     onLine = { outputPulse.getOrPut(runId) { java.util.concurrent.atomic.AtomicLong() }
                         .incrementAndGet() },
                 )
@@ -128,6 +137,7 @@ internal object BackgroundCommands {
                 running.remove(runId)
                 processes.remove(runId)
                 outputPulse.remove(runId)
+                runCatching { RunLedger.end(runId) }
             }
         }
         running[runId] = job

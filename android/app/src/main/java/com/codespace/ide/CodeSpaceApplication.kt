@@ -95,6 +95,15 @@ class CodeSpaceApplication : Application(), Configuration.Provider {
                 java.io.File(filesDir, "diagnostics/finished-commands.txt"),
             )
         } catch (_: Throwable) { /* notifications stay memory-only, which is the old behaviour */ }
+        // E9 (2026-12-19): a command that was still running when the app died reports itself on the
+        // next request. The ledger is attached first, then reconciled, so the report lands in the
+        // queue the prompt already drains. Both are best-effort: startup never blocks on this.
+        try {
+            com.codespace.ide.agent.RunLedger.attach(
+                java.io.File(filesDir, "diagnostics/running-commands.tsv"),
+            )
+            com.codespace.ide.agent.RunLedger.reconcile()
+        } catch (_: Throwable) { /* a lost ledger is the old behaviour: silence */ }
         // OWNER REQUEST (2026-11-28): delete the previous thinking-tree schema once, at startup,
         // before any chat panel can read it. Those files are what kept a stale tree appearing in a
         // new chat. Idempotent (a marker stops it) and never blocks startup.
