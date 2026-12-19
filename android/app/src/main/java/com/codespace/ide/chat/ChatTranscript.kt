@@ -109,6 +109,16 @@ data class StoredMessage(
      * was recorded. Null restores as UNKNOWN: no Continue offered, nothing called complete.
      */
     val finish: String? = null,
+    /**
+     * G1 (2026-12-19, owner: "duplicate replies ... it has become rampant"). The kind of an
+     * assistant row: ANSWER, or PROGRESS for the narration that introduces a tool round.
+     *
+     * A PROGRESS row is work, not a reply: it belongs in the turn's tree and must never come back
+     * as a bubble. Without this column a reopened conversation lost the distinction and replayed
+     * every tool round's opening line as its own reply, which is exactly what the owner saw.
+     * Empty on records written before it existed; those read back as ANSWER, the meaning they had.
+     */
+    val streamKind: String = "",
 )
 
 /** Result of decoding a stored transcript: messages plus how much was thrown away. */
@@ -208,6 +218,8 @@ internal object ChatTranscript {
                         // STAGE 8: the row knows only that it is streaming. A finished row's
                         // verdict is filled in below from the turn's authoritative finish reason.
                         state = if (row.cursorOn) STATE_STREAMING else STATE_DONE,
+                        // G1: a work narration stays work after a reopen.
+                        streamKind = row.kind.name,
                     )
                 )
                 is ChatRowModel.InfoNote -> mapped.add(
@@ -294,6 +306,11 @@ internal object ChatTranscript {
                         rows.add(
                             ChatRowModel.AssistantStream(
                                 m.text, cursorOn = false, replyId = m.replyId,
+                                // G1: PROGRESS rows come back as work, so a reopened turn does
+                                // not replay them as replies.
+                                kind = if (m.streamKind == ChatRowModel.StreamKind.PROGRESS.name)
+                                    ChatRowModel.StreamKind.PROGRESS
+                                else ChatRowModel.StreamKind.ANSWER,
                                 // STAGE 8: the stored verdict decides, not the fact that text
                                 // exists. A reply saved mid-stream comes back marked as cut off.
                                 interrupted = restoredState(m.state, m.complete) != STATE_DONE,
@@ -360,7 +377,10 @@ internal object ChatTranscript {
                 .append(escape(m.turnId)).append('\t')
                 // STAGE 9: appended, never inserted, so a reader that predates it still reads
                 // the line and old files need no migration.
-                .append(escape(m.noteKind)).append('\n')
+                .append(escape(m.noteKind)).append('\t')
+                // G1: appended after noteKind for the same reason: a reader that predates it
+                // still reads the line, and old files need no migration.
+                .append(escape(m.streamKind)).append('\n')
         }
         for (st in steps) {
             sb.append("s\t")
@@ -432,6 +452,8 @@ internal object ChatTranscript {
                             replyId = if (fields.size >= 11) unescape(fields[9]) else "",
                             turnId = if (fields.size >= 11) unescape(fields[10]) else "",
                             noteKind = if (fields.size >= 12) unescape(fields[11]) else "",
+                            // G1: absent on older records; empty means ANSWER.
+                            streamKind = if (fields.size >= 13) unescape(fields[12]) else "",
                             // The prefix IS the flag: a legacy id is recognisable from the id
                             // itself, so a round trip through disk cannot launder it into a
                             // transcript-verified identity.

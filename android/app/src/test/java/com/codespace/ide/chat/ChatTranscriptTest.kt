@@ -20,6 +20,38 @@ class ChatTranscriptTest {
         ChatTranscript.messagesToRows(ChatTranscript.decode(ChatTranscript.encode(
             ChatTranscript.rowsToMessages(rows, streaming))).messages)
 
+    /**
+     * G1 (2026-12-19, owner: "duplicate replies ... it has become rampant").
+     *
+     * The narration that introduces a tool round is WORK. It survives the file with its kind, so a
+     * reopened conversation does not replay each tool round's opening line as its own reply.
+     */
+    @Test
+    fun aWorkNarrationComesBackAsWorkAndNotAsAReply() {
+        val rows = listOf(
+            ChatRowModel.User("add the server"),
+            ChatRowModel.AssistantStream(
+                "I will check what is installed first.",
+                cursorOn = false,
+                kind = ChatRowModel.StreamKind.PROGRESS,
+            ),
+            ChatRowModel.AssistantStream("Done.", cursorOn = false),
+        )
+        val restored = roundTrip(rows)
+        val answers = restored.filterIsInstance<ChatRowModel.AssistantStream>()
+        assertEquals(2, answers.size)
+        assertEquals(ChatRowModel.StreamKind.PROGRESS, answers[0].kind)
+        assertEquals(ChatRowModel.StreamKind.ANSWER, answers[1].kind)
+    }
+
+    @Test
+    fun anOlderRecordWithoutTheKindColumnStillReadsAsAReply() {
+        // A record written before the column existed keeps the meaning it had: a reply.
+        val rows = ChatTranscript.messagesToRows(listOf(StoredMessage("assistant", "hello")))
+        val reply = rows.filterIsInstance<ChatRowModel.AssistantStream>().single()
+        assertEquals(ChatRowModel.StreamKind.ANSWER, reply.kind)
+    }
+
     @Test
     fun orderIsPreservedThroughAFileRoundTrip() {
         val rows = listOf(

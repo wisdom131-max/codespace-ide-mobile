@@ -99,6 +99,11 @@ object NativeChatListRenderer : ChatListRenderer {
             // BATCH 7: assistant replies are Markdown. The streaming cursor still rides the
             // same row, so a growing reply keeps one identity and never re-lays out twice.
             is ChatRowModel.AssistantStream -> {
+                // G1 (2026-12-19, owner: "duplicate replies ... it has become rampant"). The
+                // narration that introduces a tool round is WORK. It is stored, it is shown in the
+                // turn's tree, and it is never a reply: drawing it here is what made one turn look
+                // like five answers, one per tool round.
+                if (row.kind == ChatRowModel.StreamKind.PROGRESS) return
                 Column {
                     MarkdownView(row.text, row.cursorOn, state.onInsertCode)
                     // STAGE 8 (Checkpoint 0.5): a reply that did not end on its own terms says so

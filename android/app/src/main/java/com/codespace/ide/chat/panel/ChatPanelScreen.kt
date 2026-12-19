@@ -1472,13 +1472,21 @@ private fun liveThinkingSteps(rows: List<ChatRowModel>): List<String> {
     // thinking tree before anything had been asked. With no user turn, `since` is -1 and drop(0)
     // turned every notice on screen into a "step". No question, no tree.
     if (since < 0) return emptyList()
-    return rows.drop(since + 1)
+    // G1: the narration that introduces a tool round is part of the work, so it joins the tree.
+    // It used to be drawn as a chat bubble AND left out of the tree, which is the worst of both:
+    // visible as a reply, invisible as work.
+    val narration = rows.drop(since + 1)
+        .filterIsInstance<ChatRowModel.AssistantStream>()
+        .filter { it.kind == ChatRowModel.StreamKind.PROGRESS }
+        .map { it.text }
+    return (narration + rows.drop(since + 1)
         .filterIsInstance<ChatRowModel.InfoNote>()
         // STAGE 9 (Checkpoint 0.5): the tree shows WORK, and only work. It used to take every note
         // and then subtract two literal sentences, so a notice about the app could sit inside the
         // tree as though the copilot had done it. The note now declares its own kind.
         .filter { it.kind == ChatRowModel.NoticeKind.WORK_STEP }
-        .map { it.text }
+        .map { it.text })
+        .filter { it.isNotBlank() }
 }
 
 
