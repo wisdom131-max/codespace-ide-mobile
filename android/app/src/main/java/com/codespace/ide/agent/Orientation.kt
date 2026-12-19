@@ -95,14 +95,34 @@ object RequestAnchor {
     // gates what may run. A string comparison cannot know what the owner meant, so it is gone rather
     // than softened again.
 
-    /** The pinned block. Empty when there is no ask, so the instruction is unchanged before a turn. */
-    fun block(): String = "\n\nWHERE THINGS ARE (read this, do not search to find out): " +
-        "project root is the open workspace (app/ and engine/ are its modules); " +
-        "read_file/write_file/search_files/grep_search see project files only; " +
-        "connectors (Gmail, Drive, Slack, Notion, GitHub, databases) are SERVICES - " +
-        "request_connector shows the card and list_connectors lists them, no filesystem " +
-        "search will find one; tool_search loads by EXACT name; the app own settings " +
-        "are screens, not project files.\n"
+    /**
+     * E2 (2026-12-19): THE PIN, ACTUALLY SENT.
+     *
+     * [anchor] and [doneSoFar] existed and were written on every send, but this block never read
+     * them: it returned a second copy of the orientation paragraph instead, so the owner's ask was
+     * stored and never sent. Two symptoms followed. A long turn could not tell what it was asked to
+     * do (the ask had scrolled out of the window), and a "continue" had no statement of what was
+     * already done, so it either started over or repeated the last step.
+     *
+     * The duplicate orientation text is gone with it: [Orientation.block] already carries it, and
+     * the Agent prompt was paying for both. Empty when there is no ask, so a prompt built before a
+     * send is unchanged.
+     */
+    fun block(): String {
+        val askNow = ask
+        if (askNow.isBlank()) return ""
+        val sb = StringBuilder()
+        sb.append("\n\nTHE ASK, PINNED (this is what is being worked on; a name from earlier in the ")
+        sb.append("transcript is not the ask):\n")
+        sb.append('"').append(askNow).append('"').append('\n')
+        val done = doneSoFar()
+        if (done.isNotEmpty()) {
+            sb.append("Already done this turn: ").append(done.joinToString("; ")).append('\n')
+            sb.append("Continue from there. Do not repeat a step that is listed as done, and do not ")
+            sb.append("start the task over.\n")
+        }
+        return sb.toString()
+    }
 
 }
 

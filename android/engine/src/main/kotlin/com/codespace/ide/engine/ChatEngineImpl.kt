@@ -292,6 +292,10 @@ class ChatEngineImpl(
         // quote that turn back verbatim inside its own eighth of the budget. Reading, not re-running:
         // the retrieved text is a ChatMessage excerpt and there is no executor on this path.
         val retrievalCap = (budgetChars / 8).coerceAtMost(800)
+        // E1 (2026-12-19): what a bare "continue" is continuing. The newest user turn still in the
+        // window is the ask in front of it; without it a one-word message scored nothing and the
+        // older turns about that same work were never quoted back.
+        val continuingAsk = fit.messages.lastOrNull { it.role == ChatRole.USER }?.text.orEmpty()
         val retrieved = if (retrievalCap < 120 || dropped.isEmpty()) Retrieved.EMPTY
                         else HistoryRetriever.retrieve(
                             query = userText,
@@ -299,6 +303,7 @@ class ChatEngineImpl(
                             excludeIds = refit1Ids(fit, summaryText),
                             budgetChars = retrievalCap,
                             alreadyQuoted = summaryText,
+                            fallbackQuery = continuingAsk,
                         )
         val retrievedText = retrieved.render()
         lastRetrievedText = retrievedText

@@ -235,6 +235,20 @@ object HistoryRetriever {
             .toSet()
 
     /**
+     * E1 (2026-12-19). Words that carry no subject of their own. A message made only of these is a
+     * continuation, so its own words cannot be what the retrieval searches for: "continue" is a
+     * term, it is just not a subject, which is why the first version of this fix never fired.
+     */
+    private val continuationOnly = setOf(
+        "continue", "carry", "proceed", "next", "going", "keep", "more", "again", "then", "same",
+        "yes", "okay", "please", "done", "alright", "right", "correct", "fine", "also", "alright",
+    )
+
+    /** True when the message says nothing except "carry on". An empty term set counts. */
+    fun isContinuationOnly(text: String, own: Set<String> = terms(text)): Boolean =
+        own.isEmpty() || own.all { it in continuationOnly }
+
+    /**
      * @param candidates older messages, newest first is NOT assumed: ordering comes from `seq` so the
      *        result can be quoted in the order it was said.
      * @param excludeIds ids already travelling in the window or already quoted.
@@ -247,9 +261,21 @@ object HistoryRetriever {
         budgetChars: Int,
         alreadyQuoted: String = "",
         maxLines: Int = MAX_LINES,
+        /**
+         * E1 (2026-12-19). Owner: "when I say continue he doesn't know what to continue".
+         *
+         * Scoring used the CURRENT message's words and nothing else, so a bare continuation scored
+         * zero and retrieved zero: "continue" (0 lines), "go on" (0), "yes" (0), while a full
+         * sentence retrieved 2. The turn being continued was right there in the window and was
+         * never consulted. The newest user turn still in the window is what "continue" continues,
+         * so its words are used when the current message has none of its own.
+         */
+        fallbackQuery: String = "",
     ): Retrieved {
         if (budgetChars <= 0 || candidates.isEmpty()) return Retrieved.EMPTY
-        val wanted = terms(query)
+        val own = terms(query)
+        val fallback = terms(fallbackQuery)
+        val wanted = if (fallback.isNotEmpty() && isContinuationOnly(query, own)) fallback else own
         if (wanted.isEmpty()) return Retrieved.EMPTY
         val scored = ArrayList<RetrievedLine>()
         var i = 0
