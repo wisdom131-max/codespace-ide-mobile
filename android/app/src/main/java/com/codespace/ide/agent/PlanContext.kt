@@ -37,6 +37,9 @@ internal object PlanContext {
     /** The one-line plan for the thinking tree, or null when there is no plan. */
     fun stepLine(context: Context?): String? = TodoBoard.progressLine(boardText(context))
 
+    /** The open steps, for the done gate. Empty when the plan is finished or absent. */
+    fun openSteps(context: Context?): List<String> = TodoBoard.openStepTexts(boardText(context))
+
     /** True when the board exists and still has work on it (used by the done gate). */
     fun hasOpenSteps(context: Context?): Boolean {
         val arr = TodoBoard.boardArray(boardText(context)) ?: return false

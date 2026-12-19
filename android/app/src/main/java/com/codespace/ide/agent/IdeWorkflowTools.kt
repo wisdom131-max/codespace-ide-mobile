@@ -373,6 +373,22 @@ internal object TodoBoard {
         return sb.toString()
     }
 
+    /**
+     * I4 (2026-12-19). The steps the board says are NOT finished, in order. This is what a completion
+     * declaration is judged against: "done" over an open plan is not done.
+     */
+    fun openStepTexts(boardJson: String?): List<String> {
+        val arr = boardArray(boardJson) ?: return emptyList()
+        val out = ArrayList<String>()
+        for (i in 0 until arr.length()) {
+            val t = arr.optJSONObject(i) ?: continue
+            if (t.optString("status") == "completed") continue
+            val text = t.optString("text").trim()
+            out.add(if (text.isEmpty()) "step " + (i + 1) else text)
+        }
+        return out
+    }
+
     /** The progress line inside a tool result, so the panel can show what the board now says. */
     fun progressLineOf(toolResult: String?): String? =
         toolResult?.lineSequence()?.firstOrNull { it.startsWith(PROGRESS_PREFIX) }

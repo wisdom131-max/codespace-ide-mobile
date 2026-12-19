@@ -394,6 +394,18 @@ internal object AgentToolWire {
          * write is describing an intention, not a result.
          */
         lastToolFailed: Boolean = false,
+        /**
+         * I4 (2026-12-19). The plan steps the model itself left open THIS TURN. A completion
+         * declaration over an unfinished plan is not a completion, and the research is unanimous
+         * that "done" must be a mechanism: VS Code's taskCompleteTool.ts carries an explicit
+         * "When NOT to call" list (a failed command, an unresolved error, remaining steps,
+         * unverified changes), Codex's update_plan keeps the steps as state, and Cline keeps Plan
+         * separate from Act so a plan cannot be silently abandoned.
+         *
+         * Empty means the model planned nothing this turn, so there is nothing to hold it to. A
+         * board left over from an earlier task therefore cannot block this one.
+         */
+        openPlanSteps: List<String> = emptyList(),
     ): ToolDecision {
         // (d) a call written inside a fenced code block or a quoted block is documentation,
         // never a directive: those regions are masked before anything is parsed.
@@ -440,6 +452,16 @@ internal object AgentToolWire {
                     visible,
                     "The model declared the task complete, but the last tool it ran had failed, " +
                         "so the declaration was not accepted. Continuing once to resolve it.",
+                )
+            }
+            // I4: the plan the model wrote this turn is not finished, so neither is the task. The
+            // reason names the steps, because "you are not done" without them is just a delay.
+            if (declaredDone && openPlanSteps.isNotEmpty()) {
+                return ToolDecision.Incomplete(
+                    visible,
+                    "The model declared the task complete, but its own plan still has " +
+                        openPlanSteps.size + " open step(s): " + openPlanSteps.joinToString("; ") +
+                        ". Continuing once to finish them or to say which are blocked.",
                 )
             }
             // Silence is not an answer. Blank means the provider returned an empty completion:

@@ -1395,6 +1395,7 @@ class ChatSession internal constructor(
             // loop, and the previous turn's ceiling must not refuse this one's first step.
             emptyReplyRetries = 0
             incompleteDeclarations = 0
+            planWrittenThisTurn = false
             wrapUpSpent = false
             lastToolFailed = false
             TurnCallLedger.reset()
@@ -2012,6 +2013,13 @@ class ChatSession internal constructor(
     // Cline sdk/packages/agents/src/agent-runtime.ts:2410. See AgentToolWire's decision docs.
     private var emptyReplyRetries = 0
     private var incompleteDeclarations = 0
+
+    /**
+     * I4 (2026-12-19): did the model write a plan in THIS turn? The done gate only holds a model to
+     * the plan it just made. A board left over from an earlier task is not evidence about this one,
+     * so a stale plan can never block a fresh request.
+     */
+    private var planWrittenThisTurn = false
     private var wrapUpSpent = false
     /** True when the last tool dispatched this turn did not actually work. */
     private var lastToolFailed = false
@@ -2796,6 +2804,9 @@ class ChatSession internal constructor(
                     toolsOffered = AgentToolWire.modeRunsTools(mode),
                     turnContext = turnContext.toList(),
                     lastToolFailed = lastToolFailed,
+                    // I4: only a plan written this turn is held against the declaration.
+                    openPlanSteps = if (planWrittenThisTurn)
+                        com.codespace.ide.agent.PlanContext.openSteps(appContext) else emptyList(),
                 )
                 // OWNER RULE (2026-11-28): name the verdict on every turn, so the next device run
                 // says whether the model produced no call, produced one that was masked, or one
@@ -2987,8 +2998,17 @@ class ChatSession internal constructor(
                         appendRow(ChatRowModel.InfoNote(decision.reason, ChatRowModel.NoticeKind.WORK_STEP))
                         if (incompleteDeclarations < 1) {
                             incompleteDeclarations++
+                            // I4: the nudge carries the model's own open steps, so the second
+                            // attempt knows exactly what "done" was missing.
+                            val open = com.codespace.ide.agent.PlanContext.openSteps(appContext)
+                            val nudge = if (open.isEmpty()) INCOMPLETE_NUDGE
+                            else "You declared the task complete, but the plan you wrote still has " +
+                                "these steps open: " + open.joinToString("; ") + ". Do them now, or " +
+                                "mark each one on the board and say in one line which is blocked and " +
+                                "why. Do not declare complete again until the board is finished or " +
+                                "the blocked step is named."
                             attemptSend(
-                                cfg, slotName, INCOMPLETE_NUDGE, emptyList(), confirmOverBudget, gen,
+                                cfg, slotName, nudge, emptyList(), confirmOverBudget, gen,
                             )
                         } else {
                             if (decision.visibleText.isNotBlank()) {
@@ -3294,6 +3314,8 @@ class ChatSession internal constructor(
                         // tree. Progress used to be prose the model had to remember to write, and
                         // that prose was what the owner read as repeated answers.
                         if (name == "manage_todo_list" || name == "plan") {
+                            // I4: from here on, "done" is judged against this plan.
+                            planWrittenThisTurn = true
                             com.codespace.ide.agent.TodoBoard.progressLineOf(result)?.let { line ->
                                 appendRow(
                                     ChatRowModel.InfoNote(line, ChatRowModel.NoticeKind.WORK_STEP),
