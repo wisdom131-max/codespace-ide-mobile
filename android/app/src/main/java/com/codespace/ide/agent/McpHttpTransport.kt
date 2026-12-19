@@ -36,6 +36,8 @@ import java.util.concurrent.TimeUnit
 class McpHttpTransport(
     private val name: String,
     private val url: String,
+    /** Header name to value, already resolved from SecureTokenStore by the manager. */
+    private val headers: Map<String, String> = emptyMap(),
 ) : McpTransport {
 
     @Volatile override var alive = false
@@ -148,6 +150,8 @@ class McpHttpTransport(
             .post(payload.toRequestBody(jsonType))
             .header("Accept", "application/json, text/event-stream")
         sessionId?.let { builder.header("Mcp-Session-Id", it) }
+        // The owner's headers ride on every call, so a server that wants a key gets one.
+        headers.forEach { (k, v) -> builder.header(k, v) }
         client.newCall(builder.build()).execute().use { resp ->
             resp.header("Mcp-Session-Id")?.let { sessionId = it }
             if (!resp.isSuccessful && resp.code != 202) {

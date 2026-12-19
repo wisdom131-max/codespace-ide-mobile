@@ -1540,7 +1540,14 @@ You can use multiple tools in sequence. When done, give a final summary.
     ): String {
         val name = args.optString("name").trim()
         val command = args.optString("command").trim()
-        com.codespace.ide.agent.McpClientManager.addServerChecked(context, name, command)
+        // 2026-12-19 (owner, "fill up all the gaps"): a server that needs an environment variable
+        // or an API key can now be set up here. Values are written to SecureTokenStore and only
+        // their slot names reach the config file, so no secret is ever stored in plain text.
+        val env = mutableMapOf<String, String>()
+        args.optJSONObject("env")?.let { o -> for (k in o.keys()) env[k] = o.optString(k) }
+        val headers = mutableMapOf<String, String>()
+        args.optJSONObject("headers")?.let { o -> for (k in o.keys()) headers[k] = o.optString(k) }
+        com.codespace.ide.agent.McpClientManager.addServerChecked(context, name, command, env, headers)
             ?.let { return "Not added: $it" }
         val runtime = com.codespace.ide.agent.McpClientManager.requiredRuntime(command)
         val missing = runtime != null &&

@@ -1192,12 +1192,21 @@ internal object ToolRegistry {
             name = "mcp_add_server",
             displayName = "Adding an MCP server",
             description = "Install an MCP server so its tools become usable here. Give the name to " +
-                "show in the app and the command that starts it, for example " +
-                "\"npx -y @modelcontextprotocol/server-filesystem /host-files\". Use this when the " +
-                "user names a server or asks for one, instead of researching it again. Reports the " +
-                "tools it discovered and any runtime that is missing. Always asks for approval.",
+                "show in the app and how to reach it: either the command that starts it locally, " +
+                "for example \"npx -y @modelcontextprotocol/server-filesystem /host-files\", or an " +
+                "http or https URL for a hosted server, which connects over HTTP or SSE instead of " +
+                "starting a process. Optional env and headers carry what a server needs to " +
+                "authenticate: env maps a variable name to its value, headers maps a header name " +
+                "to its value. Values are stored encrypted, never in the config file. Use this when " +
+                "the user names a server or asks for one, instead of researching it again. Reports " +
+                "the tools it discovered and any runtime that is missing. Always asks for approval.",
             schema = OBJ + ",\"properties\":{\"name\":{\"type\":\"string\"}," +
-                "\"command\":{\"type\":\"string\"}},\"required\":[\"name\",\"command\"]}",
+                "\"command\":{\"type\":\"string\",\"description\":\"A command to spawn, or an " +
+                "http/https URL for a hosted server\"}," +
+                "\"env\":{\"type\":\"object\",\"description\":\"Environment variables the server " +
+                "needs, name to value\"}," +
+                "\"headers\":{\"type\":\"object\",\"description\":\"HTTP headers for a hosted " +
+                "server, name to value\"}},\"required\":[\"name\",\"command\"]}",
             // A write, so Ask stays read-only. It still asks for approval through the mcp_ gate.
             modes = WRITE_MODES,
         ),

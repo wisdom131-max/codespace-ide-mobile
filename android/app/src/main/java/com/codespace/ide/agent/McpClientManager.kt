@@ -51,6 +51,10 @@ object McpClientManager {
         var enabled: Boolean = true,
         val disabledTools: MutableList<String> = mutableListOf(),
         val envKeys: MutableMap<String, String> = mutableMapOf(),
+        // 2026-12-19 (owner, "fill up all the gaps"): a remote server usually wants an API key or
+        // an Authorization header. Names live in the config, values live in SecureTokenStore, so
+        // the config file never holds a secret.
+        val headers: MutableMap<String, String> = mutableMapOf(),
     )
 
     data class ExternalTool(
@@ -134,6 +138,8 @@ object McpClientManager {
                 if (dt != null) for (j in 0 until dt.length()) cfg.disabledTools.add(dt.getString(j))
                 val ek = o.optJSONObject("envKeys")
                 if (ek != null) for (k in ek.keys()) cfg.envKeys[k] = ek.getString(k)
+                val hd = o.optJSONObject("headers")
+                if (hd != null) for (k in hd.keys()) cfg.headers[k] = hd.getString(k)
                 list.add(cfg)
             }
             list
@@ -155,6 +161,9 @@ object McpClientManager {
                 val ek = JSONObject()
                 c.envKeys.forEach { (k, v) -> ek.put(k, v) }
                 o.put("envKeys", ek)
+                val hd = JSONObject()
+                c.headers.forEach { (k, v) -> hd.put(k, v) }
+                o.put("headers", hd)
                 arr.put(o)
             }
             // LIFECYCLE: the config was the last non-atomic JSON write in this family. A truncated
@@ -194,11 +203,32 @@ object McpClientManager {
      * ("name blank or duplicate") for five different mistakes; every refusal now names the rule that
      * failed so the user can fix it without guessing.
      */
-    fun addServerChecked(context: Context, name: String, command: String): String? {
+    fun addServerChecked(
+        context: Context,
+        name: String,
+        command: String,
+        env: Map<String, String> = emptyMap(),
+        headers: Map<String, String> = emptyMap(),
+    ): String? {
         val list = loadConfig(context)
         McpLifecycle.validateNewServer(name, command, list.map { it.name })?.let { return it }
         val clean = name.trim()
-        list.add(McpServerConfig(clean, command.trim()))
+        val store = SecureTokenStore(context)
+        val envKeys = mutableMapOf<String, String>()
+        for ((varName, value) in env) {
+            if (value.isBlank()) continue
+            val slot = "mcp_" + clean.lowercase().replace(' ', '_') + "_env_" + varName
+            store.setAiKey(slot, value)
+            envKeys[varName] = slot
+        }
+        val headerKeys = mutableMapOf<String, String>()
+        for ((headerName, value) in headers) {
+            if (value.isBlank()) continue
+            val slot = "mcp_" + clean.lowercase().replace(' ', '_') + "_hdr_" + headerName.lowercase()
+            store.setAiKey(slot, value)
+            headerKeys[headerName] = slot
+        }
+        list.add(McpServerConfig(clean, command.trim(), envKeys = envKeys, headers = headerKeys))
         saveConfig(context, list)
         AppOutputLog.log("mcp server added: $clean", CHANNEL)
         return null
@@ -319,7 +349,12 @@ object McpClientManager {
             // or SSE transport instead of a process. Nothing about the local path changes.
             val target = cfg.command.trim()
             s = if (target.startsWith("http://") || target.startsWith("https://")) {
-                McpHttpTransport(cfg.name, target)
+                val hdrs = mutableMapOf<String, String>()
+                for ((headerName, secretKey) in cfg.headers) {
+                    val v = try { SecureTokenStore(context).aiKey(secretKey) } catch (_: Exception) { null }
+                    if (!v.isNullOrBlank()) hdrs[headerName] = v
+                }
+                McpHttpTransport(cfg.name, target, hdrs)
             } else {
                 McpServerSession(cfg.name, cfg.command, env)
             }
@@ -390,7 +425,21 @@ object McpClientManager {
     val lastDiscoveryErrors = androidx.compose.runtime.mutableStateOf(mapOf<String, String>())
 
     /** Force re-discovery (UI Refresh button). Also re-runs the MCP handshake. */
+    /**
+     * 2026-12-19 (owner, "fill up all the gaps"): register the elicitation handler once, before any
+     * server initialises, so the capability is declared honestly. Sampling stays unregistered until
+     * a completion path exists, which is why it is still not declared.
+     */
+    private fun registerServerRequestHandlers() {
+        if (McpServerRequests.elicitation == null) {
+            McpServerRequests.elicitation = { server, message, _ ->
+                McpElicitation.ask(server, message)
+            }
+        }
+    }
+
     suspend fun refreshTools(context: Context) {
+        registerServerRequestHandlers()
         // PG10 (2026-09-27): discovery is process-once but its duration was never
         // reported — startup attribution ended at "MCP: ?". Timed here so the
         // first-chat discovery cost shows up as its own [perf] phase.

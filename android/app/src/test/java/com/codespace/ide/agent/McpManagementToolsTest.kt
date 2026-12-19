@@ -61,7 +61,7 @@ class McpManagementToolsTest {
     @Test
     fun installingReusesThePanelPathRatherThanItsOwnRules() {
         // One validation path, so a name or command the panel refuses cannot be accepted here.
-        assertTrue(tools.contains("McpClientManager.addServerChecked(context, name, command)"))
+        assertTrue(tools.contains("McpClientManager.addServerChecked(context, name, command, env, headers)"))
         assertTrue(tools.contains("McpClientManager.refreshTools(context)"))
     }
 

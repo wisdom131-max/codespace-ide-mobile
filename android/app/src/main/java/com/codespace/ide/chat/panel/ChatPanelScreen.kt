@@ -128,6 +128,10 @@ fun ChatPanelScreen(
             pendingPrompt = pendingPrompt,
             onPromptConsumed = onPromptConsumed,
         )
+        // 2026-12-19 (owner, "fill up all the gaps"): an MCP server that stops to ask the owner
+        // something. It is emitted at the screen root so it is visible whatever the transcript is
+        // doing, and answering it is what the server receives.
+        McpElicitationDialog()
     }
 }
 
