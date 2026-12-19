@@ -101,7 +101,9 @@ class ToolDocBudgetTest {
         // for the three MCP management tools. The test printed 28,631 before the raise, and this
         // note carries that number, as the rule above requires. They are what stops the copilot
         // researching a server it could install, so the growth buys behaviour rather than prose.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 29000)
+        // 2026-12-19 (owner): raised from 29,000 to 31,000 for the eight browser tools, mapped one
+        // per VS Code browser reference name. Measured 30,025 with their descriptions.
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 31000)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

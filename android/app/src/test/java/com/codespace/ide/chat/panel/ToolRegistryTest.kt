@@ -88,10 +88,10 @@ class ToolRegistryTest {
         // + the seven debug tools.
         // 139 on 2026-12-05: memory_history. Both counts are re-derived from the registry, so a
         // future addition fails here instead of shipping a promise the executor cannot keep.
-        assertEquals("every registered tool is listed exactly once", 147, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 155, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 147, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 155, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -372,6 +372,15 @@ class ToolRegistryTest {
             // starts the server; listing takes nothing; removing takes the name it must match.
             "mcp_add_server" to (listOf("name", "command") to emptyList<String>()),
             "mcp_list_servers" to (emptyList<String>() to emptyList<String>()),
+            // 2026-12-19: the browser tools, one argument expectation each.
+            "browser_navigate" to (listOf("url") to emptyList<String>()),
+            "browser_read_page" to (emptyList<String>() to listOf("max_chars")),
+            "browser_click" to (listOf("selector") to emptyList<String>()),
+            "browser_type" to (listOf("selector", "text") to listOf("submit")),
+            "browser_hover" to (listOf("selector") to emptyList<String>()),
+            "browser_back" to (emptyList<String>() to emptyList<String>()),
+            "browser_screenshot" to (emptyList<String>() to emptyList<String>()),
+            "browser_eval_js" to (listOf("code") to emptyList<String>()),
             "mcp_remove_server" to (listOf("name") to emptyList<String>()),
             // 2026-12-18: the terminal pair. Both address a terminal by id and default to the
             // active one, so neither has a required argument.

@@ -276,6 +276,9 @@ You can use multiple tools in sequence. When done, give a final summary.
         // Wave 1 Groups B/C/D (owner approval 2026-11-11).
         "file_stat", "disk_usage", "copy_path",
         "terminal_list", "terminal_kill", "job_status",
+        // 2026-12-19 (owner): the browser tool set, mapped from VS Code's vscode-browser set.
+        "browser_navigate", "browser_read_page", "browser_click", "browser_type",
+        "browser_hover", "browser_back", "browser_screenshot", "browser_eval_js",
         // 2026-12-18 (owner, "make the terminal to the fullest"): reading a terminal and typing
         // into one were the two things VS Code's copilot could do that ours could not.
         "terminal_output", "terminal_send",
@@ -816,6 +819,17 @@ You can use multiple tools in sequence. When done, give a final summary.
                     .render()
                 "terminal_output" -> terminalOutput(args)
                 "terminal_send" -> terminalSend(args)
+                // 2026-12-19 (owner): driving the pane's own browser. Every call lands on the main
+                // thread inside BrowserAgentTools, so the WebView is never touched off-thread.
+                "browser_navigate" -> BrowserAgentTools.navigate(args.optString("url"))
+                "browser_read_page" -> BrowserAgentTools.readPage(args.optInt("max_chars", 6_000))
+                "browser_click" -> BrowserAgentTools.click(args.optString("selector"))
+                "browser_type" -> BrowserAgentTools.type(
+                    args.optString("selector"), args.optString("text"), args.optBoolean("submit", false))
+                "browser_hover" -> BrowserAgentTools.hover(args.optString("selector"))
+                "browser_back" -> BrowserAgentTools.back()
+                "browser_screenshot" -> BrowserAgentTools.screenshot(context)
+                "browser_eval_js" -> BrowserAgentTools.evalJs(args.optString("code"))
                 "job_status" -> DeterministicPoll.run(
                     args.optString("poll"),
                     read = {
