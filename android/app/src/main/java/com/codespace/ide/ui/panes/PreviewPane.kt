@@ -462,6 +462,58 @@ fun PreviewPane(
             // P32-BROWSER: Compact address bar — reduced height, back button, desktop-mode lock icon.
             // heightIn removed (was causing the oversized bar seen in the screenshot); fixed
             // vertical padding of 3.dp gives a tight pill row that doesn't eat panel space.
+            // 2026-12-19 (owner): "you can now implement the multitab". Each chip is a real tab
+            // with its own WebView underneath, so switching keeps that page exactly as it was.
+            val tabsRevisionNow = com.codespace.ide.preview.BrowserSession.tabsRevision
+            val openTabsNow = if (tabsRevisionNow >= 0) com.codespace.ide.preview.BrowserSession.tabs() else emptyList()
+            if (openTabsNow.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Surface)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    openTabsNow.forEach { tab ->
+                        val tabActive = tab.id == com.codespace.ide.preview.BrowserSession.activeTabId
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(if (tabActive) Accent.copy(alpha = 0.28f) else Color(0xFF2A2A2A))
+                                .clickable { com.codespace.ide.preview.BrowserSession.switchTo(tab.id) }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                tab.title.ifBlank { "New tab" }.take(18),
+                                fontSize = 10.sp,
+                                color = if (tabActive) TextPrimary else TextMuted,
+                                maxLines = 1,
+                            )
+                            Text(
+                                "✕",
+                                fontSize = 10.sp,
+                                color = TextMuted,
+                                modifier = Modifier.clickable {
+                                    com.codespace.ide.preview.BrowserSession.closeTab(tab.id)
+                                },
+                            )
+                        }
+                    }
+                    Text(
+                        "+",
+                        fontSize = 13.sp,
+                        color = Accent,
+                        modifier = Modifier
+                            .clickable { com.codespace.ide.preview.BrowserSession.newTab(context) }
+                            .padding(horizontal = 4.dp),
+                    )
+                }
+                HorizontalDivider(color = Border, thickness = 1.dp)
+            }
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -901,7 +953,11 @@ private fun PreviewBody(
             ) com.codespace.ide.preview.LivePreviewServer.getPreviewUrl(activeFilePath) else null
             SvgViewer(content = content, fileName = activeFilePath, onWebView = onWebView, servedBaseUrl = svgServedUrl)
         }
-        PreviewMode.BROWSER   -> BrowserPreview(browserUrl, onWebView = onWebView, onTitle = onTitle, onLoading = onLoading, onCanGoBack = onCanGoBack, sharedWebView = sharedWebView)
+        // 2026-12-19 (owner, multitab): keyed on the active tab, so switching rebinds the
+        // AndroidView to that tab's own WebView instead of reloading the page into one view.
+        PreviewMode.BROWSER   -> key(com.codespace.ide.preview.BrowserSession.activeTabId) {
+            BrowserPreview(browserUrl, onWebView = onWebView, onTitle = onTitle, onLoading = onLoading, onCanGoBack = onCanGoBack, sharedWebView = sharedWebView)
+        }
     }
         // P-B: the console only appears where it means something — a page preview.
         // Browser mode has its own surface and its own story, and is dealt with last.

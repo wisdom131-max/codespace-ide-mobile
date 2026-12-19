@@ -36,10 +36,80 @@ object BrowserSession {
     /** Where a long press landed, for the action sheet. */
     data class Target(val url: String, val isImage: Boolean, val anchorUrl: String?)
 
-    var webView: WebView? = null
+    /**
+     * 2026-12-19 (owner): "you can now implement the multitab".
+     *
+     * A tab owns its own WebView, so history, scroll position, form state and any signed-in page
+     * survive while another tab is in front. [webView] stays a single property on purpose: every
+     * existing caller (the agent tools, downloads, long press, the user-agent switch) keeps asking
+     * for "the browser" and gets the tab that is currently in front, so nothing that worked before
+     * had to learn about tabs.
+     */
+    class Tab(val id: String, val view: WebView) {
+        var title: String by androidx.compose.runtime.mutableStateOf("")
+        var url: String by androidx.compose.runtime.mutableStateOf("")
+    }
+
+    private val openTabs = ArrayList<Tab>()
+    private var tabCounter = 0
+
+    var activeTabId: String? by androidx.compose.runtime.mutableStateOf(null)
         private set
+
+    /** Bumped whenever the tab list or the active tab changes, so the strip recomposes. */
+    var tabsRevision: Int by androidx.compose.runtime.mutableStateOf(0)
+        private set
+
+    val webView: WebView?
+        get() = activeTab()?.view
+
     var desktopMode: Boolean = false
         private set
+
+    fun tabs(): List<Tab> = openTabs.toList()
+
+    fun activeTab(): Tab? = activeTabId?.let { id -> openTabs.firstOrNull { it.id == id } }
+
+    fun newTab(context: Context, url: String? = null): Tab {
+        val created = WebView(context.applicationContext)
+        configure(created, context.applicationContext)
+        val tab = Tab("tab-" + (++tabCounter), created)
+        openTabs.add(tab)
+        activeTabId = tab.id
+        tabsRevision++
+        url?.let { created.loadUrl(it) }
+        return tab
+    }
+
+    fun switchTo(id: String): Boolean {
+        if (openTabs.none { it.id == id }) return false
+        activeTab()?.let { (it.view.parent as? android.view.ViewGroup)?.removeView(it.view) }
+        activeTabId = id
+        tabsRevision++
+        return true
+    }
+
+    fun closeTab(id: String): Boolean {
+        val idx = openTabs.indexOfFirst { it.id == id }
+        if (idx < 0) return false
+        val gone = openTabs.removeAt(idx)
+        (gone.view.parent as? android.view.ViewGroup)?.removeView(gone.view)
+        try { gone.view.destroy() } catch (_: Throwable) {}
+        if (activeTabId == id) {
+            activeTabId = openTabs.getOrNull(idx.coerceAtMost(openTabs.size - 1))?.id
+        }
+        tabsRevision++
+        return true
+    }
+
+    /** Records what a tab is showing; the strip reads it, nothing else changes. */
+    fun noteTitle(view: WebView?, title: String) {
+        openTabs.firstOrNull { it.view === view }?.let { it.title = title; tabsRevision++ }
+    }
+
+    fun noteUrl(view: WebView?, url: String) {
+        openTabs.firstOrNull { it.view === view }?.let { it.url = url; tabsRevision++ }
+    }
 
     /** Set by a long press; the action sheet reads and clears it. */
     var pendingLongPress: Target? by androidx.compose.runtime.mutableStateOf(null)
@@ -97,27 +167,25 @@ object BrowserSession {
     var onDownloadStarted: ((String) -> Unit)? = null
 
     fun attach(context: Context): WebView {
-        webView?.let { existing ->
-            (existing.parent as? android.view.ViewGroup)?.removeView(existing)
-            return existing
+        activeTab()?.let { existing ->
+            (existing.view.parent as? android.view.ViewGroup)?.removeView(existing.view)
+            return existing.view
         }
-        val created = WebView(context.applicationContext)
-        configure(created, context.applicationContext)
-        webView = created
-        return created
+        return newTab(context).view
     }
 
     fun release() {
-        val wv = webView ?: return
-        (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+        activeTab()?.let { (it.view.parent as? android.view.ViewGroup)?.removeView(it.view) }
     }
 
     fun destroy() {
-        webView?.let {
-            (it.parent as? android.view.ViewGroup)?.removeView(it)
-            it.destroy()
+        for (tab in openTabs.toList()) {
+            (tab.view.parent as? android.view.ViewGroup)?.removeView(tab.view)
+            try { tab.view.destroy() } catch (_: Throwable) {}
         }
-        webView = null
+        openTabs.clear()
+        activeTabId = null
+        tabsRevision++
     }
 
     fun applyUserAgent(context: Context, desktop: Boolean) {
@@ -330,6 +398,7 @@ object BrowserSession {
             }
 
             override fun onReceivedTitle(view: WebView?, title: String?) {
+                noteTitle(view, title ?: "")
                 onTitle(title ?: "")
             }
 
