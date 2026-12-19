@@ -241,6 +241,17 @@ class ChatSession internal constructor(
             val a = attempts.current()
             if (a != null) a.job = value else idleJob = value
         }
+
+    /**
+     * H1 (2026-12-19, owner: "the streaming button goes off even though work isn't done").
+     *
+     * The tool round that follows a response is a coroutine of its own and was NOT tracked, so the
+     * 700 ms self-healing sync at the bottom of init saw "no send job, attempt finalised" during
+     * every tool round and flipped the composer back to Send while the turn was still working.
+     * The turn is the unit the owner is watching, so the turn's job is tracked here and the sync
+     * treats an active turn exactly like an active request.
+     */
+    private var turnJob: Job? = null
     /**
      * STAGE 4 (Checkpoint 0.5): when the growing answer was last painted, and how long it was.
      *
@@ -1709,6 +1720,9 @@ class ChatSession internal constructor(
         attempt?.let { it.finished = true; it.watchdog.disarm() }
         attempt?.cancelRequested = true
         (attempt?.job ?: sendJob)?.cancel()
+        // H1: Stop during a tool round used to cancel only the finished request, so the tools kept
+        // running while the composer said idle.
+        turnJob?.cancel()
         // Stop means stopped - but only for the attempt that still owns the screen. When a 429
         // retry is ARMED there is no active collect to notice the cancellation, so streaming would
         // otherwise stay true and the composer would look busy forever.
@@ -2620,7 +2634,15 @@ class ChatSession internal constructor(
      */
     private fun syncStreamingFromAttempts() {
         val current = attempts.current()
-        val nothingRunning = sendJob?.isActive != true && (current == null || current.isFinalized())
+        // H1: an active TOOL ROUND is work in progress. It runs outside sendJob by design (the
+        // request that asked for the tools is already complete), so without this the indicator
+        // dropped to Send for the whole of every tool round. The three inputs are combined in one
+        // tested place (TurnLiveness) so the rule cannot drift again.
+        val nothingRunning = TurnLiveness.nothingRunning(
+            requestActive = sendJob?.isActive == true,
+            turnActive = turnJob?.isActive == true,
+            attemptLive = current != null && !current.isFinalized(),
+        )
         if (nothingRunning && ui.value.streaming) {
             ui.value = ui.value.copy(streaming = false)
             runCatching {
@@ -3192,7 +3214,7 @@ class ChatSession internal constructor(
         // merged into one misleading Files Changed row.
         com.codespace.ide.agent.AgentWriteJournal.beginOperation(conversationId)
         ui.value = ui.value.copy(streaming = true)
-        scope.launch {
+        turnJob = scope.launch {
             // OWNER FIX (2026-11-29): this coroutine sets streaming=true and then executes tools
             // and the continuation. It had no catch of its own, so any throw outside attemptSend was
             // swallowed by the SupervisorJob: the spinner stayed on, no tool ran, and every later
