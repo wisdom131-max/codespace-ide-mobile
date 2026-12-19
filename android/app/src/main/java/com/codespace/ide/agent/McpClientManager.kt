@@ -1220,9 +1220,16 @@ class McpServerSession(
     override fun stop() {
         alive = false
         initialized = false
-        try { process?.destroyForcibly() } catch (_: Exception) {}
+        val dying = process
+        val input = writer
         process = null
         writer = null
+        // T5 (2026-12-19): VS Code's shutdown order - close the transport's input, wait, SIGTERM,
+        // wait, SIGKILL. This used to call destroyForcibly() first and only, so a server never got
+        // to flush or release a lock. Off the calling thread, because stop() is called from the UI.
+        if (dying != null) {
+            com.codespace.ide.terminal.ProcessShutdown.gentlyAsync(dying, closeInput = { input?.close() })
+        }
         AppOutputLog.log("mcp server '$name' stopped", "mcp")
     }
 }
