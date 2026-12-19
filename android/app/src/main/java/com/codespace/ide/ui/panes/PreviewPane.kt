@@ -182,6 +182,10 @@ fun PreviewPane(
     }
     var showGuide by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    // 2026-12-19 (owner): VS Code's browser has find-in-page and a zoom service; this one had
+    // neither. Both are additive: loading, history, downloads and desktop mode are untouched.
+    var findOpen by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
     var pageTitle by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }
@@ -437,10 +441,84 @@ fun PreviewPane(
                 ) {
                     Text("Go", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
                 }
+                // VS Code ships browserSearch.ts and browserZoomService.ts; these two controls are
+                // the same two capabilities in this toolbar, and neither changes how a page loads.
+                Box(
+                    Modifier
+                        .height(24.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (findOpen) Accent.copy(alpha = 0.25f) else Color.Transparent)
+                        .clickable {
+                            findOpen = !findOpen
+                            if (!findOpen) { findQuery = ""; webViewRef?.clearMatches() }
+                        }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Find", fontSize = 10.sp, color = if (findOpen) Accent else TextMuted) }
+                Box(
+                    Modifier
+                        .height(24.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable {
+                            webViewRef?.settings?.let { it.textZoom = (it.textZoom - 10).coerceAtLeast(50) }
+                        }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("A-", fontSize = 10.sp, color = TextMuted) }
+                Box(
+                    Modifier
+                        .height(24.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable {
+                            webViewRef?.settings?.let { it.textZoom = (it.textZoom + 10).coerceAtMost(200) }
+                        }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("A+", fontSize = 10.sp, color = TextMuted) }
             }
         }
 
         HorizontalDivider(color = Border, thickness = 1.dp)
+
+        if (findOpen) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Surface)
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = findQuery,
+                    onValueChange = {
+                        findQuery = it
+                        if (it.isBlank()) webViewRef?.clearMatches() else webViewRef?.findAllAsync(it)
+                    },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = TextPrimary),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier
+                        .height(22.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Accent.copy(alpha = 0.25f))
+                        .clickable { webViewRef?.findNext(true) }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Next", fontSize = 10.sp, color = TextPrimary) }
+                Box(
+                    Modifier
+                        .height(22.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { findOpen = false; findQuery = ""; webViewRef?.clearMatches() }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Close", fontSize = 10.sp, color = TextMuted) }
+            }
+        }
 
         // (Redundant "page title" strip removed 2026-07-06 — it repeated info already visible
         // in the mode tab pill above and the editor tab/filename, adding a dead breadcrumb row
