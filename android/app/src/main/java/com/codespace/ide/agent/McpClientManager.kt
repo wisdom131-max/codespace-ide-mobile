@@ -274,6 +274,13 @@ object McpClientManager {
         val cfg = list.find { it.name == name } ?: return
         cfg.enabled = enabled
         if (!enabled) { stopServer(name); invalidateTools(name) }  // CH10 (P4h)
+        if (enabled) {
+            // D2: turning a server back on is the owner asking for another attempt. The old failure
+            // stayed on the record, so the panel kept the error and discovery kept skipping it.
+            lastDiscoveryErrors.value = lastDiscoveryErrors.value - name
+            discoveryErrorAt.remove(name)
+            ioScope.launch { runCatching { refreshServerTools(context, cfg) } }
+        }
         saveConfig(context, list)
     }
 
@@ -390,6 +397,9 @@ object McpClientManager {
     @Volatile private var warmStarted = false
     private val warmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** D2: one-off work that must outlive the call that started it (a retry after enabling). */
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /**
      * OWNER REPORT (2026-11-24): "you told me you were going to add pinging to the connectors
      * backend you didn't so the server times out". A connector server is started on first use, and
@@ -430,7 +440,7 @@ object McpClientManager {
         if (enabled.isEmpty()) return
         if (discoveryStarted && enabled.all { cfg ->
                 cachedToolsFor(cfg.name).isNotEmpty() ||
-                    lastDiscoveryErrors.value.containsKey(cfg.name)
+                    (lastDiscoveryErrors.value.containsKey(cfg.name) && failureIsFresh(cfg.name))
             }) return
         // P2c: do NOT latch discoveryStarted up front — refreshServerTools sets it
         // only after a server actually handshakes. A REFUSED trust prompt leaves
@@ -445,6 +455,24 @@ object McpClientManager {
      * refresh; empty map = no failures this pass.
      */
     val lastDiscoveryErrors = androidx.compose.runtime.mutableStateOf(mapOf<String, String>())
+
+    /**
+     * D2 (2026-12-19, owner: "the mcp that the copilot installed doesn't work but is installed
+     * because I could see it in the mcp panel").
+     *
+     * A recorded failure was PERMANENT. ensureDiscovered treated "this server has an error" as
+     * "never try again", so fixing the cause (installing the package, fixing the command, adding a
+     * key) changed nothing until the app was restarted, and the panel kept showing a failure for a
+     * server that would now work. A failure is remembered for a short while so one broken server
+     * cannot be retried on every single message, and then it is retried.
+     */
+    private val discoveryErrorAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val discoveryRetryAfterMs = 60_000L
+
+    private fun failureIsFresh(name: String): Boolean {
+        val at = discoveryErrorAt[name] ?: return false
+        return System.currentTimeMillis() - at < discoveryRetryAfterMs
+    }
 
     /** Force re-discovery (UI Refresh button). Also re-runs the MCP handshake. */
     /**
@@ -495,6 +523,7 @@ object McpClientManager {
                     refreshServerTools(context, cfg)
                 } catch (e: Exception) {
                     errs[cfg.name] = e.message ?: "unknown error"
+                    discoveryErrorAt[cfg.name] = System.currentTimeMillis()
                     AppOutputLog.log("mcp server '${cfg.name}' discovery failed: ${e.message}", CHANNEL)
                 }
             }
@@ -990,6 +1019,29 @@ class McpServerSession(
     private var writer: PrintWriter? = null
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
 
+    /**
+     * D1 (2026-12-19, owner: "it always got blocked ... it just marks them as failed").
+     *
+     * Why a server died was thrown away. The reader thread's `finally` invented the sentence "MCP
+     * server '<name>' closed the connection" without ever asking the process how it ended or reading
+     * a word of what it printed. VS Code does the opposite: every stderr line is published as
+     * "[server stderr]" and a dead server is reported as "Process exited with code N".
+     *
+     * These are the last lines the process produced, stdout noise and stderr together, so the
+     * message the model and the owner see can name a real cause instead of a shrug.
+     */
+    private val lastOutput = java.util.Collections.synchronizedList(ArrayList<String>())
+    private val maxOutputLines = 20
+
+    private fun noteOutput(prefix: String, line: String) {
+        if (line.isBlank()) return
+        AppOutputLog.log("[$name] $prefix$line", "mcp")
+        synchronized(lastOutput) {
+            lastOutput.add(prefix + line)
+            while (lastOutput.size > maxOutputLines) lastOutput.removeAt(0)
+        }
+    }
+
     override fun start(context: Context) {
         // Same proot spawn pattern as ProotInstaller.execOnceWithProcess, but
         // long-lived: keep stdin/stdout pipes clean and stderr separate.
@@ -1012,6 +1064,16 @@ class McpServerSession(
         process = p
         writer = PrintWriter(java.io.OutputStreamWriter(p.outputStream, Charsets.UTF_8), true)
         alive = true
+        // D1: stderr had no reader at all. A server that logs to stderr (most do) filled the pipe
+        // and then BLOCKED on its own logging, which looks exactly like a hang. It is read now, and
+        // every line is published the way VS Code publishes it.
+        Thread {
+            runCatching {
+                p.errorStream.bufferedReader(Charsets.UTF_8).forEachLine { line ->
+                    noteOutput("[server stderr] ", line)
+                }
+            }
+        }.apply { isDaemon = true; name = "mcp-stderr-$name"; start() }
 
         Thread {
             try {
@@ -1020,10 +1082,16 @@ class McpServerSession(
             } finally {
                 alive = false
                 initialized = false
-                val err = java.util.concurrent.TimeoutException("MCP server '$name' closed the connection")
+                // D1: ask the process how it ended before describing it. A non-zero code with the
+                // last stderr line is a diagnosis; "closed the connection" is a rumour.
+                val code = runCatching {
+                    if (p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) p.exitValue() else null
+                }.getOrNull()
+                val tail = synchronized(lastOutput) { lastOutput.lastOrNull { it.isNotBlank() } }
+                val err = java.util.concurrent.TimeoutException(McpExitReport.reason(name, code, tail))
                 pending.values.forEach { it.completeExceptionally(err) }
                 pending.clear()
-                AppOutputLog.log("mcp server '$name' exited", "mcp")
+                AppOutputLog.log(McpExitReport.logLine(name, code, tail), "mcp")
             }
         }.apply { isDaemon = true; name = "mcp-$name-out"; start() }
 
@@ -1041,7 +1109,13 @@ class McpServerSession(
     private fun handleLine(line: String) {
         val trimmed = line.trim()
         if (trimmed.isEmpty()) return
-        val obj = try { JSONObject(trimmed) } catch (_: Exception) { return } // startup noise on stdout — ignore
+        // D4: a banner, a warning or a stack trace printed on stdout used to be dropped in
+        // silence, which is how a failed handshake ended up with no cause attached to it. It is
+        // kept as evidence now and published to the Output channel; it is still never parsed.
+        val obj = try { JSONObject(trimmed) } catch (_: Exception) {
+            noteOutput("", trimmed)
+            return
+        }
         val method = obj.optString("method")
         // 2026-12-18 (owner, "mcp to the fullest"): a server-initiated REQUEST carries BOTH an id
         // and a method. This used to fall into the reply branch because of the id, find nothing in
