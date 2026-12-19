@@ -276,6 +276,10 @@ You can use multiple tools in sequence. When done, give a final summary.
         // Wave 1 Groups B/C/D (owner approval 2026-11-11).
         "file_stat", "disk_usage", "copy_path",
         "terminal_list", "terminal_kill", "job_status",
+        // C1 (2026-12-19, owner: "I need to know if my Copilot can create a terminal that can be
+        // visible"). Opening a terminal is a side effect on the owner's screen, so it is listed
+        // here and in ToolEffectIndex like every other tool that changes something.
+        "create_terminal",
         // 2026-12-19 (owner): the browser tool set, mapped from VS Code's vscode-browser set.
         "browser_navigate", "browser_read_page", "browser_click", "browser_type",
         "browser_hover", "browser_back", "browser_screenshot", "browser_eval_js",
@@ -815,6 +819,7 @@ You can use multiple tools in sequence. When done, give a final summary.
                     args.optString("poll"),
                     read = { JobTools.terminalList() },
                 )
+                "create_terminal" -> JobTools.createTerminal()
                 "terminal_kill" -> JobTools.terminalKill(args.optString("id"))
                     .render()
                 "terminal_output" -> terminalOutput(args)

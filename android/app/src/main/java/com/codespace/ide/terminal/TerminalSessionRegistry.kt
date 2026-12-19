@@ -38,11 +38,23 @@ object TerminalSessionRegistry {
     private var writer: ((String, String) -> Boolean)? = null
     private var reader: ((String) -> String?)? = null
 
+    /**
+     * C1 (2026-12-19, owner: "I need to know if my Copilot can create a terminal that can be
+     * visible"). It could list, read, type into and stop terminals, but it could not open one: the
+     * only way a terminal existed was the owner tapping +. VS Code's run_in_terminal opens one. This
+     * hook is the pane's own tab creation, so a terminal the copilot opens is the same kind of
+     * terminal the owner opens, not a second hidden process.
+     */
+    private var creator: ((String?) -> String?)? = null
+
     @Synchronized
     fun publish(
         next: List<Session>,
         write: ((String, String) -> Boolean)? = null,
         read: ((String) -> String?)? = null,
+        // C1: declared BEFORE stop on purpose. stop is the trailing lambda at every existing call
+        // site, so adding a parameter after it would silently re-bind those lambdas to the new one.
+        create: ((String?) -> String?)? = null,
         stop: ((String) -> Boolean)? = null,
     ) {
         sessions.clear()
@@ -50,12 +62,28 @@ object TerminalSessionRegistry {
         if (stop != null) stopper = stop
         if (write != null) writer = write
         if (read != null) reader = read
+        if (create != null) creator = create
     }
+
+    /**
+     * C1: open a visible terminal. Null when no pane can do it (the pane is closed, or the Ubuntu
+     * session is not installed yet), which the caller must report as "not done" rather than guess.
+     */
+    @Synchronized
+    fun create(name: String? = null): String? {
+        val c = creator ?: return null
+        return try { c(name) } catch (_: Exception) { null }
+    }
+
+    /** True when a pane is attached and could open a terminal right now. */
+    @Synchronized
+    fun canCreate(): Boolean = creator != null
 
     @Synchronized
     fun clear() {
         sessions.clear()
         stopper = null
+        creator = null
     }
 
     @Synchronized

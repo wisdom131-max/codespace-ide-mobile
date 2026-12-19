@@ -1257,6 +1257,18 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "create_terminal",
+            displayName = "Opening a terminal",
+            description = "Open a new VISIBLE terminal tab in the app's terminal pane and return its " +
+                "id. Use it when the owner should watch a command run, or when a command needs a real " +
+                "terminal (a REPL, a watch mode, an installer that asks questions). The id works with " +
+                "terminal_send, terminal_output and terminal_kill. It fails when the Ubuntu session " +
+                "is not installed yet: the owner has to open the terminal once first.",
+            schema = OBJ + ",\"properties\":{\"reason\":{\"type\":\"string\",\"description\":\"Why a " +
+                "visible terminal is needed.\"}}}",
+            modes = EXEC_MODES,
+        ),
+        ToolSpec(
             name = "terminal_kill",
             displayName = "Stopping a terminal",
             description = "Stop one of the app's terminal sessions by its id from terminal_list. An id " +

@@ -1119,8 +1119,14 @@ internal fun TerminalPane(
     // a top-level helper so nothing inline is added to this composable body.
     val registryKey = tabs.joinToString("|") { it.id + ":" + it.session.isRunning + ":" + it.session.cwd } +
         "|active=" + activeId
+    // C1 (2026-12-19, owner: "I need to know if my Copilot can create a terminal that can be
+    // visible"). The copilot could list, read, type into and stop terminals but could not OPEN one.
+    // This holder is declared here and filled in further down, because addUbuntuTab is a local
+    // function declared later in this body: a lambda that names it before its declaration does not
+    // compile, and the publisher has to be set up before it can be given the creator.
+    val openTerminalTab = java.util.concurrent.atomic.AtomicReference<(() -> String?)?>(null)
     LaunchedEffect(registryKey) {
-        publishTerminalSessions(tabs, activeId)
+        publishTerminalSessions(tabs, activeId, create = { _ -> openTerminalTab.get()?.invoke() })
     }
     DisposableEffect(Unit) {
         onDispose { com.codespace.ide.terminal.TerminalSessionRegistry.clear() }
@@ -1925,6 +1931,33 @@ internal fun TerminalPane(
                 activeId = id
             }
         }.apply { isDaemon = false; name = "UbuntuSetupThread"; start() }  // non-daemon: survives app backgrounding during extraction
+    }
+
+    /**
+     * C1: what the copilot calls to open a visible terminal. It goes through addUbuntuTab on the
+     * main thread, so the tab is the same kind of tab the + button opens. Null when the Ubuntu
+     * session is not installed: installing is a long operation the owner should see, not something
+     * a tool call starts behind their back.
+     */
+    openTerminalTab.set {
+        if (!ProotInstaller.isInstalled(context)) {
+            null
+        } else {
+            val created = java.util.concurrent.atomic.AtomicReference<String?>(null)
+            val done = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                try {
+                    addUbuntuTab()
+                    created.set(tabs.lastOrNull()?.id)
+                } catch (_: Throwable) {
+                    created.set(null)
+                } finally {
+                    done.countDown()
+                }
+            }
+            done.await(6, java.util.concurrent.TimeUnit.SECONDS)
+            created.get()
+        }
     }
 
     fun addTab() {
@@ -3535,6 +3568,15 @@ private val TAP_URL_REGEX: Regex = Regex(
 private fun publishTerminalSessions(
     tabs: List<TabSession>,
     activeId: String?,
+    /**
+     * C1 (2026-12-19, owner: "I need to know if my Copilot can create a terminal that can be
+     * visible"). The copilot could list, read, type into and stop terminals but could not OPEN one;
+     * the only way a terminal existed was the owner tapping +. The pane passes its own tab creation
+     * in here, so a terminal the copilot opens is the same kind of tab the owner opens: visible, in
+     * the strip, stoppable, and readable by the other terminal tools. Null means "this pane cannot
+     * open one right now", which the tool reports instead of pretending.
+     */
+    create: ((String?) -> String?)? = null,
 ): Unit {
     val now = System.currentTimeMillis()
     val rows = ArrayList<com.codespace.ide.terminal.TerminalSessionRegistry.Session>(tabs.size)
@@ -3579,20 +3621,22 @@ private fun publishTerminalSessions(
                 null
             }
         },
-    ) { id ->
-        val tab = tabs.firstOrNull { it.id == id }
-        if (tab == null) {
-            false
-        } else {
-            try {
-                // Same intentional-teardown labelling as performCloseTab, so the SIGKILL of a
-                // tool-stopped session is never reported as a crash.
-                tab.client.expectedTeardown = true
-                tab.session.finishIfRunning()
-                true
-            } catch (_: Exception) {
+        stop = { id ->
+            val tab = tabs.firstOrNull { it.id == id }
+            if (tab == null) {
                 false
+            } else {
+                try {
+                    // Same intentional-teardown labelling as performCloseTab, so the SIGKILL of a
+                    // tool-stopped session is never reported as a crash.
+                    tab.client.expectedTeardown = true
+                    tab.session.finishIfRunning()
+                    true
+                } catch (_: Exception) {
+                    false
+                }
             }
-        }
-    }
+        },
+        create = create,
+    )
 }

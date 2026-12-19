@@ -19,6 +19,8 @@ object ToolEffectIndex {
         "move_path", "delete_path", "copy_path", "apply_patch", "edit_file",
         // processes and terminals
         "run_command", "run_in_terminal", "terminal_write", "kill_process",
+        // C1: opening a terminal starts a shell, so it is a side effect like the rest.
+        "create_terminal",
         // git
         "git_commit", "git_stash", "git_tag", "git_checkout", "git_branch_create",
         "git_reset", "git_merge", "git_conflict_resolve", "git_checkpoint", "git_restore",

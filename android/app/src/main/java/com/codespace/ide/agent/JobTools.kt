@@ -97,6 +97,29 @@ object JobTools {
         else KillOutcome.Failed(clean, "the terminal pane did not accept the stop (no pane attached, or the shell refused to exit)")
     }
 
+    /**
+     * C1: open a visible terminal for the copilot, the way VS Code's run_in_terminal does.
+     *
+     * The refusal is explicit and names the next step, because a silent null would send the model
+     * looking for a terminal that does not exist.
+     */
+    fun createTerminal(): String {
+        val id = com.codespace.ide.terminal.TerminalSessionRegistry.create("copilot")
+        if (id != null) {
+            return "Opened terminal " + id + ". It is visible in the terminal pane and is the same " +
+                "kind of tab the owner opens. Send input with terminal_send, read it with " +
+                "terminal_output, stop it with terminal_kill."
+        }
+        return if (!com.codespace.ide.terminal.TerminalSessionRegistry.canCreate()) {
+            "NOT opened: no terminal pane is attached. Open the Terminal pane (or ask the owner " +
+                "to), then call again. Do not claim a terminal was opened."
+        } else {
+            "NOT opened: the Ubuntu session is not installed yet, and installing it is the owner's " +
+                "step, not a tool call. Ask the owner to open the Terminal pane once so it installs, " +
+                "then call again."
+        }
+    }
+
     // ── job_status ─────────────────────────────────────────────────────────
 
     /** A job row, unified from the two real sources, so the model reads one shape. */
