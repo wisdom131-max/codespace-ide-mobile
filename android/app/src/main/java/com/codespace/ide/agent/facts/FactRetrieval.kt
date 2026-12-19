@@ -375,7 +375,7 @@ object FactRetrieval {
      * The block as it enters the prompt. Every line carries its own provenance, so the model can
      * say "you told me" versus "I inferred", and an unresolved conflict is visible AS a conflict.
      */
-    fun block(facts: List<Fact>, maxChars: Int = MAX_PROMPT_CHARS): String {
+    fun block(facts: List<Fact>, maxChars: Int = MAX_PROMPT_CHARS, nowMs: Long = 0L): String {
         if (facts.isEmpty() || maxChars <= 0) return ""
         val header = HEADER
         // The header counts against the budget: a block that says "here is what I remember" and then
@@ -384,7 +384,7 @@ object FactRetrieval {
         var used = header.length
         for (f in facts) {
             val scope = if (f.scope == FactScope.PROJECT) "project" else "user"
-            val prov = f.provenanceLine()
+            val prov = f.provenanceLine(nowMs)
             val prefix = "- [" + scope + "/" + f.category.id + "] "
             val suffix = if (prov.isBlank()) "" else " (" + prov + ")"
             val room = maxChars - used - prefix.length - suffix.length - 1
@@ -424,7 +424,7 @@ object FactRetrieval {
         )
         if (picked.isEmpty()) return ""
         FactsStore.markUsed(context, picked.map { it.id })
-        return block(picked, maxChars)
+        return block(picked, maxChars, System.currentTimeMillis())
     }
 
     /** A short, honest summary for the Facts screen header. */

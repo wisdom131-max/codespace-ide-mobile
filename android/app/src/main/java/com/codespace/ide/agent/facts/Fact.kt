@@ -67,9 +67,9 @@ data class Fact(
 
     fun isRetrievable(): Boolean = status != FactStatus.SUPERSEDED && content.isNotBlank()
 
-    /** One line for a prompt: the statement, then what backs it. */
-    fun provenanceLine(): String {
-        val bits = ArrayList<String>(3)
+    /** One line for a prompt: the statement, then what backs it, and WHEN. */
+    fun provenanceLine(nowMs: Long = 0L): String {
+        val bits = ArrayList<String>(4)
         when (source) {
             FactSource.EXPLICIT_USER -> bits.add("you said")
             FactSource.MANUAL -> bits.add("added by user")
@@ -84,7 +84,49 @@ data class Fact(
         }
         if (confidence == FactConfidence.INFERRED && source != FactSource.INFERRED) bits.add("unverified")
         citation?.takeIf { it.isNotBlank() }?.let { bits.add(it) }
+        // C9 (2026-12-19, Wave 4): WHEN it was learned, and whether it may have expired.
+        //
+        // The prompt said "say so if a fact looks out of date" and then gave the model no date to
+        // judge by, so a memory written in October and a memory written this morning read
+        // identically. A fact now carries its own age in plain words, and one old enough to be
+        // wrong says so on its own line - the model does not have to notice.
+        //
+        // A fact with no recorded time says nothing: unknown is not back-filled from "now", which
+        // would make the oldest facts look the newest.
+        ageLine(nowMs)?.let { bits.add(it) }
         return if (bits.isEmpty()) "" else bits.joinToString(", ")
+    }
+
+    /**
+     * C9: "as of 16 Dec 2026 (3 days ago)", plus "may be out of date" once it is old enough that
+     * acting on it without checking would be careless. Null when the fact has no time.
+     */
+    fun ageLine(nowMs: Long = 0L): String? {
+        val then = if (updatedAt > 0L) updatedAt else createdAt
+        if (then <= 0L || nowMs <= 0L) return null
+        val age = nowMs - then
+        if (age < 0L) return null
+        val days = age / 86_400_000L
+        val when0 = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.US)
+            .format(java.util.Date(then))
+        val howOld = when {
+            days < 1L -> "today"
+            days == 1L -> "yesterday"
+            days < 30L -> days.toString() + " days ago"
+            days < 365L -> (days / 30L).toString() + " months ago"
+            else -> (days / 365L).toString() + " years ago"
+        }
+        val base = "as of " + when0 + " (" + howOld + ")"
+        return if (days >= STALE_AFTER_DAYS) base + ", may be out of date" else base
+    }
+
+    companion object {
+        /**
+         * C9: how old a fact must be before the prompt warns about it. Sixty days is long enough
+         * that a project's layout, a plan or a version can have changed underneath it, and short
+         * enough that the warning still means something when it appears.
+         */
+        const val STALE_AFTER_DAYS = 60L
     }
 }
 
