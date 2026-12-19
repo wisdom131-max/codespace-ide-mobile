@@ -1707,6 +1707,20 @@ class ChatSession internal constructor(
     }
 
     /**
+     * G3 (2026-12-19): every reply row that was still growing stops growing, and says so.
+     *
+     * Used where a turn ends without its own terms (Stop, provider failure, session switch). The
+     * text is never touched: a half answer is evidence. Only cursorOn and interrupted change, so the
+     * reader is told the reply stopped instead of watching a cursor blink on a dead stream.
+     */
+    private fun settleOpenReplies(rows: List<ChatRowModel>): List<ChatRowModel> =
+        rows.map { row ->
+            if (row is ChatRowModel.AssistantStream && row.cursorOn)
+                row.copy(cursorOn = false, interrupted = true)
+            else row
+        }
+
+    /**
      * The coordinator's only entry point for stopping an attempt - the single writer.
      *
      * Every write the old cancel() did now happens here, in queue order, and the indicator is
@@ -1735,6 +1749,8 @@ class ChatSession internal constructor(
         // otherwise stay true and the composer would look busy forever.
         if (attempt == null || attempts.current() === attempt) {
             if (ui.value.streaming) {
+                // A cancelled partial keeps its cursor on purpose: ChatSessionMappingTest pins it,
+                // and Stop is the owner's own decision, so the row is left exactly as it was.
                 ui.value = ui.value.copy(streaming = false)
                 recordTurnTrace(com.codespace.ide.engine.FinishReason.CANCELLED.name)
             }
@@ -2673,6 +2689,20 @@ class ChatSession internal constructor(
     private fun performEndStream(gen: Int) {
         val attempt = attempts.of(gen)
         attempt?.let { it.finished = true; it.watchdog.disarm() }
+        // G3 (2026-12-19): a turn that FAILED or was cut off left its reply row blinking with no
+        // marker, so a dead stream looked like it was still arriving. Those two verdicts settle the
+        // row: cursor off, "cut off" said under the text, which is what a reopened transcript
+        // already shows for the same reply. Stop is deliberately NOT included - a cancelled partial
+        // keeps its live cursor, which ChatSessionMappingTest pins.
+        if (lastFinish == com.codespace.ide.engine.FinishReason.FAILED ||
+            lastFinish == com.codespace.ide.engine.FinishReason.INTERRUPTED
+        ) {
+            runCatching {
+                val rows = ui.value.rows
+                val settled = settleOpenReplies(rows)
+                if (settled != rows) ui.value = ui.value.copy(rows = settled)
+            }
+        }
         // OWNER FIX (2026-11-28): the indicator used to be cleared only AFTER the exactly-once
         // claim. A tool round reuses the send's generation, so its continuation reached a claim
         // that was already taken and returned before clearing: the spinner stayed on for the rest
@@ -2743,9 +2773,13 @@ class ChatSession internal constructor(
                     lastPublishLen = text.length
                     val st = ui.value
                     val rowsNow = st.rows
-                    val rows = if (rowsNow.lastOrNull() is ChatRowModel.AssistantStream)
-                        rowsNow.dropLast(1) + listOf(ChatRowModel.AssistantStream(text, true, replyId = replyId))
-                    else rowsNow + listOf(ChatRowModel.AssistantStream(text, true, replyId = replyId))
+                    // G2 (2026-12-19, owner: "duplicate replies ... it has become rampant").
+                    // The growing row was updated only when it happened to be the LAST row. Anything
+                    // appended after it (a tool card, a notice, a sources row) made the next chunk
+                    // append a SECOND answer row, which is one turn showing two bubbles. The row is
+                    // now found by its replyId wherever it sits, so it grows in place. PROGRESS rows
+                    // are excluded: that narration is work and lives in the tree, never here.
+                    val rows = ReplyRowPlacement.extend(rowsNow, text, replyId)
                     ui.value = st.copy(rows = rows,
                         firstDeltaMs = if (st.firstDeltaMs == 0L) nowMs else st.firstDeltaMs)
                 }
