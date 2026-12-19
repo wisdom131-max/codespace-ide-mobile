@@ -32,11 +32,33 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal object BackgroundCommands {
 
-    /** How long a caller waits inline before being handed a handle. */
-    const val INLINE_WAIT_MS = 20_000L
+    /**
+     * B1 (2026-12-19, owner: "I don't want any limits for mine"): how long the command may be SILENT
+     * before the caller stops waiting on it.
+     *
+     * This replaces a flat 20-second cap. The old rule cut off a chatty build at 20s even though it
+     * was clearly working, and it also kept waiting on a command that had gone quiet and would never
+     * print again. Silence is the only honest signal that the caller should stop waiting: a command
+     * that keeps producing output keeps the turn waiting, for as long as it takes, with no ceiling.
+     *
+     * The command itself is never stopped, and the model is told so, with the exit code to follow
+     * (CommandNotifications).
+     */
+    const val IDLE_SILENCE_MS = 10_000L
+
+    /** How often the wait looks at the run. Small enough that a completion is noticed at once. */
+    private const val POLL_MS = 250L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val running = ConcurrentHashMap<Long, Deferred<String>>()
+
+    /**
+     * B1: a counter of output events per run, bumped on every line the command prints. The wait reads
+     * it to tell "still working" from "gone quiet" without touching the output itself.
+     */
+    private val outputPulse = ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicLong>()
+
+    fun outputVersion(runId: Long): Long = outputPulse[runId]?.get() ?: 0L
 
     /** B5: the live process per run, so a stop can reach the process and not just the coroutine. */
     private val processes = ConcurrentHashMap<Long, Process>()
@@ -63,6 +85,8 @@ internal object BackgroundCommands {
                     maxLines = 2000,
                     logTag = "agent-run",
                     onProcess = { p -> processes[runId] = p },
+                    onLine = { outputPulse.getOrPut(runId) { java.util.concurrent.atomic.AtomicLong() }
+                        .incrementAndGet() },
                 )
                 val out = com.codespace.ide.terminal.ProotInstaller.renderResult(command, result, 0L)
                 // B3/B4: the exit code reaches the feed, and a non-zero exit is FAILED, not DONE.
@@ -103,10 +127,43 @@ internal object BackgroundCommands {
             } finally {
                 running.remove(runId)
                 processes.remove(runId)
+                outputPulse.remove(runId)
             }
         }
         running[runId] = job
         return job
+    }
+
+    /**
+     * B1: wait for the run without a ceiling.
+     *
+     * Returns the result when the command finishes, or null when it has been silent for
+     * [IDLE_SILENCE_MS] and the caller should hand back a handle. There is deliberately no total
+     * limit: a long build that keeps printing is work in progress, not a timeout, and cutting it off
+     * was the complaint. VS Code's runInTerminalTool also has no timeout and hands off on silence
+     * (src/vs/workbench/contrib/terminalContrib/chatAgentTools/browser/tools/runInTerminalTool.ts);
+     * its idle window is shorter and measured on the terminal's own output, ours is a 10s pulse.
+     */
+    suspend fun awaitOrHandOff(job: Deferred<String>, runId: Long): String? {
+        var lastSeen = outputVersion(runId)
+        var quietSince = System.currentTimeMillis()
+        while (true) {
+            if (job.isCompleted) {
+                return runCatching { job.await() }.getOrElse { "" }
+            }
+            // Race the completion against the poll, so a finish is noticed at once.
+            kotlinx.coroutines.withTimeoutOrNull(POLL_MS) {
+                runCatching { job.await() }.getOrNull()
+            }?.let { return it }
+            val now = System.currentTimeMillis()
+            val v = outputVersion(runId)
+            if (v != lastSeen) {
+                lastSeen = v
+                quietSince = now
+            } else if (now - quietSince >= IDLE_SILENCE_MS) {
+                return null
+            }
+        }
     }
 
     /** True while the command handed out under this run id is still executing. */

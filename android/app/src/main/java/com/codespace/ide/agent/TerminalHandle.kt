@@ -10,13 +10,17 @@ package com.codespace.ide.agent
 internal object TerminalHandle {
 
     fun stillRunning(handle: String): String =
-        "Still running after " + (BackgroundCommands.INLINE_WAIT_MS / 1000) + "s. Nothing has failed " +
+        "Still running and has printed nothing for " + (BackgroundCommands.IDLE_SILENCE_MS / 1000) +
+            "s, so I stopped waiting on it. Nothing has failed " +
             "and the command was NOT stopped. You will be told when it finishes and with what exit " +
             "code, so do not poll in a loop: terminal_list is there if you need the output so far " +
             "(it is the newest run). Stop THAT RUN with terminal_kill using id " + handle + ". This " +
             "stops the run, not the terminal: never kill a terminal to stop a command. Do not start " +
             "it again."
 
-    /** True when a caller should hand back a handle rather than wait any longer. */
-    fun shouldHandOff(waitedMs: Long): Boolean = waitedMs >= BackgroundCommands.INLINE_WAIT_MS
+    /**
+     * B1: true when the run has been silent long enough to hand back a handle. There is no total
+     * wait any more, so this takes silence, not elapsed time.
+     */
+    fun shouldHandOff(silentMs: Long): Boolean = silentMs >= BackgroundCommands.IDLE_SILENCE_MS
 }

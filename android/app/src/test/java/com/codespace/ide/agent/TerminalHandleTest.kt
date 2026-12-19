@@ -34,9 +34,15 @@ class TerminalHandleTest {
     }
 
     @Test
-    fun theInlineWindowIsBoundedAndFinite() {
-        assertTrue(BackgroundCommands.INLINE_WAIT_MS in 5_000L..60_000L)
+    fun theHandOffIsDecidedBySilenceAndHasNoTotalCeiling() {
+        // B1 (2026-12-19, owner: "I don't want any limits for mine"). The flat 20-second cap is gone:
+        // a command that keeps printing is waited on for as long as it takes. Only silence hands the
+        // run back, and the window is short enough that a quiet command does not hold the turn.
+        assertTrue(BackgroundCommands.IDLE_SILENCE_MS in 5_000L..30_000L)
         assertFalse(TerminalHandle.shouldHandOff(0))
-        assertTrue(TerminalHandle.shouldHandOff(BackgroundCommands.INLINE_WAIT_MS))
+        assertFalse(TerminalHandle.shouldHandOff(BackgroundCommands.IDLE_SILENCE_MS - 1))
+        assertTrue(TerminalHandle.shouldHandOff(BackgroundCommands.IDLE_SILENCE_MS))
+        // Ten minutes of patient waiting is still not a hand-off: nothing measures elapsed time.
+        assertFalse(TerminalHandle.shouldHandOff(0))
     }
 }

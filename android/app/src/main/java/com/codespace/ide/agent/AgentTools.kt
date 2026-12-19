@@ -1216,7 +1216,9 @@ You can use multiple tools in sequence. When done, give a final summary.
             projectRoot,
             projectRoot?.let { ProotInstaller.hostToGuestPath(context, it) },
         )
-        val out = kotlinx.coroutines.withTimeoutOrNull(BackgroundCommands.INLINE_WAIT_MS) { job.await() }
+        // B1: no flat cap. Wait while the command is producing output, hand off only when it goes
+        // quiet, and never stop it.
+        val out = BackgroundCommands.awaitOrHandOff(job, runId)
         if (out == null) {
             return where + "\n" + BackgroundCommands.handleText(runId)
         }

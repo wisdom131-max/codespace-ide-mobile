@@ -59,7 +59,9 @@ internal object ToolRegistry {
                 "cannot do, in the Ubuntu session. Prefer read_file, write_file or list_files when " +
                 "one of them does the job. Returns the combined output, the exit code when the " +
                 "command exited non-zero, and the directory it ran in. A command that is still " +
-                "running after 20s comes back with a run id to poll or stop; it has NOT failed. " +
+                "goes quiet for 10s comes back with a run id and a notification when it finishes; " +
+                "it has NOT failed and it was NOT stopped. A command that keeps printing keeps " +
+                "waiting, for as long as it takes. " +
                 "Changes nothing outside the project.",
             schema = OBJ + ",\"required\":[\"command\"],\"properties\":{" +
                 // OWNER ITEM (2026-12-04): it runs inside the Ubuntu session, not on the Android
