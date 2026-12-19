@@ -55,6 +55,14 @@ object McpClientManager {
         // an Authorization header. Names live in the config, values live in SecureTokenStore, so
         // the config file never holds a secret.
         val headers: MutableMap<String, String> = mutableMapOf(),
+        /**
+         * 2026-12-19 (owner): VS Code keeps TWO sampling permissions per server and so do we.
+         * null means never asked; true and false are answers the owner gave and we must not
+         * re-ask. A No is as durable as a Yes.
+         */
+        var samplingDuringChat: Boolean? = null,
+        var samplingOutsideChat: Boolean? = null,
+        val samplingModels: MutableList<String> = mutableListOf(),
     )
 
     data class ExternalTool(
@@ -140,6 +148,15 @@ object McpClientManager {
                 if (ek != null) for (k in ek.keys()) cfg.envKeys[k] = ek.getString(k)
                 val hd = o.optJSONObject("headers")
                 if (hd != null) for (k in hd.keys()) cfg.headers[k] = hd.getString(k)
+                if (o.has("samplingDuringChat") && !o.isNull("samplingDuringChat")) {
+                    cfg.samplingDuringChat = o.getBoolean("samplingDuringChat")
+                }
+                if (o.has("samplingOutsideChat") && !o.isNull("samplingOutsideChat")) {
+                    cfg.samplingOutsideChat = o.getBoolean("samplingOutsideChat")
+                }
+                o.optJSONArray("samplingModels")?.let { arr ->
+                    for (i in 0 until arr.length()) cfg.samplingModels.add(arr.optString(i))
+                }
                 list.add(cfg)
             }
             list
@@ -164,6 +181,11 @@ object McpClientManager {
                 val hd = JSONObject()
                 c.headers.forEach { (k, v) -> hd.put(k, v) }
                 o.put("headers", hd)
+                c.samplingDuringChat?.let { o.put("samplingDuringChat", it) }
+                c.samplingOutsideChat?.let { o.put("samplingOutsideChat", it) }
+                val sm = JSONArray()
+                c.samplingModels.forEach { sm.put(it) }
+                o.put("samplingModels", sm)
                 arr.put(o)
             }
             // LIFECYCLE: the config was the last non-atomic JSON write in this family. A truncated
@@ -430,16 +452,37 @@ object McpClientManager {
      * server initialises, so the capability is declared honestly. Sampling stays unregistered until
      * a completion path exists, which is why it is still not declared.
      */
-    private fun registerServerRequestHandlers() {
+    private fun registerServerRequestHandlers(context: Context) {
         if (McpServerRequests.elicitation == null) {
             McpServerRequests.elicitation = { server, message, _ ->
                 McpElicitation.ask(server, message)
             }
         }
+        // 2026-12-19 (owner): sampling, answered the way VS Code answers it. The stored answer is
+        // read fresh on every request so "Always" and "Never" take effect without a reconnect.
+        if (McpServerRequests.sampling == null) {
+            McpSampling.persist = { server, duringChat, allowed ->
+                val list = loadConfig(context)
+                val cfg = list.firstOrNull { it.name == server }
+                if (cfg != null) {
+                    if (duringChat) cfg.samplingDuringChat = allowed else cfg.samplingOutsideChat = allowed
+                    saveConfig(context, list)
+                }
+            }
+            McpServerRequests.sampling = { server, params ->
+                val cfg = loadConfig(context).firstOrNull { it.name == server }
+                val stored = if (McpSampling.inChatTurn) {
+                    cfg?.samplingDuringChat
+                } else {
+                    cfg?.samplingOutsideChat
+                }
+                McpSampling.run(server, params, stored)
+            }
+        }
     }
 
     suspend fun refreshTools(context: Context) {
-        registerServerRequestHandlers()
+        registerServerRequestHandlers(context)
         // PG10 (2026-09-27): discovery is process-once but its duration was never
         // reported — startup attribution ended at "MCP: ?". Timed here so the
         // first-chat discovery cost shows up as its own [perf] phase.

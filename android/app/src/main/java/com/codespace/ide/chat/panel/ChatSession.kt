@@ -1428,6 +1428,26 @@ class ChatSession internal constructor(
         // in that window had nothing to cancel.
         val attemptJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
+                // 2026-12-19 (owner): MCP sampling runs on the owner's own provider, the way VS
+                // Code's sampling service does. Registered per send because cfg carries the
+                // provider, base URL, key slot and model that are current RIGHT NOW, and a
+                // sampling request must use those rather than whatever was selected at startup.
+                com.codespace.ide.agent.McpSampling.isChatTurn = { ui.value.streaming }
+                com.codespace.ide.agent.McpSampling.currentModel = { selection.value.modelId }
+                com.codespace.ide.agent.McpSampling.complete = { system, user, modelId ->
+                    val sampleCfg = cfg.copy(
+                        modelId = modelId,
+                        systemInstruction = system,
+                        volatileSystemTail = "",
+                        toolDeclarations = emptyList(),
+                        toolsOffered = 0,
+                    )
+                    val out = StringBuilder()
+                    engine.send(user, emptyList(), sampleCfg).collect { ev ->
+                        if (ev is com.codespace.ide.engine.EngineEvent.Delta) out.append(ev.text)
+                    }
+                    out.toString()
+                }
                 engine.send(userText, attachments, cfg).collect { ev -> onEvent(ev, cfg, slotName, userText, attachments, confirmOverBudget, gen) }
                 // A turn that ran to completion has no position to resume, so the checkpoint is
                 // cleared. That leaves exactly one kind of checkpoint on disk: one written by a

@@ -132,6 +132,8 @@ fun ChatPanelScreen(
         // something. It is emitted at the screen root so it is visible whatever the transcript is
         // doing, and answering it is what the server receives.
         McpElicitationDialog()
+        // 2026-12-19 (owner): the four-answer sampling prompt, VS Code's own question and options.
+        McpSamplingDialog()
     }
 }
 
