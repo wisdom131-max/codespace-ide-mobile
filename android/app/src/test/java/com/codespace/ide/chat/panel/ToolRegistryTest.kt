@@ -92,10 +92,12 @@ class ToolRegistryTest {
         // 148 on 2026-12-19: the eight browser_* tools left the registry with the browser itself,
         // which the owner removed to rebuild its UI. They come back with the new browser; the
         // archived copies and the exact tool specs are in vn-code-archive/browser-removed-2026-12-19.
-        assertEquals("every registered tool is listed exactly once", 148, ToolRegistry.names().size)
+        // 150 on 2026-12-19 (Wave 3): terminal_focus and terminal_rename, so the copilot can select
+        // the terminal it is running in and name it something the owner recognises.
+        assertEquals("every registered tool is listed exactly once", 150, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 148, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 150, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -247,6 +249,8 @@ class ToolRegistryTest {
             "copy_path" to (listOf("from", "to") to emptyList<String>()),
             "terminal_list" to (emptyList<String>() to emptyList<String>()),
             "terminal_kill" to (listOf("id") to emptyList<String>()),
+            "terminal_focus" to (listOf("id") to emptyList<String>()),
+            "terminal_rename" to (listOf("id", "name") to emptyList<String>()),
             // C1 (2026-12-19): opening a terminal. Its only argument is a reason, which the
             // executor does not read; the tool itself is the effect.
             "create_terminal" to (emptyList<String>() to listOf("reason")),

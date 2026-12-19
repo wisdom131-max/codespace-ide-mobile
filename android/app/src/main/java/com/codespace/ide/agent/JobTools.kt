@@ -70,6 +70,52 @@ object JobTools {
      * Only an id the pane published can be stopped. `stop()` returns false for an unknown id, so
      * this is the one place a kill is decided - never a raw pid, never a name match.
      */
+    /**
+     * T2 (2026-12-19, Wave 3): select a terminal by id.
+     *
+     * A false answer is reported as "not done", never as success: no pane attached, an id the app
+     * did not start, and a pane that refused all read the same to the model, and all mean the same
+     * thing - the owner is not looking at that terminal.
+     */
+    fun terminalFocus(id: String): String {
+        val clean = id.trim()
+        if (clean.isEmpty()) {
+            val known = com.codespace.ide.terminal.TerminalSessionRegistry.list().map { it.id }
+            return "NOT selected: no terminal id was given. Known ids: " + known.joinToString(", ") +
+                ". Call again with one of them."
+        }
+        if (com.codespace.ide.terminal.TerminalSessionRegistry.find(clean) == null) {
+            val known = com.codespace.ide.terminal.TerminalSessionRegistry.list().map { it.id }
+            return "NOT selected: no terminal " + clean + " exists. Known ids: " +
+                known.joinToString(", ") + "."
+        }
+        return if (com.codespace.ide.terminal.TerminalSessionRegistry.focus(clean)) {
+            "Selected terminal " + clean + ". It is now the front tab."
+        } else {
+            "NOT selected: the terminal pane is not attached, so nothing can be brought to the " +
+                "front. Do not claim the owner is looking at it."
+        }
+    }
+
+    /** T2: rename a terminal by id, through the pane's own rename so it persists like a manual one. */
+    fun terminalRename(id: String, name: String): String {
+        val clean = id.trim()
+        val wanted = name.trim()
+        if (clean.isEmpty() || wanted.isEmpty()) {
+            return "NOT renamed: both id and name are required. Use terminal_list for the id."
+        }
+        if (com.codespace.ide.terminal.TerminalSessionRegistry.find(clean) == null) {
+            val known = com.codespace.ide.terminal.TerminalSessionRegistry.list().map { it.id }
+            return "NOT renamed: no terminal " + clean + " exists. Known ids: " +
+                known.joinToString(", ") + "."
+        }
+        return if (com.codespace.ide.terminal.TerminalSessionRegistry.rename(clean, wanted)) {
+            "Renamed terminal " + clean + " to \"" + wanted + "\"."
+        } else {
+            "NOT renamed: the terminal pane is not attached, so the name was not changed."
+        }
+    }
+
     fun terminalKill(id: String): KillOutcome {
         val clean = id.trim()
         if (clean.isEmpty()) {

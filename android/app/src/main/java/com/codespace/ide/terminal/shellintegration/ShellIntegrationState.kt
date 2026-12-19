@@ -252,6 +252,16 @@ class ShellIntegrationState internal constructor(
     val lastCommandExitCode: Int? get() = lastExitCode
     fun recentCommands(limit: Int = MAX_RECORDS): List<CommandRecord> = synchronized(this) { records.toList().takeLast(limit) }
 
+    /**
+     * T3 (2026-12-19): is this shell waiting for input, with our integration proven?
+     *
+     * Typing into a terminal that is mid-command would splice two commands into one, so this is the
+     * gate for the copilot's commands. It requires BOTH the prompt phase and a prompt mark actually
+     * seen: a session that never emitted one has not proven it runs our shell init, and its exit
+     * codes would be whatever the program happened to print.
+     */
+    fun isAtPrompt(): Boolean = synchronized(this) { promptStartSeen && phase == Phase.PROMPT }
+
     private fun log(msg: String) {
         val line = "[633] #$sessionId $msg"
         val sink = logSink

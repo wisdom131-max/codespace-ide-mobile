@@ -1117,16 +1117,26 @@ internal fun TerminalPane(
     // id, whether its shell is running, its cwd and pid - and the stopper is the same teardown a
     // tab close uses (expectedTeardown, then finishIfRunning), minus removing the row. Extracted to
     // a top-level helper so nothing inline is added to this composable body.
-    val registryKey = tabs.joinToString("|") { it.id + ":" + it.session.isRunning + ":" + it.session.cwd } +
-        "|active=" + activeId
+    val registryKey = tabs.joinToString("|") {
+        it.id + ":" + it.name + ":" + it.session.isRunning + ":" + it.session.cwd
+    } + "|active=" + activeId
     // C1 (2026-12-19, owner: "I need to know if my Copilot can create a terminal that can be
     // visible"). The copilot could list, read, type into and stop terminals but could not OPEN one.
     // This holder is declared here and filled in further down, because addUbuntuTab is a local
     // function declared later in this body: a lambda that names it before its declaration does not
     // compile, and the publisher has to be set up before it can be given the creator.
     val openTerminalTab = java.util.concurrent.atomic.AtomicReference<(() -> String?)?>(null)
+    // T2 (2026-12-19, Wave 3): select and rename by id, filled in further down for the same reason
+    // the creator is: renameTab is a local function declared later in this body.
+    val focusTerminalTab = java.util.concurrent.atomic.AtomicReference<((String) -> Boolean)?>(null)
+    val renameTerminalTab = java.util.concurrent.atomic.AtomicReference<((String, String) -> Boolean)?>(null)
     LaunchedEffect(registryKey) {
-        publishTerminalSessions(tabs, activeId, create = { _ -> openTerminalTab.get()?.invoke() })
+        publishTerminalSessions(
+            tabs, activeId,
+            create = { _ -> openTerminalTab.get()?.invoke() },
+            focus = { id -> focusTerminalTab.get()?.invoke(id) ?: false },
+            rename = { id, name -> renameTerminalTab.get()?.invoke(id, name) ?: false },
+        )
     }
     DisposableEffect(Unit) {
         onDispose { com.codespace.ide.terminal.TerminalSessionRegistry.clear() }
@@ -1286,6 +1296,40 @@ internal fun TerminalPane(
             // process death (no tab switch to trigger the activeId flow) was
             // silently lost before this line.
             persistTabs()
+        }
+    }
+
+    // T2 (2026-12-19, Wave 3): select and rename by id, for the copilot.
+    //
+    // Both hop to the main thread, because they touch Compose state and a tool call arrives on a
+    // background coroutine. The wait is bounded: a hook that never answers must not hang a tool, and
+    // a false answer is reported as "not done" rather than assumed.
+    focusTerminalTab.set { id ->
+        if (tabs.none { it.id == id }) {
+            false
+        } else {
+            val ok = java.util.concurrent.atomic.AtomicBoolean(false)
+            val latch = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                runCatching { activeId = id; ok.set(true) }
+                latch.countDown()
+            }
+            runCatching { latch.await(2, java.util.concurrent.TimeUnit.SECONDS) }
+            ok.get()
+        }
+    }
+    renameTerminalTab.set { id, name ->
+        if (tabs.none { it.id == id } || name.isBlank()) {
+            false
+        } else {
+            val ok = java.util.concurrent.atomic.AtomicBoolean(false)
+            val latch = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                runCatching { renameTab(id, name); ok.set(true) }
+                latch.countDown()
+            }
+            runCatching { latch.await(2, java.util.concurrent.TimeUnit.SECONDS) }
+            ok.get()
         }
     }
 
@@ -3577,6 +3621,10 @@ private fun publishTerminalSessions(
      * open one right now", which the tool reports instead of pretending.
      */
     create: ((String?) -> String?)? = null,
+    /** T2: select a tab by id. Supplied by the pane so a tool selects the tab the owner sees. */
+    focus: ((String) -> Boolean)? = null,
+    /** T2: rename a tab by id, through the pane's own rename so it persists like a manual rename. */
+    rename: ((String, String) -> Boolean)? = null,
 ): Unit {
     val now = System.currentTimeMillis()
     val rows = ArrayList<com.codespace.ide.terminal.TerminalSessionRegistry.Session>(tabs.size)
@@ -3638,5 +3686,10 @@ private fun publishTerminalSessions(
             }
         },
         create = create,
+        // T1: the live session behind the row, so a command can be run IN this terminal and its
+        // shell integration (exit code, working directory) is readable.
+        session = { id -> tabs.firstOrNull { it.id == id }?.session },
+        focus = focus,
+        rename = rename,
     )
 }

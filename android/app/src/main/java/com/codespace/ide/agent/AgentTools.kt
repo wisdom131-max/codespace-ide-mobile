@@ -283,6 +283,8 @@ You can use multiple tools in sequence. When done, give a final summary.
         // 2026-12-18 (owner, "make the terminal to the fullest"): reading a terminal and typing
         // into one were the two things VS Code's copilot could do that ours could not.
         "terminal_output", "terminal_send",
+        // T2 (2026-12-19, Wave 3): select and rename a terminal by id.
+        "terminal_focus", "terminal_rename",
         "coverage_read", "entity_schema_read", "memory_search", "search_history",
         "recall_context", "search_conversation", "update_identity", "delegate", "stop_subagents", "recall_output", "session_log",
         // 2026-12-05: the two additions this stage made. Both are advertised in every mode, so both
@@ -819,6 +821,9 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "create_terminal" -> JobTools.createTerminal()
                 "terminal_kill" -> JobTools.terminalKill(args.optString("id"))
                     .render()
+                // T2 (2026-12-19, Wave 3): select and rename by id.
+                "terminal_focus" -> JobTools.terminalFocus(args.optString("id"))
+                "terminal_rename" -> JobTools.terminalRename(args.optString("id"), args.optString("name"))
                 "terminal_output" -> terminalOutput(args)
                 "terminal_send" -> terminalSend(args)
                 "job_status" -> DeterministicPoll.run(
@@ -1164,6 +1169,25 @@ You can use multiple tools in sequence. When done, give a final summary.
     // host ProcessBuilder this used to call never had those binaries on PATH). workdir, if
     // given, must be a guest-side path (e.g. "/root/myproject"), not a host Android path.
     private suspend fun runCommand(command: String, workdir: String?, context: Context): String {
+        // T3 (2026-12-19, Wave 3): run it in the terminal the owner can see.
+        //
+        // VS Code's run_in_terminal sends the command into a real terminal and takes the exit code
+        // and working directory from the shell's own marks. Until now this app always started a
+        // separate headless shell, so the owner could watch a terminal sitting at a prompt while a
+        // build was supposedly running somewhere else. A visible terminal that is AT A PROMPT and
+        // has proven it runs our shell integration now takes the command instead.
+        //
+        // Only when no workdir was asked for: an explicit directory is a request for that directory,
+        // and the headless runner honours it exactly. The result says which path ran, so the model
+        // is never guessing where its command went.
+        if (workdir == null) {
+            val live = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.codespace.ide.terminal.TerminalRun.run(command)
+                }
+            }.getOrNull()
+            if (live != null) return terminalRunText(context, command, live)
+        }
         // C-4 (audit #2854): the chat panel advertises HOST project roots, so the
         // model passes host paths as workdir — but execOnce runs inside the proot
         // GUEST, where the host path fails the `[-d workdir]` guard SILENTLY and the
@@ -1215,6 +1239,44 @@ You can use multiple tools in sequence. When done, give a final summary.
         val triage = FailureTriage.explain(out)
         val tail = if (triage == null) "" else "\n\n" + triage
         return where + "\n" + truncMark(out, 16000) + tail  // CH06 (P4h): marked, not silent
+    }
+
+    /**
+     * T3/T4: what the model is told after a command ran in the visible terminal.
+     *
+     * Same shape as the headless result - where it ran, what it printed, how it ended - because the
+     * model should not have to know which runner was used. The difference is stated in words: the
+     * exit code came from the shell, and the terminal keeps the output, so a run that was handed back
+     * is still readable with terminal_output rather than lost.
+     */
+    private fun terminalRunText(
+        context: Context,
+        command: String,
+        r: com.codespace.ide.terminal.TerminalRun.Result,
+    ): String {
+        val projectRoot = runCatching {
+            com.codespace.ide.security.TrustState.activeProjectRoot(context)
+        }.getOrNull()
+        val where = com.codespace.ide.agent.CommandCwd.whereLine(
+            r.cwd,
+            projectRoot,
+            projectRoot?.let { runCatching { ProotInstaller.hostToGuestPath(context, it) }.getOrNull() },
+        )
+        val ending = when {
+            r.timedOut && !r.validated ->
+                "still running in terminal " + r.terminalId + ", or it ended without a completion " +
+                    "mark. Read it with terminal_output, or stop it with terminal_kill " + r.terminalId +
+                    ". It was NOT stopped and NOT run a second time."
+            r.exitCode != null && !r.validated ->
+                "terminal " + r.terminalId + ": the shell reported exit code " + r.exitCode +
+                    ", but the mark was not validated, so treat the code as unconfirmed"
+            r.exitCode != null ->
+                "terminal " + r.terminalId + ": exit code " + r.exitCode
+            else ->
+                "terminal " + r.terminalId + ": the shell did not report an exit code"
+        }
+        val body = truncMark(r.output.ifBlank { "(no output)" }, 16000)
+        return where + "\n" + body + "\n[" + ending + "]"
     }
 
     /** CH02/Round 1: one canonical host identity for direct and staged file operations. */

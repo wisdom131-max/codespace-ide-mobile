@@ -162,6 +162,8 @@ internal object ToolMetaIndex {
         "file_stat" to ToolMeta(ToolCategory.FILES, listOf("stat", "size", "metadata", "modified", "timestamp", "exists", "info", "mtime", "permissions"), cost = ToolCost.CHEAP),
         "disk_usage" to ToolMeta(ToolCategory.FILES, listOf("du", "size", "space", "usage", "how big", "bytes", "disk"), cost = ToolCost.CHEAP),
         "copy_path" to ToolMeta(ToolCategory.FILES, listOf("copy", "cp", "duplicate", "clone", "backup"), destructive = true),
+        "terminal_focus" to ToolMeta(ToolCategory.TERMINAL, listOf("select terminal", "focus", "switch tab", "front"), cost = ToolCost.CHEAP),
+        "terminal_rename" to ToolMeta(ToolCategory.TERMINAL, listOf("rename terminal", "label tab", "title"), cost = ToolCost.CHEAP),
         "terminal_list" to ToolMeta(ToolCategory.TERMINAL, listOf("terminals", "sessions", "shells", "open terminals", "tabs", "list"), cost = ToolCost.CHEAP),
         "terminal_kill" to ToolMeta(ToolCategory.TERMINAL, listOf("kill", "stop", "terminate", "session", "terminal", "close"), destructive = true),
         "job_status" to ToolMeta(ToolCategory.TASKS, listOf("job", "status", "running", "background", "scheduled", "progress", "exit code", "finished"), cost = ToolCost.CHEAP),

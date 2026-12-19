@@ -231,4 +231,33 @@ class ThinkingTreeRemovalTest {
         assertFalse(com.codespace.ide.chat.ThinkingTreeStore.removeFrom(root, "p1", "c1", "nope"))
         assertEquals(1, com.codespace.ide.chat.ThinkingTreeStore.loadFrom(root, "p1", "c1").size)
     }
+
+    /**
+     * T4 (2026-12-19, Wave 3): a command step is its own kind of row, and a tree written before the
+     * field existed reads back as a tool step - which is what those steps were.
+     */
+    @Test
+    fun aCommandStepKeepsItsTypeAndAnOldStepReadsAsTool() {
+        val root = java.nio.file.Files.createTempDirectory("tree-type").toFile()
+        val store = root
+        ThinkingTreeStore.appendTo(
+            store, "proj", "conv",
+            ThinkingTreeStore.Step(
+                nodeId = "c1",
+                label = "Running the build",
+                command = "run_command ./gradlew build",
+                type = ThinkingTreeStore.TYPE_COMMAND,
+            ),
+        )
+        val back = ThinkingTreeStore.loadFrom(store, "proj", "conv").single()
+        assertEquals(ThinkingTreeStore.TYPE_COMMAND, back.type)
+
+        val file = store.walkTopDown().first { it.isFile && it.name.endsWith(".json") }
+        file.writeText(
+            "[{\"nodeId\":\"old\",\"label\":\"a step from before\",\"ok\":true,\"state\":\"DONE\",\"atMs\":1}]",
+        )
+        val old = ThinkingTreeStore.loadFrom(store, "proj", "conv").single()
+        assertEquals(ThinkingTreeStore.TYPE_TOOL, old.type)
+        root.deleteRecursively()
+    }
 }

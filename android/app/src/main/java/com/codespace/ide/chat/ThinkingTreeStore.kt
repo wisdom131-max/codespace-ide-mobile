@@ -103,6 +103,28 @@ object ThinkingTreeStore {
          */
         val command: String = "",
         val output: String = "",
+        /**
+         * T4 (2026-12-19, Wave 3): what kind of step this is.
+         *
+         * "command" for something the copilot ran in a shell, "tool" for everything else. The tree
+         * drew both the same way, so a build and a file read were indistinguishable rows. The field
+         * is additive: a tree written before this reads back as "tool", which is what it was.
+         */
+        val type: String = TYPE_TOOL,
+    )
+
+    /** T4: the two kinds of step the tree distinguishes. */
+    const val TYPE_TOOL = "tool"
+    const val TYPE_COMMAND = "command"
+
+    /**
+     * T4: the tools that RUN something. Kept here, beside the type constants, so the tree and the
+     * caller cannot disagree about what a command is.
+     */
+    fun isCommandTool(name: String): Boolean = name in COMMAND_TOOLS
+
+    private val COMMAND_TOOLS = setOf(
+        "run_command", "run_in_terminal", "terminal_send", "create_terminal", "terminal_kill",
     )
 
     /** Longest excerpt kept for one field. Enough to read a command and its answer, not a log. */
@@ -198,6 +220,7 @@ object ThinkingTreeStore {
                     state = if (interrupted) "UNKNOWN" else state,
                     atMs = o.optLong("atMs", 0L),
                     interrupted = interrupted,
+                    type = o.optString("type", TYPE_TOOL).ifBlank { TYPE_TOOL },
                 ),
             )
         }
@@ -271,6 +294,7 @@ object ThinkingTreeStore {
             o.put("state", s.state)
             o.put("atMs", s.atMs)
             if (s.interrupted) o.put("interrupted", true)
+            if (s.type != TYPE_TOOL) o.put("type", s.type)
             arr.put(o)
         }
         val file = fileFor(root, projectId, conversationId)

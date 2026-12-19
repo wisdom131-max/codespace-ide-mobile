@@ -1,5 +1,7 @@
 package com.codespace.ide.terminal
 
+import com.termux.terminal.TerminalSession
+
 /**
  * U-W1c (2026-11-11, Wave 1 Group C): the app's OWN terminal sessions, described for tools.
  *
@@ -47,6 +49,26 @@ object TerminalSessionRegistry {
      */
     private var creator: ((String?) -> String?)? = null
 
+    /**
+     * T1 (2026-12-19, Wave 3): the LIVE session behind a published row.
+     *
+     * The registry published a snapshot - id, name, cwd, running - and nothing that could be asked
+     * a question. A command could not be run "in terminal 2" because there was no object to run it
+     * in; there was a description of one. This is the pane's own TerminalSession, so the copilot's
+     * command and the owner's keystrokes reach the same shell, and its shell integration is
+     * readable, which is where the exit code and the working directory come from.
+     */
+    private var liveSession: ((String) -> TerminalSession?)? = null
+
+    /**
+     * T2 (2026-12-19): select and rename a tab by id.
+     *
+     * Closing by id already existed (stop). Selecting and renaming did not, so the copilot could
+     * open a terminal and then be unable to show the owner the one it meant.
+     */
+    private var focuser: ((String) -> Boolean)? = null
+    private var renamer: ((String, String) -> Boolean)? = null
+
     @Synchronized
     fun publish(
         next: List<Session>,
@@ -55,6 +77,11 @@ object TerminalSessionRegistry {
         // C1: declared BEFORE stop on purpose. stop is the trailing lambda at every existing call
         // site, so adding a parameter after it would silently re-bind those lambdas to the new one.
         create: ((String?) -> String?)? = null,
+        // T1/T2 (2026-12-19): declared BEFORE stop, because stop is the trailing lambda at the
+        // existing call sites and a new parameter after it would silently re-bind them.
+        session: ((String) -> TerminalSession?)? = null,
+        focus: ((String) -> Boolean)? = null,
+        rename: ((String, String) -> Boolean)? = null,
         stop: ((String) -> Boolean)? = null,
     ) {
         sessions.clear()
@@ -63,6 +90,9 @@ object TerminalSessionRegistry {
         if (write != null) writer = write
         if (read != null) reader = read
         if (create != null) creator = create
+        if (session != null) liveSession = session
+        if (focus != null) focuser = focus
+        if (rename != null) renamer = rename
     }
 
     /**
@@ -84,6 +114,9 @@ object TerminalSessionRegistry {
         sessions.clear()
         stopper = null
         creator = null
+        liveSession = null
+        focuser = null
+        renamer = null
     }
 
     @Synchronized
@@ -107,6 +140,31 @@ object TerminalSessionRegistry {
 
     @Synchronized
     fun find(id: String): Session? = sessions.firstOrNull { it.id == id }
+
+    /** T1: the live terminal behind a row, or null when the pane cannot hand it over. */
+    @Synchronized
+    fun session(id: String): TerminalSession? {
+        val g = liveSession ?: return null
+        if (find(id) == null) return null
+        return try { g(id) } catch (_: Exception) { null }
+    }
+
+    /** T2: bring a tab to the front. False when no pane can do it or the id is unknown. */
+    @Synchronized
+    fun focus(id: String): Boolean {
+        if (find(id) == null) return false
+        val f = focuser ?: return false
+        return try { f(id) } catch (_: Exception) { false }
+    }
+
+    /** T2: rename a tab. False when no pane can do it or the id is unknown. */
+    @Synchronized
+    fun rename(id: String, name: String): Boolean {
+        if (find(id) == null) return false
+        if (name.isBlank()) return false
+        val r = renamer ?: return false
+        return try { r(id, name) } catch (_: Exception) { false }
+    }
 
     /**
      * Stop a session the app itself started. Returns false when the id is unknown (nothing is

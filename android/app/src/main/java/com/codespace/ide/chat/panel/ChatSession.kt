@@ -3404,6 +3404,13 @@ class ChatSession internal constructor(
                                 ok = realOk,
                                 state = if (realOk) "DONE" else "FAILED",
                                 atMs = System.currentTimeMillis(),
+                                // T4 (2026-12-19): a command step is its own kind of row. The tree
+                                // drew a build and a file read identically before this.
+                                type = if (com.codespace.ide.chat.ThinkingTreeStore.isCommandTool(call.name)) {
+                                    com.codespace.ide.chat.ThinkingTreeStore.TYPE_COMMAND
+                                } else {
+                                    com.codespace.ide.chat.ThinkingTreeStore.TYPE_TOOL
+                                },
                             ),
                         )
                     }

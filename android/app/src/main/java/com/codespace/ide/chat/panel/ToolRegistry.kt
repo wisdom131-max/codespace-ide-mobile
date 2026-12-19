@@ -1208,6 +1208,25 @@ internal object ToolRegistry {
             schema = OBJ + ",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\",\"description\":\"Terminal id from terminal_list.\"}}}",
             modes = EXEC_MODES,
         ),
+        // T2 (2026-12-19, Wave 3): select and rename by id. The pane already did both by hand; the
+        // copilot could open a terminal and then be unable to show the owner the one it meant.
+        ToolSpec(
+            name = "terminal_focus",
+            displayName = "Selecting a terminal",
+            description = "Bring one terminal tab to the front by its id from terminal_list, so the " +
+                "owner is looking at the terminal a command is running in. Reports plainly when no " +
+                "pane can select it.",
+            schema = OBJ + ",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\",\"description\":\"Terminal id from terminal_list.\"}}}",
+            modes = EXEC_MODES,
+        ),
+        ToolSpec(
+            name = "terminal_rename",
+            displayName = "Renaming a terminal",
+            description = "Rename one terminal tab by its id, the same rename the owner can do by " +
+                "hand, persisted like one. Use a short name that says what the terminal is for.",
+            schema = OBJ + ",\"required\":[\"id\",\"name\"],\"properties\":{\"id\":{\"type\":\"string\",\"description\":\"Terminal id from terminal_list.\"},\"name\":{\"type\":\"string\",\"description\":\"The new short name.\"}}}",
+            modes = EXEC_MODES,
+        ),
         ToolSpec(
             name = "job_status",
             displayName = "Checking job status",
