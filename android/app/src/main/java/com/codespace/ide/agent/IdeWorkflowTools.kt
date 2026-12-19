@@ -320,7 +320,12 @@ internal object TodoBoard {
      */
     fun progressLine(json: String?): String? {
         if (json.isNullOrBlank()) return null
-        val arr = runCatching { JSONArray(json) }.getOrNull() ?: return null
+        // F1 (2026-12-19): THE BUG THIS FIXES. The board is STORED as {"todos":[...]} but this
+        // function only ever parsed a bare array, so the real call site (manageTodoList, which
+        // passes TodoBoard.write's own output) got null every time. The progress line therefore
+        // never reached the tool result, the tree or the model: I3 was written and never ran. Both
+        // shapes are accepted now, and the test uses the stored shape rather than a hand-built one.
+        val arr = boardArray(json) ?: return null
         if (arr.length() == 0) return null
         fun textAt(i: Int): String = arr.optJSONObject(i)?.optString("text").orEmpty()
         fun statusAt(i: Int): String = arr.optJSONObject(i)?.optString("status").orEmpty()
@@ -330,6 +335,42 @@ internal object TodoBoard {
         val head = PROGRESS_PREFIX + done + "/" + arr.length() + " done"
         val next = if (current == null) "" else ": " + textAt(current)
         return if (next.isBlank()) head else head + next
+    }
+
+    /**
+     * The board's item array, whichever shape it arrives in: the stored {"todos":[...]} object or a
+     * bare array. Null when it is neither.
+     */
+    fun boardArray(json: String?): JSONArray? {
+        if (json.isNullOrBlank()) return null
+        runCatching { JSONArray(json) }.getOrNull()?.let { return it }
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        return root.optJSONArray("todos")
+    }
+
+    /**
+     * F1 (2026-12-19, owner: "I think it'll be cool if it was built into the thinking tree that way
+     * he never forgets"). The plan as a block of the request context, so the copilot sees its own
+     * plan on every single request instead of having to remember to read it back. Null when there is
+     * no plan worth carrying.
+     *
+     * Divergence, stated: VS Code and Codex keep the plan in the conversation as a tool result and
+     * rely on the model re-reading it. Ours is in the request every turn, because a phone turn is
+     * short and the history window drops old tool results, which is exactly how a plan gets lost.
+     */
+    fun contextBlock(boardJson: String?): String? {
+        val arr = boardArray(boardJson) ?: return null
+        if (arr.length() == 0) return null
+        val rendered = render(JSONObject().put("todos", arr).toString())
+        val progress = progressLine(JSONObject().put("todos", arr).toString())
+        val sb = StringBuilder()
+        sb.append("PLAN for the current task (the app's todo board, not prose):\n")
+        sb.append(rendered).append('\n')
+        if (progress != null) sb.append(progress).append('\n')
+        sb.append("This is the plan. Keep it current with manage_todo_list as you finish each step ")
+        sb.append("(mark it completed and put the next one in_progress), and do not restate the plan ")
+        sb.append("as text.")
+        return sb.toString()
     }
 
     /** The progress line inside a tool result, so the panel can show what the board now says. */

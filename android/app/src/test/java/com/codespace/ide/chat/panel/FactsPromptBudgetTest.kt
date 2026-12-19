@@ -32,7 +32,7 @@ class FactsPromptBudgetTest {
     private val MIN_MEMORY_ROOM = 400
     // 2026-12-18 (owner): +300 for the filesystem and MCP rules (guest paths, no silent fallback,
     // use the guest terminal, never research an MCP twice). Measured 14,244 with memory.
-    private val agentCap = 15_200 // matches ChatInstructions.AGENT_CAP, raised with the new rules
+    private val agentCap = 15_600 // matches ChatInstructions.AGENT_CAP, raised for FORWARD_RULE (2026-12-19)
 
     @Before
     fun freshTask() {

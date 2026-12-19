@@ -219,9 +219,30 @@ internal object ChatModePrompts {
                 "Then carry the request through to the end; do not ask whether to continue. " +
                 "Do not describe the plan in your reply: the board is the plan and the app shows " +
                 "it. When the app can perform a step, do it; when it cannot, say which board item " +
-                "is blocked and keep going with the rest. " + PORTED_RULES +
+                "is blocked and keep going with the rest. " + PORTED_RULES + FORWARD_RULE +
                 SAVE_RULE + RESEARCH_RULE + CONNECTOR_RULE + FILESYSTEM_RULE + MCP_RULE + EXAMPLES + constraints(mode)
     }
+
+    /**
+     * F3 (2026-12-19, owner: "for the forward planning group I want you to do research on how others
+     * solve this problem and I think it'll be cool if it was built into the thinking tree").
+     *
+     * What the researched agents do, and what is mechanism here rather than prose:
+     *  - VS Code's run_in_terminal reports cwd and exit code and never kills on timeout, so the
+     *    model always has the facts to plan the next step (mechanism, already ours);
+     *  - Codex's update_plan instruction says to update the plan after each finished sub-task, and
+     *    its tool refuses two steps in progress (mechanism, ours since 9315da6);
+     *  - Roo Code stops after three consecutive identical mistakes and OpenHands ships a stuck
+     *    detector, because the failure mode is a loop, not a wrong answer;
+     *  - Cline splits Plan from Act, so exploration cannot change files by accident.
+     * What CANNOT be mechanism is knowing to look before installing and knowing to record what
+     * worked, so those are stated here, once, in plain words. Everything the app can enforce is
+     * enforced elsewhere: the plan is in every request, the failure class is in every failed result.
+     */
+    private const val FORWARD_RULE: String =
+        " Plan ahead: before installing or building, run one command to see what is already there " +
+            "and say what you found. When a command fails, follow the failure class in its result " +
+            "instead of repeating it; if another route worked, save it with save_memory."
 
     /**
      * P3-B (2026-11-19): the HARD constraints of a mode, in one line. This is the single source:

@@ -1405,6 +1405,12 @@ class ChatSession internal constructor(
             // apart from the one that now owns that reply.
             attempt.replyId = replyId
             newRows.add(ChatRowModel.User(userText))
+            // F1: the plan opens the turn's thinking tree, so the owner sees the same plan the
+            // copilot is working from instead of a progress line that only appears when the board
+            // happens to change.
+            com.codespace.ide.agent.PlanContext.stepLine(appContext)?.let { line ->
+                newRows.add(ChatRowModel.InfoNote(line, ChatRowModel.NoticeKind.WORK_STEP))
+            }
             if (chips.isNotEmpty()) newRows.add(ChatRowModel.Attachments(chips))
             // STAGE 7: durable statements in what the user just said are captured in the
             // background. Bounded work, own thread, and a failure here can never touch the turn:
@@ -3838,7 +3844,12 @@ class ChatSessionManager internal constructor(
             appContext = appContext,
             // Batch 1: same block for every request path that goes through chat; the
             // HTTP agent already builds its own from the same providers.
-            workspaceBlock = { WorkspaceContextSource.block(appContext, projectId) },
+            // F1 (2026-12-19): the plan is part of every request, not something the model has to
+            // remember to read back. Read fresh on each send, because a cached plan is a stale one.
+            workspaceBlock = {
+                WorkspaceContextSource.block(appContext, projectId) +
+                    com.codespace.ide.agent.PlanContext.block(appContext)
+            },
             // P0.2: the persisted mode is the single source of truth; the manager owns the store.
             // DEVICE REPORT (2026-11-23): a stored row wins, but an UNKNOWN read falls back to the
             // mode this session is actually in rather than to ASK. Persistence failing must not

@@ -49,7 +49,11 @@ internal object ChatInstructions {
     // 2026-12-18 (owner): 15,200 = the measured fixed text (13,794) plus the 600-character memory
     // reserve and room for the workspace listing. At 14,400 the workspace block and memory competed
     // and memory lost, which is the silent fact-drop the floor exists to prevent.
-    const val AGENT_CAP = 15_200
+    // 2026-12-19 (owner): +400 for FORWARD_RULE (plan ahead, check before installing, follow the
+    // failure class, save what worked). Measured: the fixed text without memory went to 14,966 with
+    // the rule, so at 15,200 the 600-character memory reserve was squeezed out and the saved facts
+    // were silently dropped, which FactsPromptBudgetTest caught. 15,600 restores the reserve.
+    const val AGENT_CAP = 15_600
 
     fun capFor(mode: ChatMode): Int =
         PromptBudget.capFor(mode, if (mode == ChatMode.ASK) ASK_CAP else AGENT_CAP)

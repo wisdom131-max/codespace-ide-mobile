@@ -1220,7 +1220,13 @@ You can use multiple tools in sequence. When done, give a final summary.
         if (out == null) {
             return where + "\n" + BackgroundCommands.handleText(runId)
         }
-        return where + "\n" + truncMark(out, 16000)  // CH06 (P4h): marked, not silent
+        // F2 (2026-12-19): a failed command says what KIND of failure it was and what the next
+        // route is. Without the class the model repeats the same command or changes something
+        // unrelated, which is what "he said it was done but the process was still running" looked
+        // like from the outside.
+        val triage = FailureTriage.explain(out)
+        val tail = if (triage == null) "" else "\n\n" + triage
+        return where + "\n" + truncMark(out, 16000) + tail  // CH06 (P4h): marked, not silent
     }
 
     /** CH02/Round 1: one canonical host identity for direct and staged file operations. */
