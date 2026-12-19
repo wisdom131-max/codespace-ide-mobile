@@ -3283,7 +3283,18 @@ class ChatSession internal constructor(
                             else com.codespace.ide.chat.provider.ToolRunJournal.classify(produced),
                         )
                         TurnCallLedger.recordOutcome(name, produced)
-                        if (repeat.note == null) produced else repeat.note + "\n\n" + produced
+                        val result = if (repeat.note == null) produced else repeat.note + "\n\n" + produced
+                        // I3: when the plan changes, the APP says what changed, in the turn's
+                        // tree. Progress used to be prose the model had to remember to write, and
+                        // that prose was what the owner read as repeated answers.
+                        if (name == "manage_todo_list" || name == "plan") {
+                            com.codespace.ide.agent.TodoBoard.progressLineOf(result)?.let { line ->
+                                appendRow(
+                                    ChatRowModel.InfoNote(line, ChatRowModel.NoticeKind.WORK_STEP),
+                                )
+                            }
+                        }
+                        result
                     }
                 }
                 // P2: an oversized result is offloaded before it can reach the next request.

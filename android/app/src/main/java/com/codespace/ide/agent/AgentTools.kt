@@ -2977,7 +2977,9 @@ You can use multiple tools in sequence. When done, give a final summary.
             is EditResult.Ok -> {
                 store.parentFile?.mkdirs()
                 store.writeText(result.text)
-                result.detail + "\n" + TodoBoard.render(result.text)
+                val progress = TodoBoard.progressLine(result.text)
+                result.detail + (if (progress == null) "" else "\n" + progress) +
+                    "\n" + TodoBoard.render(result.text)
             }
         }
     }

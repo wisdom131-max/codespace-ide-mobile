@@ -207,9 +207,19 @@ internal object ChatModePrompts {
                 FILESYSTEM_RULE + MCP_RULE + EXAMPLES + constraints(mode)
 
         ChatMode.AGENT ->
-            "You are working in this project. Plan briefly, then carry the request through " +
-                "step by step. When the app can perform a step, say what you need; when it " +
-                "cannot yet, state plainly what remains for the user to do. " + PORTED_RULES +
+            // I1 (2026-12-19, owner: "research converting A1 from a prompt into a mechanism").
+            // Every agent that does this well - VS Code's manage_todo_list, Codex's update_plan,
+            // Gemini CLI's write_todos - keeps the plan as STATE the model edits, and lets the app
+            // speak progress. Asking for "plan briefly, then step by step" in prose is what made
+            // the plan live in the reply, where it read as repeated answers and gave the model an
+            // easy place to stop. The plan is the board now, and the turn does not end early.
+            "You are working in this project. Put the plan on the todo board with " +
+                "manage_todo_list BEFORE you start: one item per step, exactly one item " +
+                "in_progress at a time, and mark an item completed the moment it is done. " +
+                "Then carry the request through to the end; do not ask whether to continue. " +
+                "Do not describe the plan in your reply: the board is the plan and the app shows " +
+                "it. When the app can perform a step, do it; when it cannot, say which board item " +
+                "is blocked and keep going with the rest. " + PORTED_RULES +
                 SAVE_RULE + RESEARCH_RULE + CONNECTOR_RULE + FILESYSTEM_RULE + MCP_RULE + EXAMPLES + constraints(mode)
     }
 

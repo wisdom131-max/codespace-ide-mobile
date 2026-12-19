@@ -97,9 +97,14 @@ internal object AgentToolWire {
         append("## FINISHING\n")
         append("When the request is fully done, call ").append(DONE_TOOL)
         append(" with no arguments, instead of simply stopping.\n")
-        append("If you stopped early - blocked, out of steps, unsure, or waiting on something - do NOT ")
-        append("call it: say in plain words what is unfinished and what you need. Declaring completion ")
-        append("on unfinished work is a failure, not a shortcut.")
+        // A5 (2026-12-19, owner: "it seems to forget what we are talking about ... the continue
+        // word breaks it"). The old ending handed the model a legitimate, cheap exit: "say in plain
+        // words what is unfinished". One sentence of prose costs nothing, so a small model took it
+        // and stopped mid-task, and the owner then had to write "continue". The exit is now the
+        // board: work that is left is done first, and only a genuinely blocked item may be named.
+        append("Check the todo board first: every item completed, or it says why it cannot be. ")
+        append("If work is left, do it. A blocked step does not end the turn: do the rest, then ")
+        append("name the blocked item. Stopping with work left is a failure, not a shortcut.")
     }
 
     /**
@@ -476,7 +481,9 @@ internal object AgentToolWire {
      */
     fun resultMessage(call: ParsedToolCall, output: String): String =
         "[tool result] " + call.name + " returned:\n" + output.trim() +
-            "\n\nContinue the task. Use another <tool> block only if you still need to act."
+            "\n\nContinue the task. Use another <tool> block only if you still need to act. " +
+            "Do not restate the plan or summarise what you already did: pick up the unfinished " +
+            "board item and carry it forward."
 
     /**
      * The tool protocol, appended to the mode instruction so the model knows it may act and

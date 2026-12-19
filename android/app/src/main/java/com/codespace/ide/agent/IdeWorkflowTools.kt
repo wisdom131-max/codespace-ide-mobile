@@ -308,6 +308,35 @@ internal object TodoBoard {
         return sb.toString().trim()
     }
 
+    /** The prefix of the one line the app itself says about progress. */
+    const val PROGRESS_PREFIX = "Plan \u00b7 "
+
+    /**
+     * I3 (2026-12-19): the progress sentence, written by the APP from the board.
+     *
+     * VS Code does this in its todo widget ("Completed: *title* (2/5)") rather than asking the model
+     * to narrate. Ours is the same idea in one line: how many steps are done and what is being
+     * worked on now. Null when the board says nothing worth reporting.
+     */
+    fun progressLine(json: String?): String? {
+        if (json.isNullOrBlank()) return null
+        val arr = runCatching { JSONArray(json) }.getOrNull() ?: return null
+        if (arr.length() == 0) return null
+        fun textAt(i: Int): String = arr.optJSONObject(i)?.optString("text").orEmpty()
+        fun statusAt(i: Int): String = arr.optJSONObject(i)?.optString("status").orEmpty()
+        val done = (0 until arr.length()).count { statusAt(it) == "completed" }
+        val current = (0 until arr.length()).firstOrNull { statusAt(it) == "in_progress" }
+            ?: (0 until arr.length()).firstOrNull { statusAt(it) == "pending" }
+        val head = PROGRESS_PREFIX + done + "/" + arr.length() + " done"
+        val next = if (current == null) "" else ": " + textAt(current)
+        return if (next.isBlank()) head else head + next
+    }
+
+    /** The progress line inside a tool result, so the panel can show what the board now says. */
+    fun progressLineOf(toolResult: String?): String? =
+        toolResult?.lineSequence()?.firstOrNull { it.startsWith(PROGRESS_PREFIX) }
+            ?.takeIf { it.length > PROGRESS_PREFIX.length }
+
     /** Refuses silently-invalid input rather than storing a board that cannot be rendered. */
     fun write(rawTodos: String): EditResult {
         val arr = kotlin.runCatching { JSONArray(rawTodos) }.getOrNull()
@@ -324,6 +353,19 @@ internal object TodoBoard {
                     .put("id", t.optString("id", (i + 1).toString()))
                     .put("text", t.optString("text"))
                     .put("status", status),
+            )
+        }
+        // I2 (2026-12-19): the three agents we are matching all refuse this. VS Code's tool says
+        // "in-progress: Currently working (max 1)", Codex's says "At most one step can be
+        // in_progress at a time", Gemini's validator rejects a second one. Two items in progress
+        // means the plan does not say what is being worked on, which is the whole point of it.
+        val inProgress = (0 until out.length()).count {
+            out.optJSONObject(it)?.optString("status") == "in_progress"
+        }
+        if (inProgress > 1) {
+            return EditResult.Refused(
+                "Only one todo can be in_progress at a time; " + inProgress +
+                    " were sent. Mark the others pending or completed and write the board again.",
             )
         }
         return EditResult.Ok(JSONObject().put("todos", out).toString(2), "Saved " + out.length() + " todo(s).")
