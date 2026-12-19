@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -70,10 +71,10 @@ enum class PreviewMode(val label: String) {
 // ─────────────────────────────────────────────────────────────────────────────
 class PreviewState(initialMode: PreviewMode) {
     var activeMode by androidx.compose.runtime.mutableStateOf(initialMode)
+    // Kept after the browser removal: a localhost link in the terminal still records the URL it
+    // wanted opened, and the pending browser panel shows it. The new browser reads these back.
     var browserUrl by androidx.compose.runtime.mutableStateOf("http://localhost:3000")
     var browserInput by androidx.compose.runtime.mutableStateOf("http://localhost:3000")
-    // P32-BROWSER: track back/forward nav state so the back button can be enabled/disabled
-    var canGoBack by androidx.compose.runtime.mutableStateOf(false)
 }
 
 @Composable
@@ -182,140 +183,15 @@ fun PreviewPane(
     }
     var showGuide by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    // 2026-12-19 (owner): VS Code's browser has find-in-page and a zoom service; this one had
-    // neither. Both are additive: loading, history, downloads and desktop mode are untouched.
-    var findOpen by remember { mutableStateOf(false) }
-    var findQuery by remember { mutableStateOf("") }
 
-    // 2026-12-19 (owner): "some features don't work like watching YouTube shorts". A video that
-    // goes fullscreen hands the pane a view and expects somewhere to put it. It is added above
-    // everything and removed again when the page leaves fullscreen, so the player keeps its own
-    // controls instead of being clipped inside the preview box.
-    val hostActivity = context as? android.app.Activity
-    var fullscreenView by remember { mutableStateOf<android.view.View?>(null) }
-    DisposableEffect(hostActivity) {
-        com.codespace.ide.preview.BrowserSession.onShowCustomView = { view ->
-            val decor = hostActivity?.window?.decorView as? android.view.ViewGroup
-            if (decor != null && view.parent == null) {
-                decor.addView(
-                    view,
-                    android.view.ViewGroup.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    ),
-                )
-                fullscreenView = view
-            }
-        }
-        com.codespace.ide.preview.BrowserSession.onHideCustomView = {
-            (fullscreenView?.parent as? android.view.ViewGroup)?.removeView(fullscreenView)
-            fullscreenView = null
-        }
-        onDispose {
-            com.codespace.ide.preview.BrowserSession.onShowCustomView = null
-            com.codespace.ide.preview.BrowserSession.onHideCustomView = null
-            (fullscreenView?.parent as? android.view.ViewGroup)?.removeView(fullscreenView)
-            fullscreenView = null
-        }
-    }
 
-    // 2026-12-19 (owner): "untrusted prompts by pages making them limit me to only some controls".
-    // The page's alert, confirm or prompt is answered here now. While one went unanswered the page
-    // stopped running its own JavaScript, so every control after it looked dead.
 
-    // 2026-12-19 (owner): a page asking for the camera, the microphone or your location. Allow holds
-    // for the rest of the session for that site, so a video call is not interrupted on every join.
-    com.codespace.ide.preview.BrowserSession.pendingPermission?.let { ask ->
-        val what = ask.kinds.joinToString(" and ")
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { },
-            title = { androidx.compose.material3.Text("This site wants your $what", fontSize = 13.sp, color = TextPrimary) },
-            text = {
-                androidx.compose.material3.Text(
-                    ask.origin.ifBlank { "This page" } + " is asking for " + what +
-                        ". Allowing holds until you close the browser.",
-                    fontSize = 12.sp,
-                    color = TextPrimary,
-                )
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    com.codespace.ide.preview.BrowserSession.rememberGrant(ask.origin, ask.kinds)
-                    ask.grant()
-                    com.codespace.ide.preview.BrowserSession.pendingPermission = null
-                }) { androidx.compose.material3.Text("Allow") }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    ask.deny()
-                    com.codespace.ide.preview.BrowserSession.pendingPermission = null
-                }) { androidx.compose.material3.Text("Don't allow") }
-            },
-        )
-    }
-
-    com.codespace.ide.preview.BrowserSession.pendingDialog?.let { pending ->
-        var answer by remember(pending) {
-            mutableStateOf(
-                (pending as? com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt)?.default ?: ""
-            )
-        }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { },
-            title = {
-                androidx.compose.material3.Text("This page is asking", fontSize = 13.sp, color = TextPrimary)
-            },
-            text = {
-                androidx.compose.foundation.layout.Column {
-                    androidx.compose.material3.Text(
-                        when (pending) {
-                            is com.codespace.ide.preview.BrowserSession.PendingDialog.Alert -> pending.message
-                            is com.codespace.ide.preview.BrowserSession.PendingDialog.Confirm -> pending.message
-                            is com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt -> pending.message
-                        }.take(400),
-                        fontSize = 12.sp,
-                        color = TextPrimary,
-                    )
-                    if (pending is com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt) {
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = answer,
-                            onValueChange = { answer = it },
-                            singleLine = true,
-                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, color = TextPrimary),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    when (pending) {
-                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Alert -> pending.result.confirm()
-                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Confirm -> pending.result.confirm()
-                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt -> pending.result.confirm(answer)
-                    }
-                    com.codespace.ide.preview.BrowserSession.pendingDialog = null
-                }) { androidx.compose.material3.Text("OK") }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    when (pending) {
-                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Alert -> pending.result.cancel()
-                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Confirm -> pending.result.cancel()
-                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt -> pending.result.cancel()
-                    }
-                    com.codespace.ide.preview.BrowserSession.pendingDialog = null
-                }) { androidx.compose.material3.Text("Cancel") }
-            },
-        )
-    }
     var pageTitle by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }
     // P48: Shared WebView instance for Browser mode — survives fullscreen
     // toggle without reloading the page. The same WebView is reused in both inline
     // and fullscreen, so scroll position, login state, and video playback are preserved.
-    val sharedWebView = remember { mutableStateOf<WebView?>(null) }
     // First time this pane sees a deep-linked port (from the Ports panel), jump straight to
     // Browser mode pointed at it. Only fires on an actual initialPort change, not every
     // recomposition, so it doesn't fight with the user manually switching modes afterwards.
@@ -427,273 +303,15 @@ fun PreviewPane(
                     contentDescription = "Fullscreen preview",
                     tint = TextMuted,
                     modifier = Modifier.size(18.dp).clickable {
-                        // P48: Sync address bar with current URL before going fullscreen
-                        // (shared WebView keeps its state — no save/restore needed)
-                        webViewRef?.let { wv ->
-                            val actualUrl = wv.url ?: ""
-                            if (actualUrl.isNotBlank() && actualUrl != "about:blank") {
-                                if (sharedState.activeMode == PreviewMode.BROWSER) {
-                                    sharedState.browserUrl = actualUrl
-                                    sharedState.browserInput = actualUrl
-                                }
-                            }
-                        }
                         isFullscreen = true
                     }
                 )
             }
         }
 
-        // ── Browser address bar (BROWSER mode) ──────────────────────────────
-        // Compact pill design 2026-07-06 — the default Material3 OutlinedTextField reserves a
-        // lot of built-in vertical padding (meant for floating labels), which made this bar look
-        // oversized and left dead empty space in the toolbar row. Swapped for a tight, fixed-height
-        // pill (matches the STT/Root/Zsh quick-actions row styling elsewhere in the app) that fills
-        // the space it actually needs instead of leaving a gap.
-        if (sharedState.activeMode == PreviewMode.BROWSER) {
-            val currentInput = sharedState.browserInput
-            fun applyInput(v: String) {
-                sharedState.browserInput = v
-            }
-            fun connect() {
-                sharedState.browserUrl = sharedState.browserInput
-                webViewRef?.loadUrl(currentInput)
-            }
-            // P32-BROWSER: Compact address bar — reduced height, back button, desktop-mode lock icon.
-            // heightIn removed (was causing the oversized bar seen in the screenshot); fixed
-            // vertical padding of 3.dp gives a tight pill row that doesn't eat panel space.
-            // 2026-12-19 (owner): "you can now implement the multitab". Each chip is a real tab
-            // with its own WebView underneath, so switching keeps that page exactly as it was.
-            val tabsRevisionNow = com.codespace.ide.preview.BrowserSession.tabsRevision
-            val openTabsNow = if (tabsRevisionNow >= 0) com.codespace.ide.preview.BrowserSession.tabs() else emptyList()
-            if (openTabsNow.isNotEmpty()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Surface)
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    openTabsNow.forEach { tab ->
-                        val tabActive = tab.id == com.codespace.ide.preview.BrowserSession.activeTabId
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(if (tabActive) Accent.copy(alpha = 0.28f) else Color(0xFF2A2A2A))
-                                .clickable { com.codespace.ide.preview.BrowserSession.switchTo(tab.id) }
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                tab.title.ifBlank { "New tab" }.take(18),
-                                fontSize = 10.sp,
-                                color = if (tabActive) TextPrimary else TextMuted,
-                                maxLines = 1,
-                            )
-                            Text(
-                                "✕",
-                                fontSize = 10.sp,
-                                color = TextMuted,
-                                modifier = Modifier.clickable {
-                                    com.codespace.ide.preview.BrowserSession.closeTab(tab.id)
-                                },
-                            )
-                        }
-                    }
-                    Text(
-                        "+",
-                        fontSize = 13.sp,
-                        color = Accent,
-                        modifier = Modifier
-                            .clickable { com.codespace.ide.preview.BrowserSession.newTab(context) }
-                            .padding(horizontal = 4.dp),
-                    )
-                }
-                HorizontalDivider(color = Border, thickness = 1.dp)
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Surface)
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                // Back button — enabled only when WebView has history to go back to
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = if (sharedState.canGoBack) TextPrimary else TextMuted.copy(alpha = 0.35f),
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clickable(enabled = sharedState.canGoBack) { webViewRef?.goBack() }
-                )
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Forward",
-                    tint = TextMuted,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clickable { webViewRef?.let { if (it.canGoForward()) it.goForward() } },
-                )
-                Text(
-                    text = if (com.codespace.ide.preview.BrowserSession.desktopMode) "PC" else "M",
-                    fontSize = 10.sp,
-                    color = TextMuted,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clickable {
-                            com.codespace.ide.preview.BrowserSession.applyUserAgent(
-                                context,
-                                !com.codespace.ide.preview.BrowserSession.desktopMode,
-                            )
-                        },
-                )
-                // Leave the app: the page here, in Chrome, with Chrome's logins and downloads.
-                Text(
-                    text = "\u2197",
-                    fontSize = 12.sp,
-                    color = TextMuted,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clickable {
-                            val url = webViewRef?.url ?: sharedState.browserUrl
-                            if (url.isNotBlank()) {
-                                try {
-                                    context.startActivity(
-                                        android.content.Intent(
-                                            android.content.Intent.ACTION_VIEW,
-                                            android.net.Uri.parse(url),
-                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                } catch (_: Exception) {
-                                }
-                            }
-                        },
-                )
-                // Lock icon
-                Icon(
-                    Icons.Default.Lock,
-                    null, tint = TextMuted, modifier = Modifier.size(11.dp)
-                )
-                // URL input pill
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(24.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(BgDark)
-                        .border(1.dp, Border, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 7.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (currentInput.isEmpty()) {
-                        Text("http://localhost:3000", fontSize = 11.sp, color = TextMuted)
-                    }
-                    androidx.compose.foundation.text.BasicTextField(
-                        value = currentInput,
-                        onValueChange = { applyInput(it) },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = TextPrimary),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Go),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { connect() }),
-                    )
-                }
-                // Go button
-                Box(
-                    Modifier
-                        .height(24.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Accent)
-                        .clickable { connect() }
-                        .padding(horizontal = 9.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Go", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
-                }
-                // VS Code ships browserSearch.ts and browserZoomService.ts; these two controls are
-                // the same two capabilities in this toolbar, and neither changes how a page loads.
-                Box(
-                    Modifier
-                        .height(24.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (findOpen) Accent.copy(alpha = 0.25f) else Color.Transparent)
-                        .clickable {
-                            findOpen = !findOpen
-                            if (!findOpen) { findQuery = ""; webViewRef?.clearMatches() }
-                        }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Find", fontSize = 10.sp, color = if (findOpen) Accent else TextMuted) }
-                Box(
-                    Modifier
-                        .height(24.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable {
-                            webViewRef?.settings?.let { it.textZoom = (it.textZoom - 10).coerceAtLeast(50) }
-                        }
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("A-", fontSize = 10.sp, color = TextMuted) }
-                Box(
-                    Modifier
-                        .height(24.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable {
-                            webViewRef?.settings?.let { it.textZoom = (it.textZoom + 10).coerceAtMost(200) }
-                        }
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("A+", fontSize = 10.sp, color = TextMuted) }
-            }
-        }
 
         HorizontalDivider(color = Border, thickness = 1.dp)
 
-        if (findOpen) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Surface)
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                androidx.compose.foundation.text.BasicTextField(
-                    value = findQuery,
-                    onValueChange = {
-                        findQuery = it
-                        if (it.isBlank()) webViewRef?.clearMatches() else webViewRef?.findAllAsync(it)
-                    },
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = TextPrimary),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    Modifier
-                        .height(22.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Accent.copy(alpha = 0.25f))
-                        .clickable { webViewRef?.findNext(true) }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Next", fontSize = 10.sp, color = TextPrimary) }
-                Box(
-                    Modifier
-                        .height(22.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable { findOpen = false; findQuery = ""; webViewRef?.clearMatches() }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Close", fontSize = 10.sp, color = TextMuted) }
-            }
-        }
 
         // (Redundant "page title" strip removed 2026-07-06 — it repeated info already visible
         // in the mode tab pill above and the editor tab/filename, adding a dead breadcrumb row
@@ -722,7 +340,7 @@ fun PreviewPane(
                         PreviewGuideRow("SVG", Color(0xFFF1FA8C),
                             "Open any .svg file. Rendered centered on a dark background. No JS.")
                         PreviewGuideRow("Browser", Color(0xFFFF79C6),
-                            "Type any URL in the address bar and tap Go. Default is localhost:3000 — start your dev server in the terminal first, then switch here to see it live.")
+                            "Being rebuilt. The previous browser was archived on 19 December 2026 so its layout and sizing could be redesigned; the tab is empty until the new one lands.")
                         HorizontalDivider(color = Color(0xFF3C3C3C))
                         Row(
                             modifier = Modifier
@@ -763,8 +381,6 @@ fun PreviewPane(
                     onWebView = { webViewRef = it },
                     onTitle = { pageTitle = it },
                     onLoading = { isLoading = it },
-                    onCanGoBack = { sharedState.canGoBack = it },
-                    sharedWebView = sharedWebView,
                 )
             }
         }
@@ -812,46 +428,6 @@ fun PreviewPane(
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // P34-BROWSER: Back button — visible in fullscreen so user can
-                    // navigate back without exiting fullscreen first
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = if (sharedState.canGoBack) TextPrimary else TextMuted.copy(alpha = 0.35f),
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clickable(enabled = sharedState.canGoBack) { webViewRef?.goBack() },
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    // P48: Address bar in fullscreen for Browser mode
-                    if (sharedState.activeMode == PreviewMode.BROWSER) {
-                        val currentInput = sharedState.browserInput
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(28.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(BgDark)
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Text(
-                                currentInput,
-                                fontSize = 11.sp,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = "Refresh",
-                            tint = TextMuted,
-                            modifier = Modifier.size(18.dp).clickable { webViewRef?.reload() },
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    } else {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             Text(
                                 sharedState.activeMode.label,
@@ -860,7 +436,6 @@ fun PreviewPane(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
-                    }
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Exit fullscreen",
@@ -868,17 +443,6 @@ fun PreviewPane(
                         modifier = Modifier
                             .size(22.dp)
                             .clickable {
-                                // P48: Sync address bar with current URL before exiting
-                                // (shared WebView keeps its state — no save/restore needed)
-                                webViewRef?.let { wv ->
-                                    val actualUrl = wv.url ?: ""
-                                    if (actualUrl.isNotBlank() && actualUrl != "about:blank") {
-                                        if (sharedState.activeMode == PreviewMode.BROWSER) {
-                                            sharedState.browserUrl = actualUrl
-                                            sharedState.browserInput = actualUrl
-                                        }
-                                    }
-                                }
                                 isFullscreen = false
                             },
                     )
@@ -895,8 +459,6 @@ fun PreviewPane(
                         onWebView = { wv -> webViewRef = wv },
                         onTitle = { pageTitle = it },
                         onLoading = { isLoading = it },
-                        onCanGoBack = { sharedState.canGoBack = it },
-                        sharedWebView = sharedWebView,
                     )
                 }
             }
@@ -920,8 +482,6 @@ private fun PreviewBody(
     onWebView: (WebView) -> Unit,
     onTitle: (String) -> Unit,
     onLoading: (Boolean) -> Unit,
-    onCanGoBack: (Boolean) -> Unit = {},
-    sharedWebView: MutableState<WebView?>? = null,
     onOpenLine: (String, Int) -> Unit = { _, _ -> },
 ) {
     val consoleEntries by com.codespace.ide.preview.PreviewConsole.entries.collectAsState()
@@ -953,15 +513,13 @@ private fun PreviewBody(
             ) com.codespace.ide.preview.LivePreviewServer.getPreviewUrl(activeFilePath) else null
             SvgViewer(content = content, fileName = activeFilePath, onWebView = onWebView, servedBaseUrl = svgServedUrl)
         }
-        // 2026-12-19 (owner, multitab): keyed on the active tab, so switching rebinds the
-        // AndroidView to that tab's own WebView instead of reloading the page into one view.
-        PreviewMode.BROWSER   -> key(com.codespace.ide.preview.BrowserSession.activeTabId) {
-            BrowserPreview(browserUrl, onWebView = onWebView, onTitle = onTitle, onLoading = onLoading, onCanGoBack = onCanGoBack, sharedWebView = sharedWebView)
-        }
+        // 2026-12-19 (owner): the browser was removed from this pane on purpose. The engine,
+        // the chrome, the tab strip and the eight copilot tools were archived whole
+        // (repo vn-code-archive, folder browser-removed-2026-12-19; restore point tag
+        // browser-archive-2026-12-19 in this repo). The sub-tab stays, empty, so the new
+        // browser's layout and sizing can be settled here before anything is wired back up.
+        PreviewMode.BROWSER   -> BrowserPendingPanel(url = browserUrl)
     }
-        // P-B: the console only appears where it means something — a page preview.
-        // Browser mode has its own surface and its own story, and is dealt with last.
-        com.codespace.ide.ui.panes.BrowserLongPressSheet()
         if (activeMode != PreviewMode.BROWSER) {
             PreviewConsoleButton(
                 entries = consoleEntries,
@@ -981,8 +539,7 @@ private fun PreviewBody(
 // Shared file-chooser bridge for every preview WebView (#9 hard-bucket fix).
 // WebView never implements onShowFileChooser out of the box, so any
 // <input type="file"> anywhere — a user-built upload form in HtmlPreview,
-// a real site with an upload form in BrowserPreview
-// with a CSV import — silently does nothing
+// or a CSV import — silently does nothing
 // when tapped. This bridges WebView's chooser callback to a real Android
 // document picker and feeds the result back into the page's JS callback.
 // Supports both single-file and native multi-file (<input multiple>) inputs.
@@ -1404,473 +961,6 @@ private const val USER_AGENT_DATA_OVERRIDE_JS = """
 })();
 """
 
-// P48: CSS to inject on YouTube pages to fix Shorts black screen and force desktop layout
-private const val YOUTUBE_FIX_CSS = """
-/* Force desktop viewport for YouTube */
-ytd-app { min-width: 1280px !important; }
-/* Ensure video elements have a visible background and non-zero size */
-video, .html5-video-player, #movie_player { background-color: #000 !important; min-width: 100% !important; min-height: 100% !important; }
-/* TEST-51-FIX: Fix YouTube settings page black screen */
-ytd-app, ytd-settings, .settings-page, tp-yt-paper-dialog, #settings { background-color: #fff !important; color: #0f0f0f !important; display: block !important; visibility: visible !important; opacity: 1 !important; }
-/* TEST-51-FIX: Force video container to have explicit dimensions (fixes Shorts audio-only) */
-#movie_player, .html5-video-player, #player-container, #player-container-outerline, .player-container { width: 100% !important; height: 100vh !important; min-height: 480px !important; }
-/* Ensure Shorts player has dimensions */
-#shorts-player, ytd-reel-video-renderer video, ytd-shorts video { width: 100% !important; height: 100% !important; object-fit: contain !important; }
-"""
-
-// TEST-51-FIX: JS to force video playback and fix Shorts audio-only
-// playsinline is an HTML attribute, NOT a CSS property — must be set via JS
-private const val YOUTUBE_VIDEO_FIX_JS = """
-(function() {
-  function fixVideo(v) {
-    if (!v) return;
-    v.setAttribute('playsinline', '');
-    v.setAttribute('webkit-playsinline', 'true');
-    v.setAttribute('autoplay', 'true');
-    // Force video to render (not just audio)
-    if (v.videoWidth === 0 || v.videoHeight === 0) {
-      v.style.width = '100%';
-      v.style.height = '100%';
-      v.style.objectFit = 'contain';
-    }
-    // Try to play if paused (autoplay was blocked)
-    if (v.paused && v.readyState >= 2) {
-      v.play().catch(function() {});
-    }
-  }
-  // Fix all existing videos
-  document.querySelectorAll('video').forEach(fixVideo);
-  // MutationObserver: catch dynamically added videos (YouTube SPA)
-  if (!window.__ytVideoObserver) {
-    window.__ytVideoObserver = new MutationObserver(function(mutations) {
-      mutations.forEach(function(m) {
-        m.addedNodes.forEach(function(n) {
-          if (n.nodeName === 'VIDEO') fixVideo(n);
-          if (n.querySelectorAll) n.querySelectorAll('video').forEach(fixVideo);
-        });
-      });
-    });
-    window.__ytVideoObserver.observe(document.body || document.documentElement, {childList: true, subtree: true});
-  }
-  // Also poll every 500ms for 5 seconds (covers lazy-loaded players)
-  if (!window.__ytVideoPollCount) window.__ytVideoPollCount = 0;
-  if (window.__ytVideoPollCount < 10) {
-    window.__ytVideoPollCount++;
-    setTimeout(function() {
-      document.querySelectorAll('video').forEach(fixVideo);
-    }, 500);
-  }
-})();
-"""
-
-// TEST-51-FIX: JS to pierce YouTube Shadow DOM for settings page
-// Standard CSS <style> tags don't pierce Shadow DOM — must inject into shadow roots
-private const val YOUTUBE_SHADOW_DOM_FIX_JS = """
-(function() {
-  function injectShadowStyles(root, styles) {
-    if (!root || !root.shadowRoot) return;
-    var s = document.createElement('style');
-    s.textContent = styles;
-    root.shadowRoot.appendChild(s);
-  }
-  var settingsCSS = 'div, ytd-settings, .settings-page { background-color: #fff !important; color: #0f0f0f !important; display: block !important; visibility: visible !important; opacity: 1 !important; } * { visibility: visible !important; }';
-  // Inject into all known YouTube custom elements that use shadow DOM
-  var selectors = ['ytd-app', 'ytd-settings', 'ytd-browse', 'ytd-page-manager', 'tp-yt-app-drawer', 'tp-yt-paper-dialog'];
-  selectors.forEach(function(sel) {
-    document.querySelectorAll(sel).forEach(function(el) {
-      injectShadowStyles(el, settingsCSS);
-    });
-  });
-  // MutationObserver: catch dynamically created custom elements
-  if (!window.__ytShadowObserver) {
-    window.__ytShadowObserver = new MutationObserver(function(mutations) {
-      mutations.forEach(function(m) {
-        m.addedNodes.forEach(function(n) {
-          if (n.nodeName && n.nodeName.startsWith('YTD-') || n.nodeName === 'TP-YT-PAPER-DIALOG') {
-            injectShadowStyles(n, settingsCSS);
-          }
-          if (n.querySelectorAll) {
-            n.querySelectorAll('ytd-app, ytd-settings, ytd-browse, ytd-page-manager, tp-yt-app-drawer, tp-yt-paper-dialog').forEach(function(el) {
-              injectShadowStyles(el, settingsCSS);
-            });
-          }
-        });
-      });
-    });
-    window.__ytShadowObserver.observe(document.body || document.documentElement, {childList: true, subtree: true});
-  }
-})();
-"""
-
-// P48: CSS to force desktop layout on all sites
-private const val DESKTOP_VIEWPORT_CSS = """
-/* Force desktop viewport width */
-html { min-width: 1024px !important; }
-/* Disable mobile-specific CSS */
-@media only screen and (max-width: 768px) { body { min-width: 1024px !important; } }
-"""
-
-
-// ─────────────────────────────────────────────────────────────────────────────
-// P48: Configure a WebView with full browser security, desktop view, and video fixes
-// Used by BrowserPreview to share configuration
-// ─────────────────────────────────────────────────────────────────────────────
-private fun configureSecureWebView(webView: WebView) {
-    webView.settings.apply {
-        javaScriptEnabled = true
-        domStorageEnabled = true
-        loadWithOverviewMode = true
-        useWideViewPort = true
-        setSupportZoom(true)
-        builtInZoomControls = true
-        displayZoomControls = false
-        mediaPlaybackRequiresUserGesture = false
-        // P48: Desktop user-agent — latest Chrome on Windows
-        userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
-        // P48: File and content access
-        allowFileAccess = true
-        allowContentAccess = true
-        // P48: Allow local file URLs and universal access (for local preview)
-        allowFileAccessFromFileURLs = true
-        allowUniversalAccessFromFileURLs = true
-        // P48: Database + cache for SPAs
-        databaseEnabled = true
-        cacheMode = WebSettings.LOAD_DEFAULT
-        // P48: Multiple windows for OAuth popups (YouTube/Google login)
-        setSupportMultipleWindows(true)
-        javaScriptCanOpenWindowsAutomatically = true
-        // P48: Mixed content
-        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-        // P48: Safe browsing
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            setSafeBrowsingEnabled(true)
-        }
-    }
-    // P48: Cookies — third-party needed for login flows
-    CookieManager.getInstance().setAcceptCookie(true)
-    CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
-    // P48: Override User-Agent client hints at the NETWORK level (HTTP headers)
-    // This is the key fix — JS override alone doesn't change the Sec-CH-UA headers
-    // that Google reads to detect embedded WebViews
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
-        try {
-            val brands = listOf(
-                UserAgentMetadata.BrandVersion.Builder()
-                    .setBrand("Google Chrome").setMajorVersion("125").build(),
-                UserAgentMetadata.BrandVersion.Builder()
-                    .setBrand("Chromium").setMajorVersion("125").build(),
-                UserAgentMetadata.BrandVersion.Builder()
-                    .setBrand("Not.A/Brand").setMajorVersion("24").build()
-            )
-            val metadata = UserAgentMetadata.Builder()
-                .setBrandVersionList(brands)
-                .setPlatform("Windows")
-                .setMobile(false)
-                .build()
-            WebSettingsCompat.setUserAgentMetadata(webView.settings, metadata)
-        } catch (e: Exception) {
-            // Fallback: if UserAgentMetadata API isn't available, the JS override still works
-        }
-    }
-    // P48: Set layer type to NONE — let Android manage hardware acceleration
-    // LAYER_TYPE_HARDWARE causes black screen for YouTube Shorts on Samsung
-    // LAYER_TYPE_SOFTWARE is too slow for video
-    // LAYER_TYPE_NONE lets the Activity-level hardwareAccelerated=true handle it
-    webView.setLayerType(View.LAYER_TYPE_NONE, null)
-    // P48: Initial scale 0 lets WebView pick natural scale
-    webView.setInitialScale(0)
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun BrowserPreview(
-    url: String,
-    onWebView: (WebView) -> Unit,
-    onTitle: (String) -> Unit,
-    onLoading: (Boolean) -> Unit,
-    onCanGoBack: (Boolean) -> Unit = {},
-    sharedWebView: MutableState<WebView?>? = null,
-) {
-    val fileChooserHandler = rememberOnShowFileChooser()
-    var lastLoadedUrl by remember { mutableStateOf("") }
-    AndroidView(
-        factory = { ctx ->
-            // P48: Reuse shared WebView if available (fullscreen mirror), else create new
-            val wv = sharedWebView?.value
-                ?: com.codespace.ide.preview.BrowserSession.attach(ctx)
-            // CRASH-FIX 2026-08-17: When a shared WebView is reused across two
-            // AndroidView composables (e.g. normal preview + fullscreen mirror),
-            // Compose can call this factory for the NEW parent before onRelease
-            // detaches the OLD parent, throwing "specified child already has a
-            // parent". Force-detach here so re-attachment always succeeds.
-            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-            if (sharedWebView?.value == null) {
-                // First time — the session owns the settings; it also reuses this same
-                // instance after a rotation so the page is not reloaded from scratch.
-                com.codespace.ide.preview.BrowserSession.configure(wv, ctx.applicationContext)
-                wv.webViewClient = object : WebViewClient() {
-                    override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                        onLoading(true)
-                        // UA-COHERENCE: the faked navigator.userAgentData is gone. It advertised
-                        // a client that disagreed with the real engine version, which is exactly
-                        // what "your browser is not secure" pages key on.
-                        // TEST-51-FIX: Inject video fix JS early for YouTube (before video elements load)
-                        if (url != null && (url.contains("youtube.com") || url.contains("youtu.be"))) {
-                            view?.evaluateJavascript(YOUTUBE_VIDEO_FIX_JS, null)
-                        }
-                    }
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        onLoading(false)
-                        onTitle(view?.title ?: "")
-                        onCanGoBack(view?.canGoBack() == true)
-                        // (UA metadata override intentionally removed — see UA-COHERENCE above.)
-                        // P48: Inject CSS fixes for YouTube (playsinline + desktop layout)
-                        val currentUrl = url ?: ""
-                        if (currentUrl.contains("youtube.com") || currentUrl.contains("youtu.be")) {
-                            view?.evaluateJavascript("var s=document.createElement('style');s.textContent='" + YOUTUBE_FIX_CSS.replace("\n"," ") + "';document.head.appendChild(s);", null)
-                            // TEST-51-FIX: Force playsinline + autoplay on video elements (fixes Shorts audio-only)
-                            view?.evaluateJavascript(YOUTUBE_VIDEO_FIX_JS, null)
-                            // TEST-51-FIX: Inject styles into Shadow DOM (fixes settings black screen)
-                            view?.evaluateJavascript(YOUTUBE_SHADOW_DOM_FIX_JS, null)
-                        }
-                        // Desktop layout is a MODE, not a default: forcing width=1280 on a mobile
-                        // UA made touch sites render as desktop pages and break their own JS.
-                        if (com.codespace.ide.preview.BrowserSession.desktopMode) {
-                            view?.evaluateJavascript("var s2=document.createElement('style');s2.textContent='" + DESKTOP_VIEWPORT_CSS.replace("\n"," ") + "';document.head.appendChild(s2);", null)
-                            view?.evaluateJavascript("var m=document.querySelector('meta[name=viewport]');if(m)m.setAttribute('content','width=1280,initial-scale=0.4,maximum-scale=4.0,user-scalable=yes');", null)
-                        }
-                        CookieManager.getInstance().flush()
-                    }
-                    override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
-                        onLoading(false)
-                        onCanGoBack(view?.canGoBack() == true)
-                        // MAIN FRAME ONLY. This overload fires for every failed subresource, so a
-                        // single broken avatar used to replace a working page with "Cannot connect" —
-                        // the dead browser that a refresh appeared to fix.
-                        if (failingUrl != null && failingUrl == url) {
-                            val errHtml = """<html><body style="background:#1e1e1e;color:#f48771;font-family:sans-serif;padding:24px;display:flex;align-items:center;justify-content:center;min-height:80vh;text-align:center;">
-                                <div><h2>Cannot connect</h2><p>$description</p><p style="color:#717171;font-size:13px;">Is your server running on ${url}?</p></div></body></html>"""
-                            view?.loadDataWithBaseURL(null, errHtml, "text/html", "UTF-8", null)
-                        }
-                    }
-                    override fun onRenderProcessGone(
-                        view: WebView?,
-                        detail: android.webkit.RenderProcessGoneDetail?,
-                    ): Boolean {
-                        // Out-of-memory renderer death used to leave a frozen pane.
-                        com.codespace.ide.preview.BrowserSession.destroy()
-                        onLoading(false)
-                        return true
-                    }
-
-                    override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: android.net.http.SslError?) {
-                        handler?.proceed()
-                    }
-                }
-                wv.webChromeClient = object : WebChromeClient() {
-                    override fun onReceivedTitle(view: WebView?, title: String?) { onTitle(title ?: "") }
-
-                    override fun onShowFileChooser(
-                        view: WebView?, filePathCallback: ValueCallback<Array<Uri>>?,
-                        fileChooserParams: WebChromeClient.FileChooserParams?,
-                    ): Boolean = fileChooserHandler(filePathCallback, fileChooserParams)
-
-                    override fun onCreateWindow(
-                        view: WebView?, isDialog: Boolean, isUserGesture: Boolean,
-                        resultMsg: android.os.Message?,
-                    ): Boolean {
-                        if (view == null || resultMsg == null) return false
-                        val newWebView = WebView(view.context)
-                        configureSecureWebView(newWebView)
-                        newWebView.webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(pv: WebView?, pu: String?, favicon: android.graphics.Bitmap?) {
-                                pv?.evaluateJavascript(USER_AGENT_DATA_OVERRIDE_JS, null)
-                            }
-                            override fun onPageFinished(popupView: WebView?, popupUrl: String?) {
-                                // TEST-51-FIX: Don't redirect Google sign-in OAuth back to main WebView immediately.
-                                // Let the popup handle the OAuth flow — it will redirect itself
-                                // back to YouTube when auth completes. Only load in main WebView
-                                // if the popup URL is a YouTube URL (OAuth callback completed).
-                                if (popupUrl != null &&
-                                    (popupUrl.contains("youtube.com") || popupUrl.contains("google.com"))) {
-                                    if (popupUrl.contains("youtube.com")) {
-                                        view.loadUrl(popupUrl)
-                                    }
-                                }
-                            }
-                            override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: android.net.http.SslError?) {
-                                handler?.proceed()
-                            }
-                        }
-                        val transport = resultMsg.obj as? android.webkit.WebView.WebViewTransport
-                        transport?.webView = newWebView
-                        resultMsg.sendToTarget()
-                        return true
-                    }
-
-                    // 2026-12-19 (owner, "All"): these five used to decide for the page without
-                    // asking anyone. Dialogs were auto-confirmed, every permission was granted
-                    // outright, and fullscreen was cancelled the moment a page asked for it, which
-                    // is why fullscreen video never worked. They now hand the decision to
-                    // BrowserSession, which the pane answers and the owner sees.
-                    override fun onJsAlert(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult?): Boolean {
-                        if (result == null) return false
-                        com.codespace.ide.preview.BrowserSession.pendingDialog =
-                            com.codespace.ide.preview.BrowserSession.PendingDialog.Alert(message ?: "", result)
-                        return true
-                    }
-
-                    override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult?): Boolean {
-                        if (result == null) return false
-                        com.codespace.ide.preview.BrowserSession.pendingDialog =
-                            com.codespace.ide.preview.BrowserSession.PendingDialog.Confirm(message ?: "", result)
-                        return true
-                    }
-
-                    override fun onJsPrompt(
-                        view: WebView?,
-                        url: String?,
-                        message: String?,
-                        defaultValue: String?,
-                        result: android.webkit.JsPromptResult?,
-                    ): Boolean {
-                        if (result == null) return false
-                        com.codespace.ide.preview.BrowserSession.pendingDialog =
-                            com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt(
-                                message ?: "", defaultValue ?: "", result,
-                            )
-                        return true
-                    }
-
-                    override fun onShowCustomView(view: View?, callback: WebChromeClient.CustomViewCallback?) {
-                        val host = com.codespace.ide.preview.BrowserSession.onShowCustomView
-                        if (view != null && host != null) host(view) else callback?.onCustomViewHidden()
-                    }
-
-                    override fun onHideCustomView() {
-                        com.codespace.ide.preview.BrowserSession.onHideCustomView?.invoke()
-                    }
-
-                    override fun onGeolocationPermissionsShowPrompt(
-                        origin: String?,
-                        callback: android.webkit.GeolocationPermissions.Callback?,
-                    ) {
-                        if (origin == null || callback == null) return
-                        val ctx = wv.context
-                        val allowed = ctx != null &&
-                            ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
-                            android.content.pm.PackageManager.PERMISSION_GRANTED
-                        if (!allowed) {
-                            com.codespace.ide.diagnostics.AppOutputLog.log(
-                                "browser denied location for $origin: Android has not granted ACCESS_FINE_LOCATION",
-                                "preview",
-                            )
-                            callback.invoke(origin, false, false)
-                            return
-                        }
-                        if (com.codespace.ide.preview.BrowserSession.alreadyGranted(origin, listOf("location"))) {
-                            callback.invoke(origin, true, false)
-                            return
-                        }
-                        com.codespace.ide.preview.BrowserSession.pendingPermission =
-                            com.codespace.ide.preview.BrowserSession.PendingPermission(
-                                origin = origin,
-                                kinds = listOf("location"),
-                                grant = { callback.invoke(origin, true, false) },
-                                deny = { callback.invoke(origin, false, false) },
-                            )
-                    }
-
-                    override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
-                        if (request == null) return
-                        val origin = request.origin.toString()
-                        val kinds = request.resources.toList()
-                        // The session remembers the SHORT names the pane shows ("audio_capture"), so
-                        // the check has to use the same vocabulary or it would re-ask every reload.
-                        val shortKinds = kinds.map { it.substringAfterLast('.').lowercase() }
-                        if (com.codespace.ide.preview.BrowserSession.alreadyGranted(origin, shortKinds)) {
-                            request.grant(request.resources)
-                            return
-                        }
-                        val ctx = wv.context
-                        val refused = if (ctx == null) kinds else kinds.filterNot { kind ->
-                            when (kind) {
-                                android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE ->
-                                    ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-                                        android.content.pm.PackageManager.PERMISSION_GRANTED
-                                android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE ->
-                                    ctx.checkSelfPermission(android.Manifest.permission.CAMERA) ==
-                                        android.content.pm.PackageManager.PERMISSION_GRANTED
-                                else -> true
-                            }
-                        }
-                        if (refused.isNotEmpty()) {
-                            com.codespace.ide.diagnostics.AppOutputLog.log(
-                                "browser denied $kinds for $origin: Android has not granted $refused",
-                                "preview",
-                            )
-                            request.deny()
-                            return
-                        }
-                        com.codespace.ide.preview.BrowserSession.pendingPermission =
-                            com.codespace.ide.preview.BrowserSession.PendingPermission(
-                                origin = origin,
-                                kinds = shortKinds,
-                                grant = { request.grant(request.resources) },
-                                deny = { request.deny() },
-                            )
-                    }
-                }
-                sharedWebView?.value = wv
-            }
-            onWebView(wv)
-            wv
-        },
-        update = { wv ->
-            val isRealUrl = url.isNotBlank() && url != "http://localhost:0" && url != "http://localhost:"
-            // P48: Check if WebView already has this URL loaded (shared WebView from fullscreen)
-            val alreadyLoaded = wv.url != null && wv.url == url
-            if (lastLoadedUrl != url && isRealUrl && !alreadyLoaded) {
-                lastLoadedUrl = url
-                val clean = url.substringBefore('?').substringBefore('#').lowercase()
-                val videoExts = listOf(".mp4", ".webm", ".mov", ".mkv", ".m4v")
-                val audioExts = listOf(".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac")
-                when {
-                    videoExts.any { clean.endsWith(it) } -> wv.loadDataWithBaseURL(
-                        url,
-                        """<html><body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;min-height:100vh;">
-                            <video src="$url" controls autoplay playsinline style="max-width:100%;max-height:100vh;"></video>
-                            </body></html>""",
-                        "text/html", "UTF-8", null,
-                    )
-                    audioExts.any { clean.endsWith(it) } -> wv.loadDataWithBaseURL(
-                        url,
-                        """<html><body style="margin:0;background:#1e1e1e;color:#ccc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;">
-                            <audio src="$url" controls autoplay style="width:80%;"></audio>
-                            </body></html>""",
-                        "text/html", "UTF-8", null,
-                    )
-                    else -> wv.loadUrl(url)
-                }
-            } else if (!isRealUrl && lastLoadedUrl.isEmpty() && wv.url == null) {
-                wv.loadDataWithBaseURL(null, """
-                    <html><body style="background:#1e1e1e;color:#717171;font-family:sans-serif;
-                    display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;margin:0;">
-                    <div>
-                      <div style="font-size:36px;margin-bottom:12px;">🌐</div>
-                      <p style="color:#d4d4d4;font-size:15px;margin-bottom:8px;">Browser Preview</p>
-                      <p style="font-size:13px;">Enter a URL above and tap <b style="color:#007acc;">Go</b></p>
-                      <p style="font-size:12px;margin-top:8px;">or forward a port from the <b>Ports</b> tab</p>
-                    </div></body></html>
-                """.trimIndent(), "text/html", "UTF-8", null)
-            }
-            onWebView(wv)
-        },
-        onRelease = { wv -> (wv.parent as? android.view.ViewGroup)?.removeView(wv) },
-        modifier = Modifier.fillMaxSize().clipToBounds(),
-    )
-}
 
 
 
@@ -1915,3 +1005,57 @@ private fun consoleLevel(msg: android.webkit.ConsoleMessage?): com.codespace.ide
         android.webkit.ConsoleMessage.MessageLevel.WARNING -> com.codespace.ide.preview.PreviewConsole.Level.WARN
         else -> com.codespace.ide.preview.PreviewConsole.Level.INFO
     }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BrowserPendingPanel — the Browser sub-tab, deliberately empty while its UI is
+// redesigned. The previous browser (WebView engine, address bar, tab strip,
+// find/zoom, permission prompts, fullscreen video, eight copilot tools) was
+// removed on 2026-12-19 and archived whole:
+//   repo vn-code-archive, folder browser-removed-2026-12-19
+//   restore point: tag browser-archive-2026-12-19 (commit 41b7fad)
+// Nothing here pretends to work. It is where sizing and layout get decided
+// before any of it is wired back up.
+// ─────────────────────────────────────────────────────────────────────────────
+@Composable
+private fun BrowserPendingPanel(url: String) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(BgDark)
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Default.Language, null, tint = Color(0xFFFF79C6), modifier = Modifier.size(18.dp))
+            Text("Browser", fontSize = 15.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFFFF79C6).copy(alpha = 0.15f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) { Text("pending", fontSize = 10.sp, color = Color(0xFFFF79C6)) }
+        }
+        Text(
+            "The old browser was removed on 19 December 2026 so its UI and sizing could be " +
+                "designed properly. It is archived, not lost.",
+            fontSize = 12.sp,
+            color = TextPrimary,
+            lineHeight = 18.sp,
+        )
+        if (url.isNotBlank()) {
+            Text("Asked to open: $url", fontSize = 12.sp, color = Color(0xFF9CDCFE))
+        }
+        Text(
+            "What the rebuild settles here: how much height the pane gives the page at every " +
+                "window size, the address bar and tab strip, find and zoom, page permission " +
+                "prompts, fullscreen video, and how the copilot drives it.",
+            fontSize = 12.sp,
+            color = TextMuted,
+            lineHeight = 18.sp,
+        )
+    }
+}

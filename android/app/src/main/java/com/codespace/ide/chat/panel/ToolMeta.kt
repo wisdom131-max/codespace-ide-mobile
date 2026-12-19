@@ -39,14 +39,6 @@ internal object ToolMetaIndex {
     /** Explicit metadata for the tools where a name alone is not enough. */
     private val EXPLICIT: Map<String, ToolMeta> = mapOf(
         "read_file" to ToolMeta(ToolCategory.FILES, listOf("read", "open", "view", "show", "cat", "inspect")),
-        "browser_navigate" to ToolMeta(ToolCategory.MCP, listOf("browser", "open", "url", "page", "go")),
-        "browser_read_page" to ToolMeta(ToolCategory.MCP, listOf("browser", "page", "read", "text")),
-        "browser_click" to ToolMeta(ToolCategory.MCP, listOf("browser", "click", "button", "link"), destructive = true),
-        "browser_type" to ToolMeta(ToolCategory.MCP, listOf("browser", "type", "fill", "input"), destructive = true),
-        "browser_hover" to ToolMeta(ToolCategory.MCP, listOf("browser", "hover", "menu")),
-        "browser_back" to ToolMeta(ToolCategory.MCP, listOf("browser", "back", "history")),
-        "browser_screenshot" to ToolMeta(ToolCategory.MCP, listOf("browser", "screenshot", "capture", "picture")),
-        "browser_eval_js" to ToolMeta(ToolCategory.MCP, listOf("browser", "javascript", "script", "eval"), destructive = true),
         "mcp_read_resource" to ToolMeta(
             ToolCategory.MCP,
             listOf("resource", "resources", "mcp", "uri", "read"),
