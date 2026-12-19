@@ -91,7 +91,7 @@ object McpClientManager {
     private const val INIT_TIMEOUT_MS = 30_000L
     private const val CHANNEL = "mcp"
 
-    private val sessions = ConcurrentHashMap<String, McpServerSession>()
+    private val sessions = ConcurrentHashMap<String, McpTransport>()
     private val toolsCache = ConcurrentHashMap<String, ExternalTool>() // "mcp_<server>_<tool>" -> tool
     @Volatile private var discoveryStarted = false
 
@@ -305,7 +305,7 @@ object McpClientManager {
 
     fun isRunning(name: String): Boolean = sessions[name]?.alive == true
 
-    private fun session(context: Context, cfg: McpServerConfig): McpServerSession {
+    private fun session(context: Context, cfg: McpServerConfig): McpTransport {
         sessions[cfg.name]?.let { if (it.alive) return it }
         synchronized(this) {
             var s = sessions[cfg.name]
@@ -315,7 +315,14 @@ object McpClientManager {
                 val v = try { SecureTokenStore(context).aiKey(secretKey) } catch (_: Exception) { null }
                 if (!v.isNullOrBlank()) env[varName] = v
             }
-            s = McpServerSession(cfg.name, cfg.command, env)
+            // 2026-12-19 (owner): a command that is a URL is a remote server, so it gets the HTTP
+            // or SSE transport instead of a process. Nothing about the local path changes.
+            val target = cfg.command.trim()
+            s = if (target.startsWith("http://") || target.startsWith("https://")) {
+                McpHttpTransport(cfg.name, target)
+            } else {
+                McpServerSession(cfg.name, cfg.command, env)
+            }
             s.start(context)
             sessions[cfg.name] = s
             return s
@@ -883,15 +890,15 @@ class McpServerSession(
     val name: String,
     private val command: String,
     private val env: Map<String, String>,
-) {
-    @Volatile var alive = false
-    @Volatile var initialized = false
+) : McpTransport {
+    @Volatile override var alive = false
+    @Volatile override var initialized = false
     @Volatile private var nextId = 1
     private var process: Process? = null
     private var writer: PrintWriter? = null
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
 
-    fun start(context: Context) {
+    override fun start(context: Context) {
         // Same proot spawn pattern as ProotInstaller.execOnceWithProcess, but
         // long-lived: keep stdin/stdout pipes clean and stderr separate.
         val (proot, baseArgs, envVars) = ProotInstaller.launchArgs(context)
@@ -949,7 +956,7 @@ class McpServerSession(
         // pending, and vanish, leaving the server waiting for an answer that never came. Requests
         // are now answered in the protocol's own words.
         if (method.isNotEmpty() && obj.has("id")) {
-            answerServerRequest(obj.opt("id"), method)
+            answerServerRequest(obj.opt("id"), method, obj.optJSONObject("params"))
             return
         }
         val id = obj.opt("id")
@@ -966,23 +973,12 @@ class McpServerSession(
      * because this app has not published a workspace root to MCP yet; that is a real answer, and a
      * server that needs one can say so rather than guess at a path.
      */
-    private fun answerServerRequest(id: Any?, method: String) {
-        val reply = JSONObject().put("jsonrpc", "2.0").put("id", id)
-        when (method) {
-            "roots/list" -> reply.put(
-                "result",
-                JSONObject().put("roots", org.json.JSONArray()),
-            )
-            "ping" -> reply.put("result", JSONObject())
-            else -> reply.put(
-                "error",
-                JSONObject()
-                    .put("code", -32601)
-                    .put("message", "VN Code Copilot does not implement $method"),
-            )
+    private fun answerServerRequest(id: Any?, method: String, params: JSONObject?) {
+        // 2026-12-19: roots and ping answer here, sampling and elicitation go to their registered
+        // handlers, and anything else is refused by name so a server is never left waiting.
+        McpServerRequests.answer(name, id, method, params) { reply ->
+            runCatching { writeLine(reply) }
         }
-        AppOutputLog.log("[$name] server request $method answered", "mcp")
-        runCatching { writeLine(reply.toString()) }
     }
 
     private fun writeLine(json: String) {
@@ -993,7 +989,7 @@ class McpServerSession(
         }
     }
 
-    suspend fun request(method: String, params: JSONObject, timeoutMs: Long): JSONObject {
+    override suspend fun request(method: String, params: JSONObject, timeoutMs: Long): JSONObject {
         val id = nextId++
         val deferred = CompletableDeferred<JSONObject>()
         pending[id] = deferred
@@ -1020,7 +1016,7 @@ class McpServerSession(
         return resp
     }
 
-    fun notify(method: String, params: JSONObject) {
+    override fun notify(method: String, params: JSONObject) {
         writeLine(
             JSONObject()
                 .put("jsonrpc", "2.0")
@@ -1030,20 +1026,32 @@ class McpServerSession(
         )
     }
 
-    suspend fun initialize() {
+    override suspend fun initialize() {
         val params = JSONObject()
             .put("protocolVersion", "2024-11-05")
             // 2026-12-18: roots is declared because this client ANSWERS roots/list. Sampling and
             // elicitation are deliberately NOT declared: claiming a capability we cannot serve is
             // worse than a server knowing it is unavailable.
-            .put("capabilities", JSONObject().put("roots", JSONObject().put("listChanged", false)))
+            // 2026-12-19: sampling and elicitation are declared because handlers are registered
+            // for them. Declaring what we cannot serve is worse than a server knowing.
+            .put(
+                "capabilities",
+                JSONObject()
+                    .put("roots", JSONObject().put("listChanged", false))
+                    .apply {
+                        // Declared only when a handler is registered. Claiming a capability we
+                        // would then refuse is worse than a server knowing we cannot serve it.
+                        if (McpServerRequests.sampling != null) put("sampling", JSONObject())
+                        if (McpServerRequests.elicitation != null) put("elicitation", JSONObject())
+                    },
+            )
             .put("clientInfo", JSONObject().put("name", "codespace-ide").put("version", "1.0"))
         request("initialize", params, 30_000L)
         notify("notifications/initialized", JSONObject())
         initialized = true
     }
 
-    fun stop() {
+    override fun stop() {
         alive = false
         initialized = false
         try { process?.destroyForcibly() } catch (_: Exception) {}
