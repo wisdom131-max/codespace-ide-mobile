@@ -50,6 +50,32 @@ object BrowserSession {
      * is waiting on one stops running its own JavaScript, so every control after it looks dead. The
      * page's question is now held here for the UI to answer, and answering it resumes the page.
      */
+    /**
+     * 2026-12-19 (owner, "build the three things VS Code's browser still has"): a page asking for
+     * camera, microphone, geolocation or notifications. Nothing was answered before, so the site
+     * concluded the browser refused and switched to its restricted mode. It is held here until the
+     * pane answers, exactly like a JavaScript dialog, and the answer is remembered per origin for
+     * the rest of the session so the page is not asked twice.
+     */
+    class PendingPermission(
+        val origin: String,
+        val kinds: List<String>,
+        val grant: () -> Unit,
+        val deny: () -> Unit,
+    )
+
+    var pendingPermission: PendingPermission? by androidx.compose.runtime.mutableStateOf(null)
+
+    /** origin -> the kinds already allowed this session. Cleared with the view. */
+    private val grantedOrigins = HashMap<String, MutableSet<String>>()
+
+    fun rememberGrant(origin: String, kinds: List<String>) {
+        grantedOrigins.getOrPut(origin) { HashSet() }.addAll(kinds)
+    }
+
+    fun alreadyGranted(origin: String, kinds: List<String>): Boolean =
+        grantedOrigins[origin]?.containsAll(kinds) == true
+
     sealed class PendingDialog {
         data class Alert(val message: String, val result: android.webkit.JsResult) : PendingDialog()
         data class Confirm(val message: String, val result: android.webkit.JsResult) : PendingDialog()
@@ -148,6 +174,23 @@ object BrowserSession {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = userAgent(appContext, desktopMode)
+        }
+        // 2026-12-19 (owner): DevTools. Chrome only allows inspection while USB debugging is on,
+        // and this mirrors it exactly: with developer options on, a desktop Chrome at
+        // chrome://inspect sees this WebView and can drive it over CDP; with them off, nothing can
+        // attach. Always-on debugging would have left a browser holding his logins inspectable by
+        // any machine the phone is plugged into.
+        val usbDebugging = try {
+            android.provider.Settings.Global.getInt(
+                appContext.contentResolver,
+                android.provider.Settings.Global.ADB_ENABLED,
+                0,
+            ) == 1
+        } catch (_: Throwable) {
+            false
+        }
+        if (usbDebugging) {
+            WebView.setWebContentsDebuggingEnabled(true)
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
@@ -368,31 +411,56 @@ object BrowserSession {
                 return true
             }
 
+            /**
+             * 2026-12-19 (owner, "build the three things VS Code's browser still has"): the old
+             * handler answered by itself from the Android permission and never asked, and it granted
+             * geolocation to every origin unconditionally. A page that gets a silent refusal switches
+             * to its restricted mode, which is what "I get restrictions a lot" looked like. Now the
+             * owner is asked once per origin, the answer holds for the session, and a kind the app
+             * cannot legally use is denied with the reason named instead of failing mysteriously.
+             */
             override fun onPermissionRequest(request: PermissionRequest?) {
                 if (request == null) return
-                val ctx = webView.context
-                val granted = request.resources.all { resource ->
-                    when (resource) {
-                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> ctx.checkSelfPermission(
-                            android.Manifest.permission.RECORD_AUDIO,
-                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> ctx.checkSelfPermission(
-                            android.Manifest.permission.CAMERA,
-                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                        else -> true
-                    }
+                val origin = request.origin?.toString() ?: ""
+                val kinds = request.resources?.map { kindName(it) } ?: emptyList()
+                if (kinds.isEmpty()) { request.deny(); return }
+                val refused = kinds.filter { !osAllows(it) }
+                if (refused.isNotEmpty()) {
+                    // Naming the missing Android permission is the difference between "the site is
+                    // broken" and "this app was never given the camera".
+                    request.deny()
+                    com.codespace.ide.diagnostics.AppOutputLog.log("browser denied $kinds for $origin: no Android permission for $refused", "preview")
+                    return
                 }
-                try {
-                    if (granted) request.grant(request.resources) else request.deny()
-                } catch (_: Throwable) {
-                }
+                if (alreadyGranted(origin, kinds)) { request.grant(request.resources); return }
+                pendingPermission = PendingPermission(
+                    origin = origin,
+                    kinds = kinds,
+                    grant = { request.grant(request.resources) },
+                    deny = { request.deny() },
+                )
             }
 
             override fun onGeolocationPermissionsShowPrompt(
                 origin: String?,
                 callback: GeolocationPermissions.Callback?,
             ) {
-                callback?.invoke(origin, true, false)
+                if (callback == null) return
+                val source = origin ?: ""
+                if (!osAllows("location")) {
+                    callback.invoke(source, false, false)
+                    return
+                }
+                if (alreadyGranted(source, listOf("location"))) {
+                    callback.invoke(source, true, false)
+                    return
+                }
+                pendingPermission = PendingPermission(
+                    origin = source,
+                    kinds = listOf("location"),
+                    grant = { callback.invoke(source, true, false) },
+                    deny = { callback.invoke(source, false, false) },
+                )
             }
         }
     }
@@ -416,4 +484,27 @@ object BrowserSession {
         } catch (_: Throwable) {
         }
     }
+    /** The resource constants turned into the words the owner will see in the dialog. */
+    private fun kindName(resource: String): String = when (resource) {
+        android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE -> "camera"
+        android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE -> "microphone"
+        android.webkit.PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> "protected media"
+        android.webkit.PermissionRequest.RESOURCE_MIDI_SYSEX -> "MIDI device"
+        else -> resource.substringAfterLast('/')
+    }
+
+    /** Whether Android itself would let this app use the kind the page is asking for. */
+    private fun osAllows(kind: String): Boolean {
+        val ctx = webView?.context ?: return false
+        fun granted(permission: String): Boolean =
+            ctx.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        return when (kind) {
+            "microphone" -> granted(android.Manifest.permission.RECORD_AUDIO)
+            "camera" -> granted(android.Manifest.permission.CAMERA)
+            "location" -> granted(android.Manifest.permission.ACCESS_FINE_LOCATION) ||
+                granted(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+            else -> true
+        }
+    }
+
 }

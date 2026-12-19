@@ -222,6 +222,38 @@ fun PreviewPane(
     // 2026-12-19 (owner): "untrusted prompts by pages making them limit me to only some controls".
     // The page's alert, confirm or prompt is answered here now. While one went unanswered the page
     // stopped running its own JavaScript, so every control after it looked dead.
+
+    // 2026-12-19 (owner): a page asking for the camera, the microphone or your location. Allow holds
+    // for the rest of the session for that site, so a video call is not interrupted on every join.
+    com.codespace.ide.preview.BrowserSession.pendingPermission?.let { ask ->
+        val what = ask.kinds.joinToString(" and ")
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { },
+            title = { androidx.compose.material3.Text("This site wants your $what", fontSize = 13.sp, color = TextPrimary) },
+            text = {
+                androidx.compose.material3.Text(
+                    ask.origin.ifBlank { "This page" } + " is asking for " + what +
+                        ". Allowing holds until you close the browser.",
+                    fontSize = 12.sp,
+                    color = TextPrimary,
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    com.codespace.ide.preview.BrowserSession.rememberGrant(ask.origin, ask.kinds)
+                    ask.grant()
+                    com.codespace.ide.preview.BrowserSession.pendingPermission = null
+                }) { androidx.compose.material3.Text("Allow") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    ask.deny()
+                    com.codespace.ide.preview.BrowserSession.pendingPermission = null
+                }) { androidx.compose.material3.Text("Don't allow") }
+            },
+        )
+    }
+
     com.codespace.ide.preview.BrowserSession.pendingDialog?.let { pending ->
         var answer by remember(pending) {
             mutableStateOf(
