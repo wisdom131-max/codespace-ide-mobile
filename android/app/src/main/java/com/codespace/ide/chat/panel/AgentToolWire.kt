@@ -459,9 +459,11 @@ internal object AgentToolWire {
             if (declaredDone && openPlanSteps.isNotEmpty()) {
                 return ToolDecision.Incomplete(
                     visible,
-                    "The model declared the task complete, but its own plan still has " +
+                    "The model declared the task complete, but the plan on the board still has " +
                         openPlanSteps.size + " open step(s): " + openPlanSteps.joinToString("; ") +
-                        ". Continuing once to finish them or to say which are blocked.",
+                        ". Continuing once to finish them, or to say which are blocked. If the plan " +
+                        "is left over from earlier work and no longer applies, update it with " +
+                        "manage_todo_list first and then declare done - do not just say done again.",
                 )
             }
             // Silence is not an answer. Blank means the provider returned an empty completion:

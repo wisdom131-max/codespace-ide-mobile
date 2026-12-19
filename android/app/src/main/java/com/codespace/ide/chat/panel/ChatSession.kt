@@ -1395,7 +1395,6 @@ class ChatSession internal constructor(
             // loop, and the previous turn's ceiling must not refuse this one's first step.
             emptyReplyRetries = 0
             incompleteDeclarations = 0
-            planWrittenThisTurn = false
             wrapUpSpent = false
             lastToolFailed = false
             TurnCallLedger.reset()
@@ -2030,12 +2029,6 @@ class ChatSession internal constructor(
     private var emptyReplyRetries = 0
     private var incompleteDeclarations = 0
 
-    /**
-     * I4 (2026-12-19): did the model write a plan in THIS turn? The done gate only holds a model to
-     * the plan it just made. A board left over from an earlier task is not evidence about this one,
-     * so a stale plan can never block a fresh request.
-     */
-    private var planWrittenThisTurn = false
     private var wrapUpSpent = false
     /** True when the last tool dispatched this turn did not actually work. */
     private var lastToolFailed = false
@@ -2838,9 +2831,13 @@ class ChatSession internal constructor(
                     toolsOffered = AgentToolWire.modeRunsTools(mode),
                     turnContext = turnContext.toList(),
                     lastToolFailed = lastToolFailed,
-                    // I4: only a plan written this turn is held against the declaration.
-                    openPlanSteps = if (planWrittenThisTurn)
-                        com.codespace.ide.agent.PlanContext.openSteps(appContext) else emptyList(),
+                    // I4/B1 (2026-12-19, owner: "I don't want any limits for mine"): the plan is
+                    // STATE, so it is read from the board itself and not from a flag that only lived
+                    // for one turn. A plan the model wrote three turns ago and never finished still
+                    // blocks "done", which is what makes the board binding rather than decorative.
+                    // The refusal stays once-per-turn, and AgentToolWire tells the model the honest
+                    // way out: finish the steps, or update the board if the plan no longer applies.
+                    openPlanSteps = com.codespace.ide.agent.PlanContext.openSteps(appContext),
                 )
                 // OWNER RULE (2026-11-28): name the verdict on every turn, so the next device run
                 // says whether the model produced no call, produced one that was masked, or one
@@ -3348,8 +3345,6 @@ class ChatSession internal constructor(
                         // tree. Progress used to be prose the model had to remember to write, and
                         // that prose was what the owner read as repeated answers.
                         if (name == "manage_todo_list" || name == "plan") {
-                            // I4: from here on, "done" is judged against this plan.
-                            planWrittenThisTurn = true
                             com.codespace.ide.agent.TodoBoard.progressLineOf(result)?.let { line ->
                                 appendRow(
                                     ChatRowModel.InfoNote(line, ChatRowModel.NoticeKind.WORK_STEP),

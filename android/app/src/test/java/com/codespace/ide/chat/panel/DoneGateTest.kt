@@ -52,10 +52,24 @@ class DoneGateTest {
     }
 
     @Test
-    fun aPlanWrittenInAnEarlierTurnDoesNotBlockThisOne() {
-        // The caller passes open steps only for a plan written THIS turn, so an empty list is the
-        // stale-board case. It must be answered, not refused.
-        assertTrue(decide(emptyList()) is ToolDecision.Answer)
+    fun aPlanFromAnEarlierTurnStillBlocksDone() {
+        // B1 (2026-12-19, owner: "I don't want any limits for mine"). The board used to be read only
+        // when the plan had been written in the same turn, so a plan the model wrote three turns ago
+        // and never finished stopped meaning anything. The plan is state: whatever is open on the
+        // board blocks the declaration, whichever turn wrote it.
+        val d = decide(listOf("install rea", "verify the handshake"))
+        assertTrue(d is ToolDecision.Incomplete)
+        assertTrue((d as ToolDecision.Incomplete).reason.contains("install rea"))
+    }
+
+    @Test
+    fun theRefusalNamesTheHonestWayOutOfAPlanThatNoLongerApplies() {
+        // A stale plan must not be a trap: the model is told to update the board, not to repeat the
+        // declaration until it is believed.
+        val d = decide(listOf("install rea"))
+        val reason = (d as ToolDecision.Incomplete).reason
+        assertTrue(reason.contains("manage_todo_list"))
+        assertTrue(reason.contains("no longer applies"))
     }
 
     @Test
