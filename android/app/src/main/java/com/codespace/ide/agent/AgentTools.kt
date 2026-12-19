@@ -1203,11 +1203,19 @@ You can use multiple tools in sequence. When done, give a final summary.
         // made it run the same command twice.
         val runId = AgentTerminalFeed.begin(command, guestWorkdir)
         val job = BackgroundCommands.start(context, command, guestWorkdir, runId)
+        // C4/C5: where it ran and where the project is, stated on every result. Without this a
+        // build in /root looked identical to a build in the project.
+        val projectRoot = com.codespace.ide.security.TrustState.activeProjectRoot(context)
+        val where = CommandCwd.whereLine(
+            guestWorkdir,
+            projectRoot,
+            projectRoot?.let { ProotInstaller.hostToGuestPath(context, it) },
+        )
         val out = kotlinx.coroutines.withTimeoutOrNull(BackgroundCommands.INLINE_WAIT_MS) { job.await() }
         if (out == null) {
-            return BackgroundCommands.handleText(runId)
+            return where + "\n" + BackgroundCommands.handleText(runId)
         }
-        return truncMark(out, 16000)  // CH06 (P4h): marked, not silent
+        return where + "\n" + truncMark(out, 16000)  // CH06 (P4h): marked, not silent
     }
 
     /** CH02/Round 1: one canonical host identity for direct and staged file operations. */

@@ -1,6 +1,7 @@
 package com.codespace.ide.agent
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,5 +49,38 @@ class CommandCwdTest {
         assertTrue("it must list a real mount", message.contains("/host-files"))
         assertTrue("it must forbid the repeat", message.contains("Do not repeat this exact call"))
         assertTrue("it must not claim the command failed", !message.contains("FAILED"))
+    }
+
+    /**
+     * C4/C5 (2026-12-19). Owner: "it always uses slash root ... It doesn't even look up the location
+     * of the terminal before it starts working". A result that does not say where it ran is what let
+     * that happen silently.
+     */
+    @Test
+    fun aCommandWithNoWorkdirSaysItRanInTheGuestHome() {
+        val line = CommandCwd.whereLine(null, "/data/app/workspace", "/host-files/workspace")
+        assertTrue(line.contains("/root"))
+        assertTrue(line.contains("no workdir"))
+        assertTrue(line.contains("/host-files/workspace"))
+    }
+
+    @Test
+    fun aCommandWithAWorkdirNamesItAndTheProject() {
+        val line = CommandCwd.whereLine("/root/project", "/data/app/workspace", "/host-files/workspace")
+        assertTrue(line.contains("Where this ran: /root/project"))
+        assertTrue(line.contains("Active project: /data/app/workspace (in the guest: /host-files/workspace)"))
+    }
+
+    @Test
+    fun noOpenProjectIsStatedRatherThanLeftBlank() {
+        val line = CommandCwd.whereLine("/root", null, null)
+        assertTrue(line.contains("no project folder is open"))
+    }
+
+    @Test
+    fun anUnmappedProjectStillNamesItsHostPath() {
+        val line = CommandCwd.whereLine("/root", "/sdcard/thing", null)
+        assertTrue(line.contains("/sdcard/thing"))
+        assertFalse(line.contains("in the guest: null"))
     }
 }

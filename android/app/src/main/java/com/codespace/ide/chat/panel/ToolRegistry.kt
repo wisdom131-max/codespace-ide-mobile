@@ -57,15 +57,19 @@ internal object ToolRegistry {
             displayName = "Running a command",
             description = "USE THIS for git, builds, package managers and anything the file tools " +
                 "cannot do, in the Ubuntu session. Prefer read_file, write_file or list_files when " +
-                "one of them does the job. Returns the combined output text; it does not report an " +
-                "exit code. Changes nothing outside the project.",
+                "one of them does the job. Returns the combined output, the exit code when the " +
+                "command exited non-zero, and the directory it ran in. A command that is still " +
+                "running after 20s comes back with a run id to poll or stop; it has NOT failed. " +
+                "Changes nothing outside the project.",
             schema = OBJ + ",\"required\":[\"command\"],\"properties\":{" +
                 // OWNER ITEM (2026-12-04): it runs inside the Ubuntu session, not on the Android
                 // host, and it reports no exit code - both facts change how a model reads a result.
                 "\"command\":{\"type\":\"string\",\"description\":\"Shell command run in the " +
                 "Ubuntu session, not on the Android host.\"}," +
                 "\"workdir\":{\"type\":\"string\",\"description\":\"Guest-side working " +
-                "directory, e.g. /root/project. Omit to use the session's current directory.\"}}}",
+                "directory, e.g. /root/project. Omit and the command runs in the guest's home " +
+                "(/root), NOT the project; the result names both, so pass the project's guest " +
+                "path when the command should see project files.\"}}}",
             modes = EXEC_MODES,
         ),
         ToolSpec(
