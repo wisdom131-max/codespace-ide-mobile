@@ -117,6 +117,9 @@ internal object ChatInstructions {
             (if (mode == ChatMode.ASK) "" else com.codespace.ide.agent.Orientation.block()) +
             // ...and what is actually being asked, pinned last in the block below.
             (if (mode == ChatMode.ASK) "" else com.codespace.ide.agent.RequestAnchor.block()) +
+            // C2: commands that finished after the model stopped waiting. Drained here, so each
+            // notification is delivered exactly once, on the first request that follows it.
+            (if (mode == ChatMode.ASK) "" else com.codespace.ide.agent.CommandNotifications.block()) +
             // catalog 13: the completion signal is only meaningful when tools are on, because it is
             // a tool call. In Ask mode there is nothing to finish.
             (if (!sendTools) "" else

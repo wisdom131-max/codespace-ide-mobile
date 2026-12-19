@@ -74,13 +74,31 @@ internal object BackgroundCommands {
                     failed = !result.succeeded,
                     exitCode = result.exitCode,
                 )
+                // C2: the model is told, on its next request, that this finished and with what
+                // exit code. Without it a backgrounded run was invisible to the model: it polled in
+                // a loop or assumed failure and ran the command a second time.
+                CommandNotifications.note(
+                    runId = runId,
+                    command = command,
+                    exitCode = result.exitCode,
+                    failed = !result.succeeded,
+                    output = out,
+                )
                 com.codespace.ide.terminal.TerminalAiBridge.recordRun(command, out, workdir)
                 com.codespace.ide.util.FsChangeNotifier.notifyChanged()
                 out
             } catch (t: Throwable) {
-                com.codespace.ide.agent.AgentTerminalFeed.finish(
-                    runId, t.message ?: t.toString(), failed = true,
-                )
+                val why = t.message ?: t.toString()
+                com.codespace.ide.agent.AgentTerminalFeed.finish(runId, why, failed = true)
+                // A run that died without producing a result is exactly the case the model must
+                // hear about: silence there reads as "still running". A run that was STOPPED on
+                // purpose is the exception - reporting it as a completion would tell the model its
+                // own stop was a result.
+                if (!RunStopLedger.consume(runId)) {
+                    CommandNotifications.note(
+                        runId = runId, command = command, exitCode = null, failed = true, output = why,
+                    )
+                }
                 throw t
             } finally {
                 running.remove(runId)
@@ -103,6 +121,9 @@ internal object BackgroundCommands {
      */
     fun stop(runId: Long): Boolean {
         val job = running[runId] ?: return false
+        // C3: mark it before anything is cancelled, so the failure path knows this death was asked
+        // for and does not report it as a finished command.
+        RunStopLedger.mark(runId)
         val process = processes[runId]
         // Close input first, then terminate, then force - VS Code's order, and the reason a stop
         // reads as a stop instead of a signal 9.
