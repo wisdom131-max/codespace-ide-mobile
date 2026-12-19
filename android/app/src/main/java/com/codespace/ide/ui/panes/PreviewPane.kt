@@ -1709,17 +1709,117 @@ private fun BrowserPreview(
                         return true
                     }
 
-                    override fun onJsAlert(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult?): Boolean { result?.confirm(); return true }
-                    override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult?): Boolean { result?.confirm(); return true }
-                    override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: android.webkit.JsPromptResult?): Boolean { result?.confirm(defaultValue ?: ""); return true }
+                    // 2026-12-19 (owner, "All"): these five used to decide for the page without
+                    // asking anyone. Dialogs were auto-confirmed, every permission was granted
+                    // outright, and fullscreen was cancelled the moment a page asked for it, which
+                    // is why fullscreen video never worked. They now hand the decision to
+                    // BrowserSession, which the pane answers and the owner sees.
+                    override fun onJsAlert(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult?): Boolean {
+                        if (result == null) return false
+                        com.codespace.ide.preview.BrowserSession.pendingDialog =
+                            com.codespace.ide.preview.BrowserSession.PendingDialog.Alert(message ?: "", result)
+                        return true
+                    }
+
+                    override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult?): Boolean {
+                        if (result == null) return false
+                        com.codespace.ide.preview.BrowserSession.pendingDialog =
+                            com.codespace.ide.preview.BrowserSession.PendingDialog.Confirm(message ?: "", result)
+                        return true
+                    }
+
+                    override fun onJsPrompt(
+                        view: WebView?,
+                        url: String?,
+                        message: String?,
+                        defaultValue: String?,
+                        result: android.webkit.JsPromptResult?,
+                    ): Boolean {
+                        if (result == null) return false
+                        com.codespace.ide.preview.BrowserSession.pendingDialog =
+                            com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt(
+                                message ?: "", defaultValue ?: "", result,
+                            )
+                        return true
+                    }
 
                     override fun onShowCustomView(view: View?, callback: WebChromeClient.CustomViewCallback?) {
-                        callback?.onCustomViewHidden()
+                        val host = com.codespace.ide.preview.BrowserSession.onShowCustomView
+                        if (view != null && host != null) host(view) else callback?.onCustomViewHidden()
                     }
-                    override fun onHideCustomView() {}
+
+                    override fun onHideCustomView() {
+                        com.codespace.ide.preview.BrowserSession.onHideCustomView?.invoke()
+                    }
+
+                    override fun onGeolocationPermissionsShowPrompt(
+                        origin: String?,
+                        callback: android.webkit.GeolocationPermissions.Callback?,
+                    ) {
+                        if (origin == null || callback == null) return
+                        val ctx = wv.context
+                        val allowed = ctx != null &&
+                            ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (!allowed) {
+                            com.codespace.ide.diagnostics.AppOutputLog.log(
+                                "browser denied location for $origin: Android has not granted ACCESS_FINE_LOCATION",
+                                "preview",
+                            )
+                            callback.invoke(origin, false, false)
+                            return
+                        }
+                        if (com.codespace.ide.preview.BrowserSession.alreadyGranted(origin, listOf("location"))) {
+                            callback.invoke(origin, true, false)
+                            return
+                        }
+                        com.codespace.ide.preview.BrowserSession.pendingPermission =
+                            com.codespace.ide.preview.BrowserSession.PendingPermission(
+                                origin = origin,
+                                kinds = listOf("location"),
+                                grant = { callback.invoke(origin, true, false) },
+                                deny = { callback.invoke(origin, false, false) },
+                            )
+                    }
 
                     override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
-                        request?.grant(request.resources)
+                        if (request == null) return
+                        val origin = request.origin.toString()
+                        val kinds = request.resources.toList()
+                        // The session remembers the SHORT names the pane shows ("audio_capture"), so
+                        // the check has to use the same vocabulary or it would re-ask every reload.
+                        val shortKinds = kinds.map { it.substringAfterLast('.').lowercase() }
+                        if (com.codespace.ide.preview.BrowserSession.alreadyGranted(origin, shortKinds)) {
+                            request.grant(request.resources)
+                            return
+                        }
+                        val ctx = wv.context
+                        val refused = if (ctx == null) kinds else kinds.filterNot { kind ->
+                            when (kind) {
+                                android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE ->
+                                    ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                                android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE ->
+                                    ctx.checkSelfPermission(android.Manifest.permission.CAMERA) ==
+                                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                                else -> true
+                            }
+                        }
+                        if (refused.isNotEmpty()) {
+                            com.codespace.ide.diagnostics.AppOutputLog.log(
+                                "browser denied $kinds for $origin: Android has not granted $refused",
+                                "preview",
+                            )
+                            request.deny()
+                            return
+                        }
+                        com.codespace.ide.preview.BrowserSession.pendingPermission =
+                            com.codespace.ide.preview.BrowserSession.PendingPermission(
+                                origin = origin,
+                                kinds = shortKinds,
+                                grant = { request.grant(request.resources) },
+                                deny = { request.deny() },
+                            )
                     }
                 }
                 sharedWebView?.value = wv
