@@ -186,6 +186,97 @@ fun PreviewPane(
     // neither. Both are additive: loading, history, downloads and desktop mode are untouched.
     var findOpen by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
+
+    // 2026-12-19 (owner): "some features don't work like watching YouTube shorts". A video that
+    // goes fullscreen hands the pane a view and expects somewhere to put it. It is added above
+    // everything and removed again when the page leaves fullscreen, so the player keeps its own
+    // controls instead of being clipped inside the preview box.
+    val hostActivity = context as? android.app.Activity
+    var fullscreenView by remember { mutableStateOf<android.view.View?>(null) }
+    DisposableEffect(hostActivity) {
+        com.codespace.ide.preview.BrowserSession.onShowCustomView = { view ->
+            val decor = hostActivity?.window?.decorView as? android.view.ViewGroup
+            if (decor != null && view.parent == null) {
+                decor.addView(
+                    view,
+                    android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                fullscreenView = view
+            }
+        }
+        com.codespace.ide.preview.BrowserSession.onHideCustomView = {
+            (fullscreenView?.parent as? android.view.ViewGroup)?.removeView(fullscreenView)
+            fullscreenView = null
+        }
+        onDispose {
+            com.codespace.ide.preview.BrowserSession.onShowCustomView = null
+            com.codespace.ide.preview.BrowserSession.onHideCustomView = null
+            (fullscreenView?.parent as? android.view.ViewGroup)?.removeView(fullscreenView)
+            fullscreenView = null
+        }
+    }
+
+    // 2026-12-19 (owner): "untrusted prompts by pages making them limit me to only some controls".
+    // The page's alert, confirm or prompt is answered here now. While one went unanswered the page
+    // stopped running its own JavaScript, so every control after it looked dead.
+    com.codespace.ide.preview.BrowserSession.pendingDialog?.let { pending ->
+        var answer by remember(pending) {
+            mutableStateOf(
+                (pending as? com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt)?.default ?: ""
+            )
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { },
+            title = {
+                androidx.compose.material3.Text("This page is asking", fontSize = 13.sp, color = TextPrimary)
+            },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    androidx.compose.material3.Text(
+                        when (pending) {
+                            is com.codespace.ide.preview.BrowserSession.PendingDialog.Alert -> pending.message
+                            is com.codespace.ide.preview.BrowserSession.PendingDialog.Confirm -> pending.message
+                            is com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt -> pending.message
+                        }.take(400),
+                        fontSize = 12.sp,
+                        color = TextPrimary,
+                    )
+                    if (pending is com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt) {
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = answer,
+                            onValueChange = { answer = it },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, color = TextPrimary),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    when (pending) {
+                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Alert -> pending.result.confirm()
+                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Confirm -> pending.result.confirm()
+                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt -> pending.result.confirm(answer)
+                    }
+                    com.codespace.ide.preview.BrowserSession.pendingDialog = null
+                }) { androidx.compose.material3.Text("OK") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    when (pending) {
+                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Alert -> pending.result.cancel()
+                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Confirm -> pending.result.cancel()
+                        is com.codespace.ide.preview.BrowserSession.PendingDialog.Prompt -> pending.result.cancel()
+                    }
+                    com.codespace.ide.preview.BrowserSession.pendingDialog = null
+                }) { androidx.compose.material3.Text("Cancel") }
+            },
+        )
+    }
     var pageTitle by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }

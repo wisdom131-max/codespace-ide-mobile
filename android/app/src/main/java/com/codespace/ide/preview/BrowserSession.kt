@@ -44,6 +44,28 @@ object BrowserSession {
     /** Set by a long press; the action sheet reads and clears it. */
     var pendingLongPress: Target? by androidx.compose.runtime.mutableStateOf(null)
 
+    /**
+     * 2026-12-19 (owner): "untrusted prompts by pages making them limit me to only some controls".
+     * A page's alert, confirm or prompt used to fall through to the platform dialog, and a page that
+     * is waiting on one stops running its own JavaScript, so every control after it looks dead. The
+     * page's question is now held here for the UI to answer, and answering it resumes the page.
+     */
+    sealed class PendingDialog {
+        data class Alert(val message: String, val result: android.webkit.JsResult) : PendingDialog()
+        data class Confirm(val message: String, val result: android.webkit.JsResult) : PendingDialog()
+        data class Prompt(
+            val message: String,
+            val default: String,
+            val result: android.webkit.JsPromptResult,
+        ) : PendingDialog()
+    }
+
+    var pendingDialog: PendingDialog? by androidx.compose.runtime.mutableStateOf(null)
+
+    /** Fullscreen video is handed to the pane, which hosts the view over the whole window. */
+    var onShowCustomView: ((android.view.View) -> Unit)? = null
+    var onHideCustomView: (() -> Unit)? = null
+
     var onLongPress: ((Target) -> Unit)? = null
     var onRendererGone: (() -> Unit)? = null
     var onDownloadStarted: ((String) -> Unit)? = null
@@ -90,7 +112,15 @@ object BrowserSession {
      * branding. Coherence is the whole point - a UA that disagrees with the UA-CH metadata and
      * the JS APIs is what bot protection rejects.
      */
-    fun mobileUserAgentFrom(real: String): String = real.replace("; wv", "")
+    /**
+     * 2026-12-19 (owner): "I get restrictions a lot and untrusted prompts by pages making them limit
+     * me to only some controls", and YouTube Shorts would not play. Two markers in the default
+     * WebView agent give it away: "; wv" and "Version/4.0 ". A page that sees either serves a
+     * degraded experience or refuses features outright. Removing both leaves a stock Chrome mobile
+     * agent, which is what VS Code's embedded Chromium presents too.
+     */
+    fun mobileUserAgentFrom(real: String): String =
+        real.replace("; wv", "").replace("Version/4.0 ", "")
 
     /** Desktop UA that still claims the engine's real version rather than an invented one. */
     fun desktopUserAgentFrom(real: String): String {
@@ -258,6 +288,59 @@ object BrowserSession {
 
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 onTitle(title ?: "")
+            }
+
+            // 2026-12-19 (owner): the page's own questions are answered by the pane now.
+            override fun onJsAlert(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: android.webkit.JsResult?,
+            ): Boolean {
+                if (result == null) return false
+                pendingDialog = PendingDialog.Alert(message ?: "", result)
+                return true
+            }
+
+            override fun onJsConfirm(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: android.webkit.JsResult?,
+            ): Boolean {
+                if (result == null) return false
+                pendingDialog = PendingDialog.Confirm(message ?: "", result)
+                return true
+            }
+
+            override fun onJsPrompt(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                defaultValue: String?,
+                result: android.webkit.JsPromptResult?,
+            ): Boolean {
+                if (result == null) return false
+                pendingDialog = PendingDialog.Prompt(message ?: "", defaultValue ?: "", result)
+                return true
+            }
+
+            // 2026-12-19 (owner): a video that goes fullscreen had nowhere to go, which is why
+            // Shorts and full-screen players refused to play. The pane hosts the view itself.
+            override fun onShowCustomView(
+                view: android.view.View?,
+                callback: CustomViewCallback?,
+            ) {
+                val host = onShowCustomView
+                if (view == null || host == null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                host(view)
+            }
+
+            override fun onHideCustomView() {
+                onHideCustomView?.invoke()
             }
 
             // Popups and window.open used to open a window nobody displayed, so the page waited
