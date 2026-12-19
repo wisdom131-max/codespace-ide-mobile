@@ -75,6 +75,20 @@ object JobTools {
         if (clean.isEmpty()) {
             return KillOutcome.Unknown("", com.codespace.ide.terminal.TerminalSessionRegistry.list().map { it.id })
         }
+        // B5 (2026-12-19, owner: "instead of closing the right process ... he tried killing the
+        // terminal's process, making the terminal to show signal 9"). A handle from a slow command
+        // is a RUN, not a terminal tab. It used to fall through to the terminal registry, find
+        // nothing, and leave the model with a stop it could not perform - so the model killed the
+        // terminal instead. A live run id now stops that run and only that run.
+        clean.toLongOrNull()?.let { runId ->
+            if (BackgroundCommands.isRunning(runId)) {
+                return if (BackgroundCommands.stop(runId)) {
+                    KillOutcome.Stopped(clean, "run " + runId)
+                } else {
+                    KillOutcome.Failed(clean, "the run had already finished")
+                }
+            }
+        }
         val known = com.codespace.ide.terminal.TerminalSessionRegistry.find(clean)
             ?: return KillOutcome.Unknown(clean, com.codespace.ide.terminal.TerminalSessionRegistry.list().map { it.id })
         if (!known.running) return KillOutcome.AlreadyStopped(known.id, known.name)

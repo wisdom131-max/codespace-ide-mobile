@@ -58,6 +58,14 @@ object ToolRunJournal {
         // lowercased result cannot be journalled as a success.
         output.startsWith(ToolResultNormaliser.UNCERTAIN_PREFIX, ignoreCase = true) -> Step.UNCERTAIN
         output.startsWith("FAILED") -> Step.FAILED
+        // B4 (2026-12-19, owner: "it should know if a work is completed before it can continue").
+        // A command that exited non-zero was journalled as OK, because the only failure signals were
+        // the literal words "FAILED" and the unsure marker. The executor has always written
+        // "Exit code N" as the first line of a failed run, and nothing read it.
+        output.startsWith("Exit code ") -> {
+            val code = output.removePrefix("Exit code ").lineSequence().first().trim().toIntOrNull()
+            if (code != null && code != 0) Step.FAILED else Step.OK
+        }
         else -> Step.OK
     }
 

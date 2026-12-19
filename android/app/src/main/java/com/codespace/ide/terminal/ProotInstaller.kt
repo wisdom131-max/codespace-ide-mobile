@@ -1956,7 +1956,16 @@ exit 0
             } else null
             monitorThread?.apply { isDaemon = true; start() }
 
-            val finished = process.waitFor(timeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+            // B1 (2026-12-19, owner: "instead of closing the right process ... he tried killing the
+            // terminal's process"). A cap of 0 means NO cap, which is what the agent's own command
+            // path asks for: VS Code has no default command timeout and never kills a command for
+            // taking long. Every existing caller passes a real number, so nothing else changes.
+            val finished = if (timeoutSeconds <= 0L) {
+                process.waitFor()
+                true
+            } else {
+                process.waitFor(timeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+            }
             readerThread.join(2000)  // let reader flush last lines (max 2s)
             monitorThread?.join(1000)
             if (!finished || inactivityKilled.get()) {
@@ -1964,8 +1973,11 @@ exit 0
                     com.codespace.ide.diagnostics.AppOutputLog.log(
                         "[" + logTag + "] process killed: no output for " + inactSec + "s — " + command.take(120), logTag)
                 }
+                // B2: a timeout used to return stdout = "", so a command that had already printed
+                // the error was reported as if it had said nothing. Whatever it printed is kept.
+                val partial = stripProotNoise(outputLines.joinToString("\n"))
                 process.destroyForcibly()
-                return ProotResult(stdout = "", exitCode = null, timedOut = true,
+                return ProotResult(stdout = partial, exitCode = null, timedOut = true,
                     truncated = truncated, launchError = null)
             }
             val output = stripProotNoise(outputLines.joinToString("\n"))
@@ -1986,13 +1998,18 @@ exit 0
     fun execOnce(context: Context, command: String, workdir: String? = null, timeoutSeconds: Long = 60, logToOutput: Boolean = false, inactivityTimeoutSeconds: Long? = null): String {
         val r = execTyped(context, command, workdir, timeoutSeconds, logToOutput,
             maxLines = 2000, logTag = "lsp-install", inactivityTimeoutSeconds = inactivityTimeoutSeconds)
-        return when {
-            r.launchError != null -> "Error running command in Ubuntu rootfs: ${r.launchError}"
-            r.timedOut -> "Timed out after ${timeoutSeconds}s running: $command"
-            r.exitCode == 0 -> r.stdout.trim().ifBlank { "(command completed, no output)" }
-            else -> "Exit code ${r.exitCode}\n${r.stdout.trim()}"
-        }
+        return renderResult(command, r, timeoutSeconds)
     }
+
+    /**
+     * B3 (2026-12-19): ONE rendering of a finished command, so every path - the legacy String
+     * callers and the agent's background runs - says the same thing about the same facts.
+     *
+     * A timeout keeps the output it had already produced, because "Timed out after 60s" with no
+     * output is what made a failing build look like a silent hang.
+     */
+    fun renderResult(command: String, r: ProotResult, timeoutSeconds: Long): String =
+        CommandReport.render(command, r, timeoutSeconds)
 
     /**
      * P25-3 legacy variant that exposes the underlying Process for cancellation.

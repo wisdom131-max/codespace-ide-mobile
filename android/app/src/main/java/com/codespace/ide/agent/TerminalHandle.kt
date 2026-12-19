@@ -12,7 +12,8 @@ internal object TerminalHandle {
     fun stillRunning(handle: String): String =
         "Still running after " + (BackgroundCommands.INLINE_WAIT_MS / 1000) + "s. Nothing has failed " +
             "and the command was NOT stopped. Poll it with terminal_list (it is the newest run) or " +
-            "stop it with terminal_kill using handle " + handle + ". Do not start it again."
+            "stop THAT RUN with terminal_kill using id " + handle + ". This stops the run, not the " +
+            "terminal: never kill a terminal to stop a command. Do not start it again."
 
     /** True when a caller should hand back a handle rather than wait any longer. */
     fun shouldHandOff(waitedMs: Long): Boolean = waitedMs >= BackgroundCommands.INLINE_WAIT_MS
