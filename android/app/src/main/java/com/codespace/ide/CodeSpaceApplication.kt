@@ -87,6 +87,14 @@ class CodeSpaceApplication : Application(), Configuration.Provider {
                 java.io.File(filesDir, "diagnostics/copilot-events.jsonl"),
             )
         } catch (_: Throwable) { /* diagnostics never block startup */ }
+        // A2 (2026-12-19): a command that finished while the app was closed still reports itself on
+        // the next request. Attached here, beside the other durable sinks, and never allowed to
+        // block startup.
+        try {
+            com.codespace.ide.agent.CommandNotifications.attach(
+                java.io.File(filesDir, "diagnostics/finished-commands.txt"),
+            )
+        } catch (_: Throwable) { /* notifications stay memory-only, which is the old behaviour */ }
         // OWNER REQUEST (2026-11-28): delete the previous thinking-tree schema once, at startup,
         // before any chat panel can read it. Those files are what kept a stale tree appearing in a
         // new chat. Idempotent (a marker stops it) and never blocks startup.
