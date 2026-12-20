@@ -104,6 +104,22 @@ class CodeSpaceApplication : Application(), Configuration.Provider {
             )
             com.codespace.ide.agent.RunLedger.reconcile()
         } catch (_: Throwable) { /* a lost ledger is the old behaviour: silence */ }
+        // C2 (2026-12-20): the consolidation pass, run once per app start on its own low-priority
+        // thread. Codex runs phase 2 "when a root session starts", asynchronously and in the
+        // background; this is the same trigger for an app instead of a CLI. It takes a global lock,
+        // so a second start cannot overlap the first, and it writes nothing at all when there is
+        // nothing to merge (Codex's no-op gate). Never allowed to block or fail startup.
+        try {
+            Thread({
+                runCatching {
+                    com.codespace.ide.agent.facts.MemoryConsolidationPass
+                        .consolidateIn(com.codespace.ide.agent.facts.FactsStore.memoryDir(this))
+                }
+            }, "memory-consolidation").apply {
+                isDaemon = true
+                priority = Thread.MIN_PRIORITY
+            }.start()
+        } catch (_: Throwable) { /* memory stays unconsolidated, which is the old behaviour */ }
         // OWNER REQUEST (2026-11-28): delete the previous thinking-tree schema once, at startup,
         // before any chat panel can read it. Those files are what kept a stale tree appearing in a
         // new chat. Idempotent (a marker stops it) and never blocks startup.
