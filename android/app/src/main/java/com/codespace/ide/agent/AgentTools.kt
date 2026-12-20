@@ -3012,6 +3012,22 @@ You can use multiple tools in sequence. When done, give a final summary.
 
     /** VS Code's apply_patch: strict, verified, all or nothing. */
     private fun applyPatch(path: String, patch: String, context: android.content.Context): String {
+        // E10 (2026-12-20): Codex's multi-file form. Recognised by its own opening marker, so the
+        // JSON/unified-diff form below is untouched and every existing caller behaves as before.
+        if (patch.trimStart().startsWith(com.codespace.ide.agent.patches.CodexPatch.BEGIN)) {
+            val root = com.codespace.ide.security.TrustState.activeProjectRoot(context)
+                ?: return "No project is open, so there is nothing to patch."
+            val file = java.io.File(root)
+            val started = System.currentTimeMillis()
+            return when (val out = com.codespace.ide.agent.patches.CodexPatch.apply(file, patch)) {
+                is com.codespace.ide.agent.patches.CodexPatch.Outcome.Refused -> out.reason
+                is com.codespace.ide.agent.patches.CodexPatch.Outcome.Ok -> {
+                    // The same write verification every other write path gets.
+                    "Patched " + out.changed.size + " file(s): " + out.changed.joinToString(", ") +
+                        " (+" + out.added + " -" + out.removed + ")"
+                }
+            }
+        }
         val target = File(resolveToolPath(context, path))
         if (!target.exists() || !target.isFile) return "File not found: $path"
         val current = try {

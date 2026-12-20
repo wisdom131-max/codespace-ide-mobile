@@ -447,10 +447,16 @@ internal object ToolRegistry {
         ToolSpec(
             name = "apply_patch",
             displayName = "Applying a patch",
-            description = "Apply a unified diff to one file. Strict: every context line must match or nothing is changed.",
-            schema = OBJ + ",\"required\":[\"path\", \"patch\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Project-relative path to an existing file.\"}," +
-                " \"patch\":{\"type\":\"string\",\"description\":\"Unified diff with @@ hunks. A " +
-                "patch with no hunk is refused and nothing is written.\"}}}" ,
+            description = "Apply a patch. Two forms, and the format decides: a patch that starts with " +
+                "*** Begin Patch is the multi-file form and may add, update and delete several files in " +
+                "ONE call, all or nothing; anything else is a unified diff against the single file in path. " +
+                "Strict either way: every context line must match or nothing is changed.",
+            schema = OBJ + ",\"required\":[\"patch\"],\"properties\":{" +
+                "\"path\":{\"type\":\"string\",\"description\":\"Project-relative path to an existing file. " +
+                "Required only for the unified-diff form; the *** Begin Patch form carries its own paths.\"}," +
+                " \"patch\":{\"type\":\"string\",\"description\":\"Either *** Begin Patch ... *** End Patch " +
+                "with *** Update File: / *** Add File: / *** Delete File: sections, or a unified diff with @@ " +
+                "hunks. A patch that matches nothing is refused and nothing is written.\"}}}" ,
             modes = WRITE_MODES,
         ),
         ToolSpec(

@@ -301,7 +301,7 @@ class ToolRegistryTest {
             // VN Code command dispatcher (2026-11-11): command is required; query and line are the
             // only optional inputs, and the parser refuses them for commands that take neither.
             "run_vncode_command" to (listOf("command") to listOf("query", "line")),
-            "apply_patch" to (listOf("path", "patch") to emptyList<String>()),
+            "apply_patch" to (listOf("patch") to listOf("path")),
             "manage_todo_list" to (emptyList<String>() to listOf("todos")),
             "create_new_jupyter_notebook" to (listOf("path") to emptyList<String>()),
             "edit_notebook_file" to (listOf("path") to listOf("index", "cell_type", "source", "clear_outputs")),
