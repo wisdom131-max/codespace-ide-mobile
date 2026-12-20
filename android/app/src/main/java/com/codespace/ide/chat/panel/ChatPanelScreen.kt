@@ -1096,6 +1096,24 @@ private fun ProviderModelDialog(
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 )
+                // F1 (2026-12-20): the history window. The engine honoured this and nothing set it,
+                // so a long conversation could only ever send the default. Tapping cycles it and the
+                // change takes effect on the next send, not on the message already sent.
+                Text(
+                    "History sent with each message: " +
+                        com.codespace.ide.engine.HistoryMode.describe(
+                            com.codespace.ide.chat.panel.ChatSettingsPrefs.historyMode()),
+                    color = c.textSecondary,
+                    fontSize = ChatTokens.FONT_SMALL.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            com.codespace.ide.chat.panel.ChatSettingsPrefs.setHistoryMode(
+                                com.codespace.ide.engine.HistoryMode.cycle(
+                                    com.codespace.ide.chat.panel.ChatSettingsPrefs.historyMode()))
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                )
                 // WP7: key management returns home (keys never displayed).
                 Text(
                     "Manage keys",

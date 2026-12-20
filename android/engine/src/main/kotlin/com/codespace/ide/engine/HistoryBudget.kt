@@ -15,6 +15,29 @@ enum class HistoryMode(val keepMessages: Int, val maxChars: Int) {
     companion object {
         fun parse(name: String?): HistoryMode =
             entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: BALANCED
+
+        /**
+         * F1 (2026-12-20): the order the setting cycles through, smallest window first.
+         *
+         * The mode was already honoured by the engine and could only ever be BALANCED, because
+         * nothing set it: the default was the only value that reached a request. This names the
+         * cycle so the settings row is a one-liner and the order is testable.
+         */
+        fun cycle(name: String?): String = when (parse(name)) {
+            COMPACT -> BALANCED
+            BALANCED -> FULL
+            FULL -> COMPACT
+        }.name
+
+        /** One line, in the user's terms: what the window holds, not the enum's name. */
+        fun describe(name: String?): String {
+            val m = parse(name)
+            return when (m) {
+                COMPACT -> "Compact - newest " + m.keepMessages + " messages (smallest prompt)"
+                BALANCED -> "Balanced - newest " + m.keepMessages + " messages"
+                FULL -> "Full - newest " + m.keepMessages + " messages (largest prompt)"
+            }
+        }
     }
 }
 

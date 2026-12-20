@@ -103,6 +103,13 @@ object ChatSettingsPrefs {
      */
     private const val KEY_SHOW_BY_DEFAULT = "show_chat_by_default"
 
+    /**
+     * F1 (2026-12-20): how much of the transcript rides along on a send - COMPACT, BALANCED or FULL.
+     * Stored as the mode NAME so the engine's own parser reads it, and defaulted to BALANCED so a
+     * device that never touched the setting behaves exactly as before.
+     */
+    private const val KEY_HISTORY_MODE = "history_mode"
+
     /** M5: "current_session" | "all_sessions". Read at every memory access, not cached. */
     private const val KEY_MEMORY_SCOPE = "memory_scope"
 
@@ -122,6 +129,13 @@ object ChatSettingsPrefs {
     }
 
     fun failoverOptIn(): Boolean = prefs?.getBoolean(KEY_FAILOVER, false) ?: false
+
+    /** F1: the history window, read on every send so a change takes effect on the next message. */
+    fun historyMode(): String = prefs?.getString(KEY_HISTORY_MODE, "BALANCED") ?: "BALANCED"
+
+    fun setHistoryMode(mode: String) {
+        prefs?.edit()?.putString(KEY_HISTORY_MODE, mode)?.apply()
+    }
 
     fun memoryScopeId(): String =
         prefs?.getString(KEY_MEMORY_SCOPE, com.codespace.ide.agent.MemoryScope.DEFAULT.id)

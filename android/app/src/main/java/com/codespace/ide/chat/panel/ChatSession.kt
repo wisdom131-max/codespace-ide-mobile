@@ -1254,6 +1254,9 @@ class ChatSession internal constructor(
             // OWNER FIX (2026-12-03): the context panel reads by CONVERSATION id, so the meter must
             // file by it too. It used to file by projectId and the panel never found a measurement.
             meterKey = conversationId,
+            // F1 (2026-12-20): the history window the user chose. The engine always honoured this
+            // field and nothing ever set it, so every send used the default.
+            historyMode = ChatSettingsPrefs.historyMode(),
             // P0.1: Cloudflare /ai/v1 takes a STRING content; everything else keeps parts.
             supportsContentParts = !com.codespace.ide.engine.EndpointUrls.isCloudflare(liveBaseUrl),
             // PROJECT EIGHT 8.5 (catalog 58): advertise THIS TURN'S offered tools as native schemas.
