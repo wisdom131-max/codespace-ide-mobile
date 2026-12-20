@@ -285,6 +285,8 @@ You can use multiple tools in sequence. When done, give a final summary.
         "terminal_output", "terminal_send",
         // T2 (2026-12-19, Wave 3): select and rename a terminal by id.
         "terminal_focus", "terminal_rename",
+        // C10 (2026-12-20, Wave 4): writing a durable note into the project's own instruction file.
+        "save_project_memory",
         "coverage_read", "entity_schema_read", "memory_search", "search_history",
         "recall_context", "search_conversation", "update_identity", "delegate", "stop_subagents", "recall_output", "session_log",
         // 2026-12-05: the two additions this stage made. Both are advertised in every mode, so both
@@ -985,6 +987,23 @@ You can use multiple tools in sequence. When done, give a final summary.
                         repo,
                     ) { list -> gitRun(*list.toTypedArray(), repo = repo, context = context) }
                 }
+                // C10 (2026-12-20): the project memory file, which the app already reads as a
+                // project instruction. Appends one dated bullet under a section the copilot owns
+                // and never rewrites anything else in the file.
+                "save_project_memory" -> runCatching {
+                    val root = com.codespace.ide.security.TrustState.activeProjectRoot(context)
+                    if (root.isNullOrBlank()) {
+                        "NOT written: no project folder is open, so there is no project file to write."
+                    } else {
+                        com.codespace.ide.agent.ProjectMemoryFile
+                            .append(
+                                java.io.File(root),
+                                args.getString("note"),
+                                requested = args.optString("file").ifBlank { null },
+                            )
+                            .message
+                    }
+                }.getOrElse { "Could not write the project note: " + it.message }
                 "create_skill" -> runCatching {
                     val path = com.codespace.ide.data.SkillStore.save(
                         context,

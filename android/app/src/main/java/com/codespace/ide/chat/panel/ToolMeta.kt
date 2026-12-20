@@ -164,6 +164,7 @@ internal object ToolMetaIndex {
         "copy_path" to ToolMeta(ToolCategory.FILES, listOf("copy", "cp", "duplicate", "clone", "backup"), destructive = true),
         "terminal_focus" to ToolMeta(ToolCategory.TERMINAL, listOf("select terminal", "focus", "switch tab", "front"), cost = ToolCost.CHEAP),
         "terminal_rename" to ToolMeta(ToolCategory.TERMINAL, listOf("rename terminal", "label tab", "title"), cost = ToolCost.CHEAP),
+        "save_project_memory" to ToolMeta(ToolCategory.MEMORY, listOf("project note", "agents.md", "project rule", "write project memory", "remember for this project"), destructive = true),
         "terminal_list" to ToolMeta(ToolCategory.TERMINAL, listOf("terminals", "sessions", "shells", "open terminals", "tabs", "list"), cost = ToolCost.CHEAP),
         "terminal_kill" to ToolMeta(ToolCategory.TERMINAL, listOf("kill", "stop", "terminate", "session", "terminal", "close"), destructive = true),
         "job_status" to ToolMeta(ToolCategory.TASKS, listOf("job", "status", "running", "background", "scheduled", "progress", "exit code", "finished"), cost = ToolCost.CHEAP),

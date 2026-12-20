@@ -925,6 +925,21 @@ internal object ToolRegistry {
             modes = WRITE_MODES,
         ),
         ToolSpec(
+            name = "save_project_memory",
+            displayName = "Recording a project note",
+            description = "Write a durable note into the project's own instruction file (AGENTS.md, " +
+                "or the instruction file this project already has), where it is read automatically " +
+                "as a project instruction next turn. Use it for a standing rule about THIS project " +
+                "that you had to be told twice, or that you proved by doing: a build command that " +
+                "works, a folder that must not be touched, a convention the code follows. One " +
+                "dated line per note. Never for credentials, and never for a one-off task detail.",
+            schema = OBJ + ",\"properties\":{" +
+                "\"note\":{\"type\":\"string\",\"description\":\"One line, the rule itself.\"}," +
+                "\"file\":{\"type\":\"string\",\"description\":\"Optional: AGENTS.md, copilot-instructions.md, .github/copilot-instructions.md or CLAUDE.md. Defaults to the instruction file the project already has.\"}}," +
+                "\"required\":[\"note\"]}",
+            modes = setOf(ChatMode.EDIT, ChatMode.AGENT),
+        ),
+        ToolSpec(
             name = "list_skills",
             displayName = "Listing skills",
             description = "List the project's saved skills with their descriptions.",
