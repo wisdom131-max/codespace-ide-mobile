@@ -534,6 +534,33 @@ object McpClientManager {
             "[perf] mcp: discovery pass took ${System.currentTimeMillis() - t0}ms", "perf")
     }
 
+    /**
+     * G15 (2026-12-20): a server changed its tool list at runtime.
+     *
+     * Codex and Antigravity both act on `notifications/tools/list_changed`; this app only logged it,
+     * so a server that adds or removes tools mid-session (the spec's own mechanism, used by servers
+     * that expose tools lazily) kept offering the old catalog until the app restarted. The listing is
+     * already in hand when this is called, so this only swaps the cache.
+     */
+    @Synchronized
+    internal fun replaceToolsFor(server: String, tools: org.json.JSONArray) {
+        val prefix = "mcp_${server}_"
+        toolsCache.keys.removeAll { it.startsWith(prefix) }
+        for (i in 0 until tools.length()) {
+            val t = runCatching { tools.getJSONObject(i) }.getOrNull() ?: continue
+            val toolName = t.optString("name")
+            if (toolName.isBlank() || toolName.startsWith("mcp_")) continue
+            toolsCache[prefix + toolName] = ExternalTool(
+                server,
+                toolName,
+                t.optString("description"),
+                McpLifecycle.modelSchema(t.optJSONObject("inputSchema")),
+            )
+        }
+        AppOutputLog.log(
+            "mcp server '$server' changed its tool list: ${tools.length()} tools now", CHANNEL)
+    }
+
     private suspend fun refreshServerTools(context: Context, cfg: McpServerConfig) {
         // P2c: spawning an MCP server process is a gated action — prompt once via
         // the global trust dialog (interactive: the chat path calls this). Refused
@@ -1014,6 +1041,12 @@ class McpServerSession(
 ) : McpTransport {
     @Volatile override var alive = false
     @Volatile override var initialized = false
+
+    /** G15: one tools/list refresh at a time per session. */
+    private val relisting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** G15: how long a re-list may take before it is abandoned; the old catalog then stands. */
+    private val RELIST_TIMEOUT_MS = 30_000L
     @Volatile private var nextId = 1
     private var process: Process? = null
     private var writer: PrintWriter? = null
@@ -1128,6 +1161,27 @@ class McpServerSession(
         val id = obj.opt("id")
         if (id is Number) {
             pending.remove(id.toInt())?.complete(obj)
+        } else if (method == "notifications/tools/list_changed") {
+            // G15: re-list this server's tools instead of only writing a log line. Guarded against
+            // re-entrancy, and failures are silent by design: a server that announces a change and
+            // then cannot answer is its own problem, not a reason to break the reader.
+            if (relisting.compareAndSet(false, true)) {
+                // The reader is a plain thread, so the refresh gets its own daemon thread rather
+                // than borrowing a scope: a slow server must not stall the reader that is waiting
+                // to deliver the reply to some other call.
+                Thread {
+                    try {
+                        val listed = runCatching {
+                            kotlinx.coroutines.runBlocking {
+                                request("tools/list", JSONObject(), RELIST_TIMEOUT_MS)
+                            }
+                        }.getOrNull()?.optJSONObject("result")?.optJSONArray("tools")
+                        if (listed != null) McpClientManager.replaceToolsFor(name, listed)
+                    } finally {
+                        relisting.set(false)
+                    }
+                }.apply { isDaemon = true; name = "mcp-relist" }.start()
+            }
         } else if (method.startsWith("notifications/")) {
             AppOutputLog.log("[$name] $method", "mcp")
         }
