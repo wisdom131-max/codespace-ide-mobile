@@ -76,6 +76,8 @@ internal fun McpServersSection() {
     var runtimeInstalling by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var statusLine by remember { mutableStateOf("") }
+    /** G19: which server is mid sign-in, so the button cannot be tapped twice. */
+    var signingIn by remember { mutableStateOf<String?>(null) }
 
     suspend fun reload() = withContext(Dispatchers.IO) {
         servers = McpClientManager.loadConfig(context)
@@ -228,6 +230,53 @@ internal fun McpServersSection() {
                     fontSize = 10.sp, color = McpMuted,
                     modifier = Modifier.padding(start = 56.dp, bottom = 4.dp),
                 )
+            }
+            // G19 (2026-12-21): this server answered 401, so it needs a sign-in, not a repair.
+            // The browser is the app's own: the authorization URL opens in the system browser and
+            // the redirect comes back to a loopback listener the flow starts first.
+            McpClientManager.needsLogin.value[cfg.name]?.let { why ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 56.dp, end = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "$why for ${cfg.name}",
+                        fontSize = 10.sp, color = Color(0xFFE3B341),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (signingIn == cfg.name) {
+                        Text("Waiting for the browser...", fontSize = 9.sp, color = McpMuted)
+                    } else {
+                        TextButton(
+                            onClick = {
+                                signingIn = cfg.name
+                                scope.launch {
+                                    val msg = McpClientManager.signIn(context, cfg.name) { url ->
+                                        runCatching {
+                                            context.startActivity(
+                                                android.content.Intent(
+                                                    android.content.Intent.ACTION_VIEW,
+                                                    android.net.Uri.parse(url),
+                                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        }.onFailure {
+                                            com.codespace.ide.diagnostics.AppOutputLog.log(
+                                                "could not open the sign-in page: ${it.message}", "lsp",
+                                            )
+                                        }
+                                    }
+                                    signingIn = null
+                                    statusLine = msg
+                                    reload()
+                                    checkRuntimes()
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        ) { Text("Sign in", fontSize = 11.sp, color = McpAccent) }
+                    }
+                }
             }
             McpServerRow(
                 cfg = cfg,

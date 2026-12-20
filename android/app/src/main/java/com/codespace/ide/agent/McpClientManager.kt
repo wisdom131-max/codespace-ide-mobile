@@ -349,6 +349,9 @@ object McpClientManager {
         }
         invalidateTools(name)  // CH10 (P4h): stale tools die with the server
         stopServer(name)
+        // G19: the OAuth token dies with the server, so re-adding it starts from no login.
+        McpOAuthFlow.clearTokens(context, name)
+        needsLogin.value = needsLogin.value - name
         saveConfig(context, list.filter { it.name != name })
         AppOutputLog.log("mcp server removed: $name", CHANNEL)
     }
@@ -467,7 +470,12 @@ object McpClientManager {
                     val v = try { SecureTokenStore(context).aiKey(secretKey) } catch (_: Exception) { null }
                     if (!v.isNullOrBlank()) hdrs[headerName] = v
                 }
-                McpHttpTransport(cfg.name, target, hdrs)
+                McpHttpTransport(
+                    cfg.name, target, hdrs,
+                    // G19: read fresh every request, so a refresh lands without a reconnect.
+                    bearer = { McpOAuthFlow.storedTokens(context, cfg.name)?.accessToken },
+                    onUnauthorized = { challenge -> handleUnauthorized(context, cfg, challenge) },
+                )
             } else {
                 McpServerSession(cfg.name, cfg.command, env)
             }
@@ -539,6 +547,13 @@ object McpClientManager {
      * refresh; empty map = no failures this pass.
      */
     val lastDiscoveryErrors = androidx.compose.runtime.mutableStateOf(mapOf<String, String>())
+
+    /**
+     * G19 (2026-12-21): servers that answered 401 and are waiting for the owner to sign in, with
+     * the reason. A separate signal from a discovery error, because "sign in" is an action the owner
+     * can take and "the server is broken" is not.
+     */
+    val needsLogin = androidx.compose.runtime.mutableStateOf(mapOf<String, String>())
 
     /**
      * D2 (2026-12-19, owner: "the mcp that the copilot installed doesn't work but is installed
@@ -960,6 +975,66 @@ object McpClientManager {
     fun definitionChars(name: String): Int {
         val t = toolsCache[name] ?: return 0
         return t.name.length + t.description.length + t.inputSchema.toString().length
+    }
+
+    /**
+     * G19: the server refused our token. Try the refresh token we hold ONCE; if that also fails, or
+     * there is nothing to refresh with, record that this server needs a sign-in. Never silent: the
+     * panel offers the button and the Output tab says what happened.
+     */
+    private fun handleUnauthorized(context: Context, cfg: McpServerConfig, challenge: String?) {
+        val tokens = McpOAuthFlow.storedTokens(context, cfg.name)
+        if (tokens?.refreshToken != null) {
+            warmScope.launch {
+                val why = McpOAuthFlow.refresh(context, cfg.name)
+                if (why == null) {
+                    AppOutputLog.log("mcp server '${cfg.name}' token refreshed", CHANNEL)
+                    // Drop the session so the next call reconnects with the new token.
+                    stopServer(cfg.name)
+                } else {
+                    AppOutputLog.log("mcp server '${cfg.name}' needs sign-in: refresh failed ($why)", CHANNEL)
+                    needsLogin.value = needsLogin.value + (cfg.name to "Sign-in expired")
+                }
+            }
+        } else {
+            AppOutputLog.log("mcp server '${cfg.name}' needs sign-in (HTTP 401)", CHANNEL)
+            needsLogin.value = needsLogin.value + (cfg.name to "Sign-in required")
+        }
+    }
+
+    /**
+     * G19: run the whole sign-in for one remote server and re-discover it on success. [launch] opens
+     * the authorization URL; the caller decides whether that is the in-app browser or the system one.
+     */
+    suspend fun signIn(context: Context, name: String, launch: (String) -> Unit): String {
+        val cfg = loadConfig(context).firstOrNull { it.name == name }
+            ?: return "No MCP server named '$name'."
+        val target = cfg.command.trim()
+        if (!target.startsWith("http://") && !target.startsWith("https://")) {
+            return "'$name' is a local server, so it has no sign-in."
+        }
+        val outcome = McpOAuthFlow.signIn(context, name, target, launch)
+        if (outcome.ok) {
+            needsLogin.value = needsLogin.value - name
+            stopServer(name)
+            invalidateTools(name)
+            discoveryStarted = false
+            AppOutputLog.log("mcp server '$name' signed in", CHANNEL)
+            ensureDiscovered(context)
+        } else {
+            AppOutputLog.log("mcp server '$name' sign-in failed: ${outcome.message}", CHANNEL)
+        }
+        return outcome.message
+    }
+
+    /** Forget this server's token and client registration. */
+    fun signOut(context: Context, name: String) {
+        McpOAuthFlow.clearTokens(context, name)
+        needsLogin.value = needsLogin.value - name
+        stopServer(name)
+        invalidateTools(name)
+        discoveryStarted = false
+        AppOutputLog.log("mcp server '$name' signed out", CHANNEL)
     }
 
     fun cachedToolsFor(server: String): List<ExternalTool> =

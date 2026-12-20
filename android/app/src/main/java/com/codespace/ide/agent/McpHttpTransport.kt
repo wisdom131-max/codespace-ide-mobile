@@ -33,11 +33,22 @@ import java.util.concurrent.TimeUnit
  * session id is echoed on every later call, and a server-initiated request (roots, ping, sampling,
  * elicitation) is answered through the shared [McpServerRequests] handler rather than dropped.
  */
+/** G19: a 401 from a remote MCP server, kept distinct so the UI can offer sign-in. */
+class McpUnauthorizedException(val server: String, val challenge: String?) :
+    IllegalStateException("MCP server '$server' needs you to sign in")
+
 class McpHttpTransport(
     private val name: String,
     private val url: String,
     /** Header name to value, already resolved from SecureTokenStore by the manager. */
     private val headers: Map<String, String> = emptyMap(),
+    /**
+     * G19 (2026-12-21): the OAuth access token for this server, read fresh on every request so a
+     * refresh lands without rebuilding the transport. Null means "not signed in".
+     */
+    private val bearer: () -> String? = { null },
+    /** Called with the WWW-Authenticate header when the server refuses us, so the UI can offer sign-in. */
+    private val onUnauthorized: (String?) -> Unit = {},
 ) : McpTransport {
 
     @Volatile override var alive = false
@@ -152,8 +163,18 @@ class McpHttpTransport(
         sessionId?.let { builder.header("Mcp-Session-Id", it) }
         // The owner's headers ride on every call, so a server that wants a key gets one.
         headers.forEach { (k, v) -> builder.header(k, v) }
+        // G19: the OAuth token, when this server uses one. A configured Authorization header wins,
+        // because an owner who typed one means it.
+        if (!headers.keys.any { it.equals("Authorization", ignoreCase = true) }) {
+            bearer()?.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "Bearer $it") }
+        }
         client.newCall(builder.build()).execute().use { resp ->
             resp.header("Mcp-Session-Id")?.let { sessionId = it }
+            if (resp.code == 401) {
+                // Say which server and that it is a sign-in problem, not a broken server.
+                onUnauthorized(resp.header("WWW-Authenticate"))
+                throw McpUnauthorizedException(name, resp.header("WWW-Authenticate"))
+            }
             if (!resp.isSuccessful && resp.code != 202) {
                 throw IllegalStateException("MCP server '$name' answered HTTP ${resp.code}")
             }
