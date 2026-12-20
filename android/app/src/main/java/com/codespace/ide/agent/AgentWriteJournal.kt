@@ -53,8 +53,17 @@ object AgentWriteJournal {
         val sessionId: String = "",
     )
 
-    /** Never keep more than this many reviewed sets around. */
-    const val MAX_SETS = 3
+    /**
+     * G11 (2026-12-20): how many change sets ONE session keeps in memory.
+     *
+     * This used to be MAX_SETS = 3 bounding the whole list, oldest first - and the oldest sets in
+     * the list are the CURRENT session's own earliest writes, so a conversation that made four
+     * edits reopened with its first one no longer reversible. The journal is persisted on every
+     * mutation (record, settle, dismiss, beginOperation), so memory here is a cache and the disk is
+     * the record: the bound is per session, generous, and it can never take the active session's
+     * newest history away because a different conversation wrote something.
+     */
+    const val MAX_SETS_PER_SESSION = 20
 
     private var nextId = 1L
 
@@ -106,9 +115,32 @@ object AgentWriteJournal {
         if (loaded.isEmpty()) return
         sets.removeAll { it.sessionId == sessionId }
         sets.addAll(loaded)
-        while (sets.size > MAX_SETS) sets.removeAt(0)
+        // G11: nothing loaded is thrown away. The old line dropped the oldest sets overall, which
+        // were this session's own, so reopening a conversation quietly removed undo history.
+        trim()
         val highest = sets.maxOfOrNull { it.id } ?: 0L
         if (highest >= nextId) nextId = highest + 1
+    }
+
+    /**
+     * G11: bound memory PER SESSION, newest first, never across sessions.
+     *
+     * Walking from the newest set backwards and keeping the first [MAX_SETS_PER_SESSION] of each
+     * session means a session can only ever lose its own oldest sets, and only once it has more than
+     * the bound - never because another conversation was busier.
+     */
+    private fun trim() {
+        if (sets.isEmpty()) return
+        val kept = HashMap<String, Int>()
+        val keep = HashSet<Long>()
+        for (set in sets.asReversed()) {
+            val n = kept.getOrDefault(set.sessionId, 0)
+            if (n < MAX_SETS_PER_SESSION) {
+                keep.add(set.id)
+                kept[set.sessionId] = n + 1
+            }
+        }
+        if (keep.size != sets.size) sets.retainAll { it.id in keep }
     }
 
     /** Writes the current session's history, if persistence is on. */
@@ -130,7 +162,7 @@ object AgentWriteJournal {
         activeSessionId = sessionId
         val id = nextId++
         sets.add(ChangeSet(id = id, entries = emptyList(), sessionId = sessionId))
-        while (sets.size > MAX_SETS) sets.removeAt(0)
+        trim()
         persistActive()
         return id
     }

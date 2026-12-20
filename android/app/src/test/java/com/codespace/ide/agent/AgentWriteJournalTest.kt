@@ -98,13 +98,23 @@ class AgentWriteJournalTest {
         assertNull(AgentWriteJournal.reviewable())
     }
 
+    /**
+     * G11 (2026-12-20): the bound is per session and generous, not a three-deep window over
+     * everything. The old version of this test asserted the artificial cap; it now asserts the
+     * corrected behaviour - the newest are kept, the oldest go, and the number is the per-session
+     * bound rather than a global three.
+     */
     @Test
-    fun onlyTheNewestFewSetsAreKept() {
-        repeat(AgentWriteJournal.MAX_SETS + 2) {
+    fun theNewestSetsOfOneSessionAreKept() {
+        val total = AgentWriteJournal.MAX_SETS_PER_SESSION + 2
+        repeat(total) {
             AgentWriteJournal.beginOperation()
             AgentWriteJournal.record(File(dir, "f$it.kt").absolutePath, null, "x")
         }
-        assertTrue(AgentWriteJournal.sets.size <= AgentWriteJournal.MAX_SETS)
+        assertTrue(AgentWriteJournal.sets.size <= AgentWriteJournal.MAX_SETS_PER_SESSION)
+        // The newest operation is still there, which is what an undo actually needs.
+        assertNotNull(AgentWriteJournal.sets.lastOrNull())
+        assertTrue(AgentWriteJournal.sets.none { it.id == 1L })
     }
 
     // --- keep ---------------------------------------------------------------------------

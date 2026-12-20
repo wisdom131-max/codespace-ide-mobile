@@ -152,6 +152,50 @@ class AgentWriteJournalSessionTest {
         assertEquals(0, AgentWriteJournal.setsFor("s_other").size)
     }
 
+    // ---------------------------------------------------------------- G11: no lost undo history
+
+    /**
+     * G11 (2026-12-20): reopening a conversation used to drop its own oldest change sets.
+     *
+     * The trim ran `while (sets.size > MAX_SETS) sets.removeAt(0)` over a list ordered newest-last,
+     * so the sets it removed were the current session's EARLIEST writes. A conversation that made
+     * four edits reopened with the first one no longer reversible, and nothing said so. The journal
+     * persists on every mutation, so the disk always had them; only memory was throwing them away.
+     */
+    @Test
+    fun `reopening a session keeps all of its change sets, not the newest three`() {
+        AgentWriteJournal.configure(dir)
+        val session = "conv-many"
+        AgentWriteJournal.activate("proj", session)
+        val ids = (0 until 6).map { i -> record(session, "f$i.kt", "before$i", "after$i") }
+        assertEquals(6, AgentWriteJournal.setsFor(session).size)
+
+        // Exactly what a restart looks like: memory gone, disk untouched.
+        AgentWriteJournal.resetForTest()
+        AgentWriteJournal.activate("proj", session)
+
+        assertEquals("every change set survived the reopen", 6, AgentWriteJournal.setsFor(session).size)
+        val after = AgentWriteJournal.setsFor(session).map { it.id }.toSet()
+        assertTrue(
+            "every id survived, including the earliest write, so each one is still reversible",
+            after.containsAll(ids),
+        )
+    }
+
+    /**
+     * G11: another conversation's writes can never take this one's history away. The bound is per
+     * session, so being busy elsewhere costs nothing here.
+     */
+    @Test
+    fun `another session's activity cannot evict this session's sets`() {
+        val per = AgentWriteJournal.MAX_SETS_PER_SESSION
+        repeat(per) { i -> record("conv-a", "a$i.kt", "before", "after") }
+        repeat(per) { i -> record("conv-b", "b$i.kt", "before", "after") }
+
+        assertEquals(per, AgentWriteJournal.setsFor("conv-a").size)
+        assertEquals(per, AgentWriteJournal.setsFor("conv-b").size)
+    }
+
     @Test
     fun `single session behaviour is unchanged when no session id is set`() {
         // The pre-multi-session callers pass nothing; empty matches empty.
