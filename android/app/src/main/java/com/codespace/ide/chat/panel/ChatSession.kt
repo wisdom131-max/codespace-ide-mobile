@@ -273,6 +273,13 @@ class ChatSession internal constructor(
     private val stallTickMs = 5_000L
     private val publishChars = 512
     private var failoverAttempts = 0
+
+    /**
+     * F3 (2026-12-20): how many times this turn has stepped its history down after the provider
+     * refused the request as too large. One, because a second reduction cannot help: COMPACT is the
+     * floor, and repeating a request that cannot fit only burns a round trip.
+     */
+    private var contextReductions = 0
     /** Completed tool exchanges in THIS request; capped by AgentToolWire.MAX_ROUNDS. */
     private var toolRound = 0
 
@@ -1288,6 +1295,8 @@ class ChatSession internal constructor(
         turnContext.clear()
         wsBlock.takeIf { it.isNotBlank() }?.let { turnContext.add(it) }
         failoverAttempts = 0
+        // F3: the reduction budget is per turn, so a new turn may step down again.
+        contextReductions = 0
         toolRound = 0
         pollRoundsInTurn = 0
         com.codespace.ide.agent.PollWindow.beginTurn()
@@ -3122,6 +3131,24 @@ class ChatSession internal constructor(
                     )
                 }
                 writeTurnCheckpoint(userText, "failed", "", listOf(err.userVerdict))
+                // F3 (2026-12-20): the provider refused the request as too large. Codex never
+                // retries an oversized request as-is, and it does not dead-end either: it compacts
+                // and sends the smaller one. This is the same move with the history modes the
+                // engine already has, announced in the tree, and done at most once per turn.
+                val smallerHistory = if (com.codespace.ide.engine.ContextReduction.canReduce(err) &&
+                    contextReductions < 1
+                ) com.codespace.ide.engine.ContextReduction.next(cfg.historyMode) else null
+                if (smallerHistory != null) {
+                    contextReductions++
+                    appendRow(ChatRowModel.InfoNote(
+                        com.codespace.ide.engine.ContextReduction.note(cfg.historyMode, smallerHistory)))
+                    retryPrefixText = streamBufVisible
+                    attemptSend(
+                        cfg.copy(historyMode = smallerHistory),
+                        slotName, userText, attachments, confirmOverBudget, gen,
+                    )
+                    return
+                }
                 // WP6: OPT-IN key failover on auth/credits rejection - visible,
                 // never silent, once per stored key, no wraparound.
                 val nextSlot: String? = if (err is ChatError.Auth || err is ChatError.OutOfCredits) {
