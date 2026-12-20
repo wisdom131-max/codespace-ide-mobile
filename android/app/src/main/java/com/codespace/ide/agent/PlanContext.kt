@@ -40,6 +40,37 @@ internal object PlanContext {
     /** The open steps, for the done gate. Empty when the plan is finished or absent. */
     fun openSteps(context: Context?): List<String> = TodoBoard.openStepTexts(boardText(context))
 
+    /**
+     * WAVE 5 (2026-12-20): the CONVERSATION's goal, as opposed to the project's todo board above.
+     *
+     * These are two different things and the app had only one of them on the wire. The board is a
+     * project file anyone can edit; the goal is the plan the `plan` tool maintains for THIS
+     * conversation, with dependencies, evidence and revision history. It used to live only in
+     * memory, so closing the app lost the goal and a bare "continue" had nothing to resume.
+     *
+     * Compact on purpose: the objective, the step to pick up next, and how far along the plan is.
+     * The full step list is one `plan` call away, and a plan block that repeats itself every turn
+     * is the narration the owner does not want. Empty when there is no plan with work left.
+     */
+    fun engineBlock(): String {
+        val plan = com.codespace.ide.agent.goal.PlanState.plan() ?: return ""
+        if (plan.isFinished()) return ""
+        val next = plan.ready().firstOrNull()
+        val running = plan.steps.firstOrNull { it.status == com.codespace.ide.agent.goal.TaskPlanEngine.Status.RUNNING }
+        val sb = StringBuilder()
+        sb.append("GOAL for this conversation (persisted; it survives a restart):\n")
+        sb.append(plan.objective.trim()).append('\n')
+        val pick = running ?: next
+        if (pick != null) {
+            sb.append("Pick up at: ").append(pick.id).append(". ").append(pick.title.trim())
+            if (pick.note.isNotBlank()) sb.append(" (").append(pick.note.trim()).append(')')
+            sb.append('\n')
+        }
+        sb.append(plan.progress().summary()).append('\n')
+        sb.append("Mark it with the plan tool as you go; a step is only done with evidence.")
+        return sb.toString()
+    }
+
     /** True when the board exists and still has work on it (used by the done gate). */
     fun hasOpenSteps(context: Context?): Boolean {
         val arr = TodoBoard.boardArray(boardText(context)) ?: return false

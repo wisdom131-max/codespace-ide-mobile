@@ -3906,7 +3906,10 @@ class ChatSessionManager internal constructor(
             // remember to read back. Read fresh on each send, because a cached plan is a stale one.
             workspaceBlock = {
                 WorkspaceContextSource.block(appContext, projectId) +
-                    com.codespace.ide.agent.PlanContext.block(appContext)
+                    com.codespace.ide.agent.PlanContext.block(appContext) +
+                    // WAVE 5 (2026-12-20): the conversation's own goal, which the board above does
+                    // not carry: dependencies, evidence and the step to resume at.
+                    com.codespace.ide.agent.PlanContext.engineBlock()
             },
             // P0.2: the persisted mode is the single source of truth; the manager owns the store.
             // DEVICE REPORT (2026-11-23): a stored row wins, but an UNKNOWN read falls back to the

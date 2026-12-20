@@ -104,6 +104,11 @@ class CodeSpaceApplication : Application(), Configuration.Provider {
             )
             com.codespace.ide.agent.RunLedger.reconcile()
         } catch (_: Throwable) { /* a lost ledger is the old behaviour: silence */ }
+        // WAVE 5 (2026-12-20): point the goal store at its directory, so a plan survives a restart
+        // and a bare "continue" resumes the same goal. Idempotent and never throws.
+        try {
+            com.codespace.ide.agent.goal.PlanState.attach(this)
+        } catch (_: Throwable) { /* plans stay in memory, which is the old behaviour */ }
         // C2 (2026-12-20): the consolidation pass, run once per app start on its own low-priority
         // thread. Codex runs phase 2 "when a root session starts", asynchronously and in the
         // background; this is the same trigger for an app instead of a CLI. It takes a global lock,
