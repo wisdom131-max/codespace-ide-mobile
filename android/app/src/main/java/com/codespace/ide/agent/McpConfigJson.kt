@@ -48,6 +48,8 @@ internal object McpConfigJson {
             if (o.has("toolTimeoutSec") && !o.isNull("toolTimeoutSec")) {
                 cfg.toolTimeoutSec = o.optInt("toolTimeoutSec")
             }
+            // G20: absent in every config written before this existed, and absent reads as REVIEW.
+            cfg.approvalMode = McpApproval.normalize(o.optString("approvalMode"))
             out.add(cfg)
         }
         return out
@@ -75,6 +77,7 @@ internal object McpConfigJson {
             o.put("samplingModels", sm)
             c.startupTimeoutSec?.let { o.put("startupTimeoutSec", it) }
             c.toolTimeoutSec?.let { o.put("toolTimeoutSec", it) }
+            o.put("approvalMode", McpApproval.normalize(c.approvalMode))
             arr.put(o)
         }
         return arr.toString(2)

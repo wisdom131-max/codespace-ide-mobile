@@ -98,7 +98,14 @@ object AgentFlowGate {
             // with whatever that server holds. "Always allow" for a filesystem tool is not consent
             // for a remote one, and AUTO_ALL was silently granting it: the mcp_ namespace was
             // exempted in ChatPermissionStore and then never forced here.
-            toolName.startsWith("mcp_")
+            // G20 (2026-12-21): unless the owner turned THIS server's approval off by hand in the
+            // MCP panel. Codex and Antigravity both carry a per-server approval mode; this app had
+            // one answer for every server, which is what made the card noise. REVIEW stays the
+            // default and an unknown value reads as REVIEW, so nothing widens on its own.
+            (toolName.startsWith("mcp_") &&
+                com.codespace.ide.agent.McpApproval.requiresReview(
+                    com.codespace.ide.agent.McpClientManager.approvalModeOf(toolName),
+                ))
 
     /** The method a use_connector call actually asked for, or null when it named none. */
     private fun connectorMethod(argumentsJson: String?): String? =

@@ -66,6 +66,12 @@ object McpClientManager {
          */
         var startupTimeoutSec: Int? = null,
         var toolTimeoutSec: Int? = null,
+        /**
+         * G20: per-server approval. [McpApproval.REVIEW] (the default) keeps the old rule that an
+         * MCP call always asks; [McpApproval.AUTO] is chosen by the owner in the panel and lets this
+         * server's tools run without a card. An unreadable value reads as REVIEW.
+         */
+        var approvalMode: String = McpApproval.REVIEW,
         val envKeys: MutableMap<String, String> = mutableMapOf(),
         // 2026-12-19 (owner, "fill up all the gaps"): a remote server usually wants an API key or
         // an Authorization header. Names live in the config, values live in SecureTokenStore, so
@@ -86,6 +92,8 @@ object McpClientManager {
         val name: String,
         val description: String,
         val inputSchema: JSONObject,
+        /** G20: the owning server's approval mode, cached so the gate needs no Context. */
+        val approvalMode: String = McpApproval.REVIEW,
     )
 
     // R9-C — MCP prompts capability (surfaced as read-only chat skills).
@@ -679,6 +687,7 @@ object McpClientManager {
                 toolName,
                 t.optString("description"),
                 McpLifecycle.modelSchema(t.optJSONObject("inputSchema")),
+                approvalModeFor(server),
             )
         }
         AppOutputLog.log(
@@ -723,6 +732,7 @@ object McpClientManager {
                 // LIFECYCLE: an external schema is arbitrary JSON; normalise it so the definition
                 // line never claims arguments that do not exist.
                 McpLifecycle.modelSchema(t.optJSONObject("inputSchema")),
+                cfg.approvalMode,
             )
         }
         discoveryStarted = true
@@ -971,6 +981,30 @@ object McpClientManager {
             .put("description", tool.description).put("parameters", tool.inputSchema))
     }
 
+    /**
+     * G20: the approval mode of the server that owns [toolName], or null when the name is not a
+     * cached MCP tool. The gate uses this; it reads memory only, so it is safe on any thread.
+     */
+    fun approvalModeOf(toolName: String): String? = toolsCache[toolName]?.approvalMode
+
+    /** The mode for a server name, from the in-memory copy the discovery pass already loaded. */
+    private fun approvalModeFor(server: String): String =
+        cachedToolsFor(server).firstOrNull()?.approvalMode ?: McpApproval.REVIEW
+
+    /** G20: change one server's approval mode and refresh what the gate will see. */
+    fun setApprovalMode(context: Context, name: String, mode: String) {
+        val list = loadConfig(context)
+        val cfg = list.firstOrNull { it.name == name } ?: return
+        cfg.approvalMode = McpApproval.normalize(mode)
+        saveConfig(context, list)
+        // Update the cached copies in place, so the gate changes behaviour immediately instead of
+        // waiting for a reconnect, and no Context is needed at call time.
+        for ((key, tool) in toolsCache.entries.toList()) {
+            if (tool.server == name) toolsCache[key] = tool.copy(approvalMode = cfg.approvalMode)
+        }
+        AppOutputLog.log("mcp server '$name' approval: ${McpApproval.label(cfg.approvalMode)}", CHANNEL)
+    }
+
     /** G18: characters of definition text one MCP tool costs, for the load budget. */
     fun definitionChars(name: String): Int {
         val t = toolsCache[name] ?: return 0
@@ -1194,6 +1228,7 @@ object McpClientManager {
                                 toolsCache[prefix + toolName] = ExternalTool(
                                     cfg.name, toolName, t.optString("description"),
                                     McpLifecycle.modelSchema(t.optJSONObject("inputSchema")),
+                                    cfg.approvalMode,
                                 )
                             }
                         }

@@ -320,6 +320,16 @@ internal fun McpServersSection() {
                 },
                 onRemove = { removeTarget = cfg.name },  // CH14 (P4h): confirm first — was a silent kill
                 onAddEnv = { envDialogServer = cfg.name },
+                onCycleApproval = {
+                    scope.launch(Dispatchers.IO) {
+                        val next = if (com.codespace.ide.agent.McpApproval.normalize(cfg.approvalMode) ==
+                            com.codespace.ide.agent.McpApproval.AUTO
+                        ) com.codespace.ide.agent.McpApproval.REVIEW else com.codespace.ide.agent.McpApproval.AUTO
+                        McpClientManager.setApprovalMode(context, cfg.name, next)
+                        statusLine = cfg.name + ": " + com.codespace.ide.agent.McpApproval.label(next)
+                        reload()
+                    }
+                },
                 onToolToggled = { tool, disabled ->
                     scope.launch(Dispatchers.IO) {
                         McpClientManager.setToolDisabled(context, cfg.name, tool, disabled)
@@ -474,6 +484,8 @@ private fun McpServerRow(
     onRemove: () -> Unit,
     onAddEnv: () -> Unit,
     onToolToggled: (String, Boolean) -> Unit,
+    /** G20: cycles this server between asking every time and running without asking. */
+    onCycleApproval: () -> Unit,
 ) {
     Column(
         Modifier
@@ -538,6 +550,19 @@ private fun McpServerRow(
                     Text("Remove", fontSize = 10.sp, color = McpRed)
                 }
             }
+            // G20: per-server approval, the way Codex and Antigravity carry it. Asking every time
+            // stays the default; this is the only way it ever changes, and it is one tap per server.
+            Text(
+                "Approval: " + com.codespace.ide.agent.McpApproval.label(cfg.approvalMode) + " (tap to change)",
+                fontSize = 9.sp,
+                color = if (com.codespace.ide.agent.McpApproval.normalize(cfg.approvalMode) ==
+                    com.codespace.ide.agent.McpApproval.AUTO
+                ) McpGreen else McpMuted,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onCycleApproval() }
+                    .padding(vertical = 6.dp),
+            )
             val tools = McpClientManager.cachedToolsFor(cfg.name)
             if (tools.isEmpty()) {
                 Text(
