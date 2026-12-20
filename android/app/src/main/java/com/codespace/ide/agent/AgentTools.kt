@@ -497,7 +497,7 @@ You can use multiple tools in sequence. When done, give a final summary.
             java.io.File(context.applicationContext.filesDir, "tool-output"),
             sessionId, name, produced,
         ) ?: return produced
-        return produced.take(ToolOutputArchive.INLINE) + "\n" +
+        return ToolOutputArchive.inline(name, produced) + "\n" +
             ToolOutputArchive.digest(id, produced.length, name)
     }
 
@@ -1183,6 +1183,17 @@ You can use multiple tools in sequence. When done, give a final summary.
         if (raw.length <= max) raw
         else raw.take(max) + "\n[... TRUNCATED — showing " + max + " of " + raw.length + " chars. Ask for a specific range/section to see the rest.]"
 
+    /**
+     * G13 (2026-12-20): truncate by the KIND of result rather than one number for everything.
+     *
+     * A command log's meaning is at its END - the exit status, the compiler error, the failing test -
+     * and a head-only cut threw exactly that away while keeping the part the user had already watched
+     * scroll past. ResultTruncation carries the per-kind budgets, ported from Codex's per-call-site
+     * TruncationPolicy with its middle cut.
+     */
+    private fun truncFor(tool: String, raw: String): String =
+        ResultTruncation.apply(raw, ResultTruncation.policyFor(tool))
+
     // ── Shell & Files ────────────────────────────────────────────────────
     // Runs INSIDE the Ubuntu proot rootfs (git, npm, apt, etc. only exist there — the bare
     // host ProcessBuilder this used to call never had those binaries on PATH). workdir, if
@@ -1257,7 +1268,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         // like from the outside.
         val triage = FailureTriage.explain(out)
         val tail = if (triage == null) "" else "\n\n" + triage
-        return where + "\n" + truncMark(out, 16000) + tail  // CH06 (P4h): marked, not silent
+        return where + "\n" + truncFor("run_command", out) + tail  // G13: logs keep their tail
     }
 
     /**
@@ -1294,7 +1305,7 @@ You can use multiple tools in sequence. When done, give a final summary.
             else ->
                 "terminal " + r.terminalId + ": the shell did not report an exit code"
         }
-        val body = truncMark(r.output.ifBlank { "(no output)" }, 16000)
+        val body = truncFor("read_terminal", r.output.ifBlank { "(no output)" })
         return where + "\n" + body + "\n[" + ending + "]"
     }
 
@@ -4510,7 +4521,7 @@ You can use multiple tools in sequence. When done, give a final summary.
             "apt" -> "apt-get install -y $pkg"
             else -> return "Unknown manager: $manager. Use: npm, pip, apt"
         }
-        return truncMark(ProotInstaller.execOnce(context, command, projectDir), 16000)
+        return truncFor("proot_install", ProotInstaller.execOnce(context, command, projectDir))
     }
 
     // ── ZIP helpers (2026-11-12) ─────────────────────────────────────────────

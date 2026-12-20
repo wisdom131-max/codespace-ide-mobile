@@ -562,7 +562,7 @@ object McpClientManager {
                 t.optString("description"),
                 // LIFECYCLE: an external schema is arbitrary JSON; normalise it so the definition
                 // line never claims arguments that do not exist.
-                McpLifecycle.sanitizeSchema(t.optJSONObject("inputSchema")),
+                McpLifecycle.modelSchema(t.optJSONObject("inputSchema")),
             )
         }
         discoveryStarted = true
@@ -968,7 +968,7 @@ object McpClientManager {
                                 if (toolName.startsWith("mcp_")) continue
                                 toolsCache[prefix + toolName] = ExternalTool(
                                     cfg.name, toolName, t.optString("description"),
-                                    McpLifecycle.sanitizeSchema(t.optJSONObject("inputSchema")),
+                                    McpLifecycle.modelSchema(t.optJSONObject("inputSchema")),
                                 )
                             }
                         }

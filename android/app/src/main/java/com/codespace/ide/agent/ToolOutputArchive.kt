@@ -66,6 +66,20 @@ internal object ToolOutputArchive {
         return "chars " + from + "-" + to + " of " + text.length + ":\n" + text.substring(from, to) + more
     }
 
+    /**
+     * G13 (2026-12-20): what stays inline, by kind of result.
+     *
+     * A head-only 1,500-character digest of a command log shows the part that worked and hides the
+     * error at the end, which is the one thing the model needs. A log keeps BOTH ends within a
+     * slightly larger budget; everything else keeps the front, where its meaning is.
+     */
+    fun inline(tool: String, text: String): String {
+        val budget = ResultTruncation.inlineBudget(tool)
+        if (text.length <= budget) return text
+        return if (ResultTruncation.isLog(tool)) ResultTruncation.middle(text, budget)
+        else text.take(budget) + "\n[... " + (text.length - budget) + " more characters, see the id below]"
+    }
+
     /** The line that replaces the archived body in the prompt. */
     fun digest(id: String, totalChars: Int, tool: String): String =
         "[archived: " + totalChars + " chars from " + tool + ", id=" + id +

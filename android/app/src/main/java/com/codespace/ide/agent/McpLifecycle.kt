@@ -127,6 +127,13 @@ internal object McpLifecycle {
      * "key: type" from `properties`, so anything that is not an object schema is normalised to an
      * empty object schema instead of making the definition line look like arguments exist.
      */
+    /**
+     * G14: the model-facing schema. Sanitised first (only type/properties/required survive), then
+     * compacted to Codex's 5,000-byte budget if it is still unusually large.
+     */
+    fun modelSchema(raw: JSONObject?): JSONObject =
+        McpSchemaCompaction.compact(sanitizeSchema(raw))
+
     fun sanitizeSchema(raw: JSONObject?): JSONObject {
         val out = JSONObject()
         if (raw == null) {
