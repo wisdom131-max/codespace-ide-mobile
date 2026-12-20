@@ -3936,7 +3936,15 @@ class ChatSessionManager internal constructor(
                     com.codespace.ide.agent.PlanContext.block(appContext) +
                     // WAVE 5 (2026-12-20): the conversation's own goal, which the board above does
                     // not carry: dependencies, evidence and the step to resume at.
-                    com.codespace.ide.agent.PlanContext.engineBlock()
+                    com.codespace.ide.agent.PlanContext.engineBlock() +
+                    // E7 (2026-12-20): the project's own build and test commands, detected from its
+                    // files. Empty when the project declares none, so a bare folder sends nothing new.
+                    appContext?.let { ctx ->
+                        com.codespace.ide.agent.BuildTargets.block(
+                            com.codespace.ide.security.TrustState.activeProjectRoot(ctx)
+                                ?.let { java.io.File(it) },
+                        )
+                    }.orEmpty()
             },
             // P0.2: the persisted mode is the single source of truth; the manager owns the store.
             // DEVICE REPORT (2026-11-23): a stored row wins, but an UNKNOWN read falls back to the
