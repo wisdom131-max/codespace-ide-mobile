@@ -109,19 +109,65 @@ internal object ExperienceStore {
     }
 
     /**
-     * Recall is word overlap, not a vector: the copilot asks "gradle offline build" and the lesson
-     * that mentions both wins. A lesson that scores nothing is never returned, so recall cannot
-     * invent a relevant-looking memory.
+     * Recall, in two passes (V19, 2026-12-20).
+     *
+     * Pass 1 is the word overlap this always did: the copilot asks "gradle offline build" and the
+     * lesson that mentions both wins. Pass 2 is the vector addition in [VectorRecall]: a lesson the
+     * overlap missed is added only when its similarity clears [VectorRecall.SEMANTIC_FLOOR], so the
+     * old rule still holds - a lesson with no signal is never returned, and recall cannot invent a
+     * relevant-looking memory. Lexical hits always lead, ordered by overlap then recency; semantic
+     * hits follow, ordered by similarity. Nothing is returned twice.
+     *
+     * Why pass 2 exists at all: word overlap cannot see "checksums mismatching archives" as the
+     * same memory as "checksum mismatch on archive". Antigravity solves that with a hosted
+     * embedding and a FAISS index; this does it locally with a hashed embedding and no service.
      */
     fun recall(dir: File, query: String, limit: Int = 5): List<Lesson> {
         val words = tokens(query)
         if (words.isEmpty()) return emptyList()
-        return load(dir)
+        val cap = limit.coerceIn(1, 20)
+        val all = load(dir)
+        val lexical = all
             .map { it to score(it, words) }
             .filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<Lesson, Int>> { it.second }.thenByDescending { it.first.atMs })
-            .take(limit.coerceIn(1, 20))
             .map { it.first }
+        if (lexical.size >= cap) return lexical.take(cap)
+        val already = lexical.toHashSet()
+        val semantic = all
+            .filter { it !in already }
+            .map { it to semanticScore(it, query) }
+            .filter { it.second >= VectorRecall.SEMANTIC_FLOOR }
+            .sortedByDescending { it.second }
+            .map { it.first }
+        return (lexical + semantic).take(cap)
+    }
+
+    /** Everything a lesson says, as one text for the lexical pass. */
+    private fun haystack(l: Lesson): String =
+        l.task + " " + l.tool + " " + l.problem + " " + l.route + " " + l.faster
+
+    /**
+     * How close a lesson is to the query, field by field, taking the BEST field.
+     *
+     * Measured, not guessed: against the whole concatenated lesson a true morphological match
+     * ("checksums mismatching archives" against "checksum mismatch on archive" plus its route and
+     * tool) scores 0.37, because the route and the tool name are unrelated words diluting the
+     * vector - and 0.60 against the problem field alone, which is the field the query is actually
+     * describing. So the vector is compared per field and the strongest field wins; a lesson is not
+     * penalised for having a long route.
+     */
+    private fun semanticScore(l: Lesson, query: String): Double {
+        var best = VectorRecall.similarity(query, l.problem)
+        val route = VectorRecall.similarity(query, l.route)
+        if (route > best) best = route
+        val what = VectorRecall.similarity(query, l.task + " " + l.tool)
+        if (what > best) best = what
+        if (l.faster.isNotBlank()) {
+            val faster = VectorRecall.similarity(query, l.faster)
+            if (faster > best) best = faster
+        }
+        return best
     }
 
     /** What the tool returns, and what the panel shows. Empty input says so instead of showing nothing. */
@@ -136,7 +182,7 @@ internal object ExperienceStore {
     }
 
     private fun score(lesson: Lesson, words: Set<String>): Int {
-        val hay = tokens(lesson.task + " " + lesson.tool + " " + lesson.problem + " " + lesson.route + " " + lesson.faster)
+        val hay = tokens(haystack(lesson))
         return words.count { it in hay }
     }
 
