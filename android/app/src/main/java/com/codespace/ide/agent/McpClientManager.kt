@@ -1,5 +1,6 @@
 package com.codespace.ide.agent
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
@@ -50,6 +51,21 @@ object McpClientManager {
         var command: String,
         var enabled: Boolean = true,
         val disabledTools: MutableList<String> = mutableListOf(),
+        /**
+         * G16 (2026-12-20): Codex's `enabled_tools` allow-list. Verified in source
+         * (codex-rs/config/src/mcp_types.rs): "When set, only these tools will be registered", and
+         * `disabled_tools` is applied AFTER it. This app only had the deny-list, so a server with
+         * 288 tools could not be narrowed to the four the owner actually uses.
+         */
+        val enabledTools: MutableList<String> = mutableListOf(),
+        /**
+         * G16: Codex's `startup_timeout_sec` and `tool_timeout_sec`, per server, verified in the
+         * same file. This app had one 30s init and one 60s call for EVERY server, so a heavy server
+         * could not be given longer and a fast one could not fail faster. null means "use the
+         * default", which is the old behaviour.
+         */
+        var startupTimeoutSec: Int? = null,
+        var toolTimeoutSec: Int? = null,
         val envKeys: MutableMap<String, String> = mutableMapOf(),
         // 2026-12-19 (owner, "fill up all the gaps"): a remote server usually wants an API key or
         // an Authorization header. Names live in the config, values live in SecureTokenStore, so
@@ -101,6 +117,14 @@ object McpClientManager {
     private const val PROTOCOL_VERSION = "2024-11-05"
     const val CALL_TIMEOUT_MS = 60_000L
     private const val INIT_TIMEOUT_MS = 30_000L
+
+    /** G16: the per-server startup timeout in milliseconds. Codex calls this startup_timeout_sec. */
+    fun startupTimeoutMs(cfg: McpServerConfig): Long =
+        ((cfg.startupTimeoutSec ?: 30).coerceIn(1, 600)) * 1000L
+
+    /** G16: the per-server tool-call timeout in milliseconds. Codex calls this tool_timeout_sec. */
+    fun toolTimeoutMs(cfg: McpServerConfig): Long =
+        ((cfg.toolTimeoutSec ?: 60).coerceIn(1, 3_600)) * 1000L
     private const val CHANNEL = "mcp"
 
     private val sessions = ConcurrentHashMap<String, McpTransport>()
@@ -110,6 +134,55 @@ object McpClientManager {
     // ── Config (mcp_servers.json in filesDir) ───────────────────────────────
 
     fun configFile(context: Context): File = File(context.filesDir, "mcp_servers.json")
+
+    /**
+     * G17 (2026-12-20): Codex's cached tool catalog, verified in source
+     * (codex-mcp/src/connection_manager/tool_catalog.rs, and McpStartupReadiness::Catalog in
+     * config/src/mcp_types.rs: "Allow a valid cached tool catalog while the live connection starts.
+     * Tool execution still requires the current connection.").
+     *
+     * Why this app needed it: discovery awaited every server one after another, so a cold start
+     * with slow servers paid their timeouts ADDED TOGETHER before the first message could go, and a
+     * server that was merely slow looked like a server with no tools at all.
+     */
+    fun catalogFile(context: Context): File = File(context.filesDir, "mcp_tool_catalog.json")
+
+    /** Servers mid-handshake: their cached tools must not be pruned as "dead" while they connect. */
+    private val connecting: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    @Synchronized
+    fun saveCatalog(context: Context) {
+        try {
+            val body = McpCatalog.encode(toolsCache.values)
+            if (!com.codespace.ide.util.AtomicJson.write(catalogFile(context), body)) {
+                AppOutputLog.log("mcp catalog save FAILED (write refused or disk full)", CHANNEL)
+            }
+        } catch (e: Exception) {
+            AppOutputLog.log("mcp catalog save failed: ${e.message}", CHANNEL)
+        }
+    }
+
+    /**
+     * Load the cached catalog for every ENABLED server whose tools are not already in memory. A
+     * server that has since been disabled or removed contributes nothing: McpCatalog.decode drops
+     * those rows, so the catalog can never resurrect a server the owner deleted.
+     */
+    @Synchronized
+    fun loadCatalogIntoCache(context: Context) {
+        val f = catalogFile(context)
+        if (!f.exists()) return
+        val enabled = loadConfig(context).filter { it.enabled }.map { it.name }.toSet()
+        try {
+            for (tool in McpCatalog.decode(f.readText(), enabled)) {
+                val key = McpCatalog.key(tool.server, tool.name)
+                if (!toolsCache.containsKey(key)) toolsCache[key] = tool
+            }
+        } catch (e: Exception) {
+            // A corrupt catalog is a reason to rebuild it, not a reason to fail discovery.
+            AppOutputLog.log("mcp catalog unreadable, rebuilding: ${e.message}", CHANNEL)
+        }
+    }
 
     /**
      * LIFECYCLE (2026-11-12): a corrupt config used to parse to an EMPTY list, which looks exactly
@@ -144,6 +217,14 @@ object McpClientManager {
                 )
                 val dt = o.optJSONArray("disabledTools")
                 if (dt != null) for (j in 0 until dt.length()) cfg.disabledTools.add(dt.getString(j))
+                val et = o.optJSONArray("enabledTools")
+                if (et != null) for (j in 0 until et.length()) cfg.enabledTools.add(et.getString(j))
+                if (o.has("startupTimeoutSec") && !o.isNull("startupTimeoutSec")) {
+                    cfg.startupTimeoutSec = o.optInt("startupTimeoutSec")
+                }
+                if (o.has("toolTimeoutSec") && !o.isNull("toolTimeoutSec")) {
+                    cfg.toolTimeoutSec = o.optInt("toolTimeoutSec")
+                }
                 val ek = o.optJSONObject("envKeys")
                 if (ek != null) for (k in ek.keys()) cfg.envKeys[k] = ek.getString(k)
                 val hd = o.optJSONObject("headers")
@@ -175,6 +256,9 @@ object McpClientManager {
                     .put("command", c.command)
                     .put("enabled", c.enabled)
                 o.put("disabledTools", JSONArray(c.disabledTools))
+                o.put("enabledTools", JSONArray(c.enabledTools))
+                c.startupTimeoutSec?.let { o.put("startupTimeoutSec", it) }
+                c.toolTimeoutSec?.let { o.put("toolTimeoutSec", it) }
                 val ek = JSONObject()
                 c.envKeys.forEach { (k, v) -> ek.put(k, v) }
                 o.put("envKeys", ek)
@@ -516,18 +600,43 @@ object McpClientManager {
         // first-chat discovery cost shows up as its own [perf] phase.
         val t0 = System.currentTimeMillis()
         withContext(Dispatchers.IO) {
-            val errs = mutableMapOf<String, String>()
-            for (cfg in loadConfig(context)) {
-                if (!cfg.enabled) continue
-                try {
-                    refreshServerTools(context, cfg)
-                } catch (e: Exception) {
-                    errs[cfg.name] = e.message ?: "unknown error"
-                    discoveryErrorAt[cfg.name] = System.currentTimeMillis()
-                    AppOutputLog.log("mcp server '${cfg.name}' discovery failed: ${e.message}", CHANNEL)
+            // G17: the catalog is read FIRST, so the tools are offered even when every server is
+            // slow. A server already represented in it does not hold the turn up: it warms in the
+            // background and its live list replaces the cached slice when it arrives.
+            loadCatalogIntoCache(context)
+            val errs = java.util.concurrent.ConcurrentHashMap<String, String>()
+            val cfgs = loadConfig(context).filter { it.enabled }
+            val (warm, cold) = cfgs.partition { cachedToolsFor(it.name).isNotEmpty() }
+            for (cfg in warm) {
+                warmScope.launch {
+                    try {
+                        refreshServerTools(context, cfg)
+                        saveCatalog(context)
+                    } catch (e: Exception) {
+                        errs[cfg.name] = e.message ?: "unknown error"
+                        discoveryErrorAt[cfg.name] = System.currentTimeMillis()
+                        AppOutputLog.log("mcp server '${cfg.name}' warm failed: ${e.message}", CHANNEL)
+                        lastDiscoveryErrors.value = errs.toMap()
+                    }
                 }
             }
-            lastDiscoveryErrors.value = errs
+            // Nothing cached for these (first ever run, or a brand new server): connect now, in
+            // PARALLEL, so the wait is the slowest server rather than the sum of all of them.
+            kotlinx.coroutines.coroutineScope {
+                cold.map { cfg ->
+                    async {
+                        try {
+                            refreshServerTools(context, cfg)
+                        } catch (e: Exception) {
+                            errs[cfg.name] = e.message ?: "unknown error"
+                            discoveryErrorAt[cfg.name] = System.currentTimeMillis()
+                            AppOutputLog.log("mcp server '${cfg.name}' discovery failed: ${e.message}", CHANNEL)
+                        }
+                    }
+                }.forEach { it.await() }
+            }
+            saveCatalog(context)
+            lastDiscoveryErrors.value = errs.toMap()
         }
         // PG10: report the discovery chain's duration (per-phase startup attribution).
         com.codespace.ide.diagnostics.AppOutputLog.log(
@@ -562,6 +671,15 @@ object McpClientManager {
     }
 
     private suspend fun refreshServerTools(context: Context, cfg: McpServerConfig) {
+        connecting.add(cfg.name)
+        try {
+            refreshServerToolsInner(context, cfg)
+        } finally {
+            connecting.remove(cfg.name)
+        }
+    }
+
+    private suspend fun refreshServerToolsInner(context: Context, cfg: McpServerConfig) {
         // P2c: spawning an MCP server process is a gated action — prompt once via
         // the global trust dialog (interactive: the chat path calls this). Refused
         // → this server's tools are simply absent; discovery is NOT marked done
@@ -573,7 +691,7 @@ object McpClientManager {
         val s = session(context, cfg)
         if (!s.initialized) s.initialize()
         val result = s.request(
-            "tools/list", JSONObject(), INIT_TIMEOUT_MS,
+            "tools/list", JSONObject(), startupTimeoutMs(cfg),
         ).optJSONObject("result") ?: return
         val tools = result.optJSONArray("tools") ?: return
         val prefix = "mcp_${cfg.name}_"
@@ -820,7 +938,7 @@ object McpClientManager {
         // LIFECYCLE: a session that DIED (crash, kill, OOM) leaves its tools in the cache, so the
         // model keeps being offered tools nobody is listening for. Prune those before answering -
         // but only servers whose session we actually saw die, never servers that have not started.
-        val dead = sessions.filterValues { !it.alive }.keys
+        val dead = sessions.filterValues { !it.alive }.keys.filter { it !in connecting }.toSet()
         if (dead.isNotEmpty()) {
             val stale = McpLifecycle.pruneStale(toolsCache.mapValues { it.value.server }, dead)
             for (key in stale) {
@@ -828,19 +946,20 @@ object McpClientManager {
                 AppOutputLog.log("mcp: dropped stale tool $key (server not running)", CHANNEL)
             }
         }
-        return toolsCache.entries
-            .filter { entry ->
-                val cfg = cfgs.find { it.name == entry.value.server }
-                cfg != null && cfg.enabled && !cfg.disabledTools.contains(entry.value.name)
-            }
-            .map { it.key }
-            .sorted()
+        // G16/G17: the pure rule - enabled server, then allow-list, then deny-list.
+        return McpCatalog.visible(toolsCache, cfgs)
     }
 
     fun nativeToolDefinitions(context: Context): List<JSONObject> = cachedToolNames(context).mapNotNull { name ->
         val tool = toolsCache[name] ?: return@mapNotNull null
         JSONObject().put("type", "function").put("function", JSONObject().put("name", name)
             .put("description", tool.description).put("parameters", tool.inputSchema))
+    }
+
+    /** G18: characters of definition text one MCP tool costs, for the load budget. */
+    fun definitionChars(name: String): Int {
+        val t = toolsCache[name] ?: return 0
+        return t.name.length + t.description.length + t.inputSchema.toString().length
     }
 
     fun cachedToolsFor(server: String): List<ExternalTool> =
@@ -965,6 +1084,10 @@ object McpClientManager {
             if (cfg.disabledTools.contains(tool)) {
                 return@withContext "Tool '$tool' is disabled on MCP server '${cfg.name}'."
             }
+            if (!McpCatalog.allowed(cfg, tool)) {
+                return@withContext "Tool '$tool' is not on MCP server '${cfg.name}'" +
+                    "'s allowed list (${cfg.enabledTools.joinToString(", ")})."
+            }
             // Runtime prerequisite — detect and REPORT, never fail silently.
             val runtime = requiredRuntime(cfg.command)
             if (runtime != null && !runtimePresent(context, runtime)) {
@@ -985,7 +1108,7 @@ object McpClientManager {
                     // Lazy startup: full MCP handshake on first tool call.
                     s.initialize()
                     try {
-                        val result = s.request("tools/list", JSONObject(), INIT_TIMEOUT_MS)
+                        val result = s.request("tools/list", JSONObject(), startupTimeoutMs(cfg))
                             .optJSONObject("result")?.optJSONArray("tools")
                         if (result != null) {
                             val prefix = "mcp_${cfg.name}_"
@@ -1002,7 +1125,7 @@ object McpClientManager {
                     } catch (_: Exception) { /* docs cache optional for calling */ }
                 }
                 val params = JSONObject().put("name", tool).put("arguments", args)
-                val resp = s.request("tools/call", params, CALL_TIMEOUT_MS)
+                val resp = s.request("tools/call", params, toolTimeoutMs(cfg))
                 val result = resp.optJSONObject("result")
                     ?: return@withContext "MCP error: unexpected response shape"
                 val content = result.optJSONArray("content")
