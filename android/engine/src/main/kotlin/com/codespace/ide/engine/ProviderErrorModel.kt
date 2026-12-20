@@ -273,8 +273,10 @@ object RecoveryPlanner {
             return RecoveryPlan(
                 RecoveryAction.RETRY_SAFE,
                 "The stream ended without a provider verdict, so nothing was refused and nothing was retried yet.",
-                waitMs = waitOrNull(attempt, null),
-                retryable = attempt < ProviderRetry.MAX_ATTEMPTS,
+                waitMs = waitOrNull(attempt, null, connection = true),
+                // F5: a stream that ended with no verdict is a connection failure, so it is not held
+                // to the provider-refusal ceiling.
+                retryable = true,
             )
         }
         val cls = ProviderErrors.classify(facts)
@@ -334,11 +336,17 @@ object RecoveryPlanner {
                 retryable = false, alternativeModel = alternativeModel, technical = technical,
             )
             ErrorClass.TIMEOUT, ErrorClass.NETWORK, ErrorClass.PROVIDER_UNAVAILABLE -> {
-                val wait = waitOrNull(attempt, facts.retryAfterSec)
+                // F5: only NETWORK gets the connection budget. A timeout and an unavailable provider
+                // both produced a verdict, and a verdict means the request arrived.
+                val connection = cls == ErrorClass.NETWORK
+                val wait = waitOrNull(attempt, facts.retryAfterSec, connection = connection)
                 if (wait == null) {
                     RecoveryPlan(
                         RecoveryAction.PERMANENT_FAILURE,
-                        "The provider did not answer after ${ProviderRetry.MAX_ATTEMPTS} attempts. Nothing was changed, so you can send it again later.",
+                        if (connection)
+                            "The connection did not come back. Nothing was sent, so nothing was changed: send it again when the network is back."
+                        else
+                            "The provider did not answer after ${ProviderRetry.MAX_ATTEMPTS} attempts. Nothing was changed, so you can send it again later.",
                         retryable = false, technical = technical,
                     )
                 } else {
@@ -374,11 +382,12 @@ object RecoveryPlanner {
      * The wait to use, or null when no retry should happen. Honours the provider's Retry-After up to
      * [ProviderRetry.MAX_HONOURED_RETRY_AFTER_SEC], and stops at the shared attempt ceiling.
      */
-    fun waitOrNull(attempt: Int, retryAfterSec: Int?): Long? {
-        if (attempt >= ProviderRetry.MAX_ATTEMPTS) return null
+    fun waitOrNull(attempt: Int, retryAfterSec: Int?, connection: Boolean = false): Long? {
+        // F5: a connection failure has no attempt ceiling, only a capped delay (ProviderRetry).
+        if (!connection && attempt >= ProviderRetry.MAX_ATTEMPTS) return null
         if (attempt < 1) return null
         val asked = retryAfterSec ?: 0
         if (asked > ProviderRetry.MAX_HONOURED_RETRY_AFTER_SEC) return null
-        return if (asked > 0) asked * 1000L else ProviderRetry.backoff(attempt)
+        return if (asked > 0) asked * 1000L else ProviderRetry.backoff(attempt, connection = connection)
     }
 }
