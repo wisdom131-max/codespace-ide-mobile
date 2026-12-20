@@ -118,4 +118,71 @@ class CodexPatchTest {
         assertEquals(2, out.added)
         assertEquals(2, out.removed)
     }
+
+    // ---- E10 fix-up (2026-12-20): the three claims audited against their source ----
+
+    @Test
+    fun aHunkIndentedDifferentlyStillLandsTheWayTheirThreePassSeekAllows() {
+        val root = tmp.newFolder()
+        val f = File(root, "a.txt")
+        // The file uses 8-space indentation; the patch uses 4. Their second and third passes exist
+        // for exactly this, and an exact-only match would refuse a patch that is obviously right.
+        f.writeText("fun main() {\n        val x = 1\n        val y = 2\n}\n")
+        val patch = """
+            *** Begin Patch
+            *** Update File: a.txt
+            @@ fun main() {
+                 val x = 1
+            -    val y = 2
+            +    val y = 3
+            *** End Patch
+        """.trimIndent()
+        val out = CodexPatch.apply(root, patch)
+        assertTrue("applied: " + out, out is CodexPatch.Outcome.Ok)
+        assertTrue("value replaced", f.readText().contains("val y = 3"))
+    }
+
+    @Test
+    fun twoIdenticalBlocksArePatchedInOrderRatherThanBothHittingTheFirst() {
+        val root = tmp.newFolder()
+        val f = File(root, "a.txt")
+        f.writeText("start\nold\nmid\nold\nend\n")
+        val patch = """
+            *** Begin Patch
+            *** Update File: a.txt
+            @@
+             start
+            -old
+            +first
+            @@
+             mid
+            -old
+            +second
+            *** End Patch
+        """.trimIndent()
+        val out = CodexPatch.apply(root, patch)
+        assertTrue("applied: " + out, out is CodexPatch.Outcome.Ok)
+        assertEquals("start\nfirst\nmid\nsecond\nend\n", f.readText())
+    }
+
+    @Test
+    fun anAbsolutePathInsideTheProjectIsAcceptedAsItIsInTheirTests() {
+        val root = tmp.newFolder()
+        val f = File(root, "abs.txt")
+        f.writeText("one\n")
+        val patch = "*** Begin Patch\n*** Update File: " + f.absolutePath + "\n@@\n-one\n+two\n*** End Patch\n"
+        val out = CodexPatch.apply(root, patch)
+        assertTrue("applied: " + out, out is CodexPatch.Outcome.Ok)
+        assertEquals("two\n", f.readText())
+    }
+
+    @Test
+    fun anAbsolutePathOutsideTheProjectIsStillRefusedAndNothingIsWritten() {
+        val root = tmp.newFolder()
+        val outside = File(root.parentFile, "escaped-" + System.nanoTime() + ".txt")
+        val patch = "*** Begin Patch\n*** Add File: " + outside.absolutePath + "\n+x\n*** End Patch\n"
+        val out = CodexPatch.apply(root, patch)
+        assertTrue("refused: " + out, out is CodexPatch.Outcome.Refused)
+        assertFalse("nothing written outside the project", outside.exists())
+    }
 }

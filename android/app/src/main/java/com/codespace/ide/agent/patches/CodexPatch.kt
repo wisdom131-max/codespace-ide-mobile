@@ -28,11 +28,28 @@ import java.io.File
  *     *** Delete File: app/src/Dead.kt
  *     *** End Patch
  *
- * Deliberate divergences, and only these:
- *  - a path that leaves the project root is refused rather than resolved;
- *  - `*** End of File` is not required, because their parser tolerates its absence too;
- *  - a hunk that cannot be located refuses the patch with the line number, where they retry; the
- *    model then gets one clear reason instead of a silent partial edit.
+ * AUDITED AGAINST THEIR SOURCE (2026-12-20, apply-patch/src/{parser,seek_sequence,lib}.rs). What
+ * the first version of this file claimed was a divergence turned out to be wrong in two places, and
+ * both are now their behaviour rather than mine:
+ *
+ *  - HUNK LOCATION. Theirs is `seek_sequence`, three passes with decreasing strictness: exact, then
+ *    ignoring trailing whitespace, then ignoring leading and trailing whitespace. Mine was exact
+ *    only, which refused patches that are obviously right. Ported line for line, including their
+ *    two rules: a chunk's lines must occur strictly AFTER its `@@` anchor, and the next chunk
+ *    searches from where the previous one ended, so two identical blocks patch in order.
+ *  - ABSOLUTE PATHS. Their own test (`test_apply_patch_hunks_accept_relative_and_absolute_paths`)
+ *    proves absolute paths are accepted, and `resolve_path` is `cwd.join(path)`. Accepted here too.
+ *  - A MISSING `*** End Patch`. Their parser REQUIRES the last line to be exactly that marker and
+ *    errors "The last line of the patch must be '*** End Patch'". This file already refused, so the
+ *    claim that it diverged was simply wrong.
+ *
+ * Two divergences remain, both deliberate:
+ *  - a path that leaves the project root is refused rather than resolved. Their apply_patch is a CLI
+ *    with a sandbox; every other write tool in this app is contained by the same boundary, and one
+ *    escaping tool is exactly the leak this app must not have.
+ *  - a failed write restores the files already written. They apply in order and return an error with
+ *    a partial delta; a mobile editor that leaves half a multi-file change on disk is worse than one
+ *    that says it could not.
  */
 object CodexPatch {
 
@@ -189,39 +206,69 @@ object CodexPatch {
         return Outcome.Ok(plan.map { it.first.name }, added, removed)
     }
 
-    /** null when a hunk cannot be located. Returns the new text plus added/removed counts. */
+    /**
+     * Ported from their `seek_sequence.rs`, which is why this is line-based rather than a substring
+     * search: matches are attempted with DECREASING strictness - exact, then ignoring trailing
+     * whitespace, then ignoring leading and trailing whitespace. A model that indents a hunk
+     * slightly differently still lands, and the file is never rewritten on a guess.
+     *
+     * Two of their rules ride along: a chunk's lines must occur strictly AFTER its `@@` anchor, and
+     * the search for the next chunk starts where the previous one ended, so two identical blocks in
+     * one file are patched in order instead of both hitting the first one.
+     *
+     * null when a hunk cannot be located at any strictness.
+     */
     internal fun applyHunks(text: String, hunks: List<Hunk>): Triple<String, Int, Int>? {
-        var current = text
+        var lines = text.split("\n").toMutableList()
         var added = 0
         var removed = 0
+        var searchFrom = 0
         for (hunk in hunks) {
-            val before = hunk.lines.filter { it.startsWith("-") || it.startsWith(" ") || it.isEmpty() }
+            val oldLines = hunk.lines
+                .filter { it.isEmpty() || it.startsWith("-") || it.startsWith(" ") }
                 .map { it.removePrefix("-").removePrefix(" ") }
-            val after = hunk.lines.filter { it.startsWith("+") || it.startsWith(" ") || it.isEmpty() }
+            val newLines = hunk.lines
+                .filter { it.isEmpty() || it.startsWith("+") || it.startsWith(" ") }
                 .map { it.removePrefix("+").removePrefix(" ") }
-            val oldBlock = before.joinToString("\n")
-            val newBlock = after.joinToString("\n")
-            var index = -1
-            if (oldBlock.isNotEmpty()) {
-                index = current.indexOf(oldBlock)
-                if (index < 0) return null
-            } else if (hunk.anchor != null) {
-                index = current.indexOf(hunk.anchor)
-                if (index < 0) return null
-            } else {
-                return null
+            var start = searchFrom
+            if (hunk.anchor != null) {
+                val anchorAt = lines.indexOfFirst { it.trim() == hunk.anchor.trim() }
+                if (anchorAt < 0) return null
+                start = anchorAt + 1
             }
-            current = if (oldBlock.isEmpty()) {
-                // An anchored pure insertion: the new lines go AFTER the anchor line.
-                val lineEnd = current.indexOf('\n', index).let { if (it < 0) current.length else it + 1 }
-                current.substring(0, lineEnd) + newBlock + "\n" + current.substring(lineEnd)
+            if (oldLines.isEmpty()) {
+                // A pure insertion: the new lines go at the anchor, or at the start when there is none.
+                val at = minOf(start, lines.size)
+                lines = (lines.subList(0, at) + newLines + lines.subList(at, lines.size)).toMutableList()
+                searchFrom = at + newLines.size
             } else {
-                current.substring(0, index) + newBlock + current.substring(index + oldBlock.length)
+                val at = seekSequence(lines, oldLines, start) ?: return null
+                lines = (lines.subList(0, at) + newLines + lines.subList(at + oldLines.size, lines.size))
+                    .toMutableList()
+                searchFrom = at + newLines.size
             }
             added += hunk.lines.count { it.startsWith("+") }
             removed += hunk.lines.count { it.startsWith("-") }
         }
-        return Triple(current, added, removed)
+        return Triple(lines.joinToString("\n"), added, removed)
+    }
+
+    /** Their three passes, in their order: exact, rstrip, then trim both sides. */
+    private fun seekSequence(lines: List<String>, pattern: List<String>, start: Int): Int? {
+        if (pattern.isEmpty()) return start.coerceAtMost(lines.size)
+        if (pattern.size > lines.size) return null
+        val from = start.coerceIn(0, lines.size)
+        val last = lines.size - pattern.size
+        for (i in from..last) {
+            if ((0 until pattern.size).all { lines[i + it] == pattern[it] }) return i
+        }
+        for (i in from..last) {
+            if ((0 until pattern.size).all { lines[i + it].trimEnd() == pattern[it].trimEnd() }) return i
+        }
+        for (i in from..last) {
+            if ((0 until pattern.size).all { lines[i + it].trim() == pattern[it].trim() }) return i
+        }
+        return null
     }
 
     private fun escape(path: String) = "Refused: " + path + " is outside the project."
@@ -229,7 +276,14 @@ object CodexPatch {
     private fun resolve(root: File, path: String): File? {
         if (path.isBlank()) return null
         val rootPath = runCatching { root.canonicalFile }.getOrNull() ?: return null
-        val target = runCatching { File(rootPath, path).canonicalFile }.getOrNull() ?: return null
+        // An absolute path is taken as itself, not re-rooted: Kotlin's File(parent, child) folds an
+        // absolute child UNDER the parent, which would silently point at the wrong file. Codex
+        // accepts absolute paths in their own tests, so this matches them, and the containment
+        // check below is what keeps it inside the project.
+        val raw = File(path)
+        val target = runCatching {
+            if (raw.isAbsolute) raw.canonicalFile else File(rootPath, path).canonicalFile
+        }.getOrNull() ?: return null
         val inside = target.path == rootPath.path || target.path.startsWith(rootPath.path + File.separator)
         return if (inside) target else null
     }
