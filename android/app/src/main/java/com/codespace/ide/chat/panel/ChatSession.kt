@@ -1411,6 +1411,14 @@ class ChatSession internal constructor(
             com.codespace.ide.agent.PlanContext.stepLine(appContext)?.let { line ->
                 newRows.add(ChatRowModel.InfoNote(line, ChatRowModel.NoticeKind.WORK_STEP))
             }
+            // E8 (2026-12-20): what this task has cost so far, for the OWNER only. It is a tree line,
+            // never a prompt block: a model told how expensive it has been writes shorter answers.
+            appContext?.let { ctx ->
+                com.codespace.ide.agent.TaskCounters
+                    .summaryLine(com.codespace.ide.agent.TaskCounters.load(ctx, conversationId))
+                    .takeIf { it.isNotBlank() }
+                    ?.let { newRows.add(ChatRowModel.InfoNote(it, ChatRowModel.NoticeKind.WORK_STEP)) }
+            }
             if (chips.isNotEmpty()) newRows.add(ChatRowModel.Attachments(chips))
             // STAGE 7: durable statements in what the user just said are captured in the
             // background. Bounded work, own thread, and a failure here can never touch the turn:
@@ -1427,6 +1435,7 @@ class ChatSession internal constructor(
         )
         // P3-A: one accounting turn per send; a retry/fallback reports into the SAME turn.
         tokens.beginTurn()
+        appContext?.let { com.codespace.ide.agent.TaskCounters.noteTurn(it, conversationId) }
         attemptSend(cfg, effectiveSlot, userText, attachments, confirmOverBudget, gen)
     }
 
@@ -2773,6 +2782,12 @@ class ChatSession internal constructor(
                 com.codespace.ide.agent.RolloutBudget.onUsage(
                     conversationId, ev.inputTokens, ev.outputTokens,
                 )
+                // E8 (2026-12-20): the task's own counters, persisted, owner-facing only.
+                appContext?.let {
+                    com.codespace.ide.agent.TaskCounters.noteUsage(
+                        it, conversationId, ev.inputTokens, ev.outputTokens,
+                    )
+                }
             }
             is EngineEvent.Delta -> {
                 streamBuf.append(ev.text)
@@ -3261,7 +3276,10 @@ class ChatSession internal constructor(
         // still costs one, because it did work. Polling a running build is waiting, and waiting
         // must not consume the budget that exists to stop runaway tool loops.
         val pollOnly = calls.isNotEmpty() && calls.all { AgentToolWire.isPollTool(it.name) }
-        if (!pollOnly) toolRound++
+        if (!pollOnly) {
+            toolRound++
+            appContext?.let { com.codespace.ide.agent.TaskCounters.noteStep(it, conversationId) }
+        }
         // Group A (catalog 31): record what was done, not just that something was done.
         calls.forEach { call ->
             taskSteps.add(call.name)

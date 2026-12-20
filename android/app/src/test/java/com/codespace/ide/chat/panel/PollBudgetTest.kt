@@ -41,10 +41,13 @@ class PollBudgetTest {
     fun theLoopEnforcesItAndKeepsPollsOutOfTheStepBudget() {
         val source = File("src/main/java/com/codespace/ide/chat/panel/ChatSession.kt").readText()
         assertTrue(source.contains("PollBudget.exhausted(pollRoundsInTurn)"))
-        assertTrue(
-            "polls must still not consume a step",
-            source.contains("if (!pollOnly) toolRound++"),
-        )
+        // E8 (2026-12-20) put the step counter and its owner-facing tally behind the same guard, so
+        // the assertion now checks the guard and both of the things it protects rather than one
+        // literal line: a poll must count as neither a step nor a step in the task's tally.
+        assertTrue("polls must still not consume a step", source.contains("if (!pollOnly) {"))
+        val guard = source.substringAfter("if (!pollOnly) {").take(240)
+        assertTrue("a real round still advances the step", guard.contains("toolRound++"))
+        assertTrue("a real round still counts in the tally", guard.contains("TaskCounters.noteStep"))
         assertTrue("the counter must reset with the turn", source.contains("pollRoundsInTurn = 0"))
     }
 }
