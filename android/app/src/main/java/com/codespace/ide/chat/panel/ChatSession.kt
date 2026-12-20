@@ -1439,6 +1439,19 @@ class ChatSession internal constructor(
         confirmOverBudget: Boolean,
         gen: Int = 0,
     ) {
+        // D6 (2026-12-20): Codex's `stop_new_work`. The ceiling declines the NEXT request and
+        // never touches one already running, so nothing is cut off mid-sentence. The owner is told
+        // in one plain line what happened and that the work so far is saved.
+        if (com.codespace.ide.agent.RolloutBudget.isExhausted(conversationId)) {
+            appendRow(ChatRowModel.InfoNote(
+                com.codespace.ide.agent.RolloutBudget.exhaustedText(
+                    com.codespace.ide.agent.RolloutBudget.currentConfig().limitUnits,
+                ),
+                ChatRowModel.NoticeKind.WORK_STEP,
+            ))
+            ui.value = ui.value.copy(streaming = false)
+            return
+        }
         // STAGE 3 (Checkpoint 0.5): the job is created LAZY, so it cannot run before the session
         // has a handle to it. It used to be `sendJob = scope.launch { ... }`, and the body could
         // start on Dispatchers.Default while the assignment was still in flight - a cancel arriving
@@ -2538,12 +2551,22 @@ class ChatSession internal constructor(
         val switched = com.codespace.ide.chat.panel.TaskSwitch.detect(request, switchBaseline)
         if (switchBaseline != request) switchBaseline = request
         val switchBlock = if (switched) com.codespace.ide.chat.panel.TaskSwitch.block() else ""
+        // D6 (2026-12-20): the budget reminder, delivered at most once per threshold and restated
+        // when the window changes, exactly as Codex counts it. Marked delivered only after the
+        // text is really in the instruction, so a cancelled turn does not lose its warning.
+        val budgetWindow = "t" + turnSerial
+        val budgetBlock = com.codespace.ide.agent.RolloutBudget
+            .pendingReminder(conversationId, budgetWindow)
+            ?.let { reminder ->
+                com.codespace.ide.agent.RolloutBudget.markReminderDelivered(conversationId, budgetWindow)
+                reminder
+            }.orEmpty()
         val composed = ChatInstructions.build(
             mode, sendTools, offered, wsBlock,
             if (mcpHint.isBlank()) mcpDocs else mcpDocs + "\n\n" + mcpHint,
             loaded, memory, nativeToolWire,
             listOf(
-                blocks, switchBlock, checkpointBlock, identityBlock, FailureLedger.digest(),
+                blocks, budgetBlock, switchBlock, checkpointBlock, identityBlock, FailureLedger.digest(),
                 // 2026-12-17 (owner): tells the model lessons exist so it can choose. Empty when
                 // there are none, so a fresh install sends exactly what it sent before.
                 appContext?.let {
@@ -2746,6 +2769,10 @@ class ChatSession internal constructor(
         when (ev) {
             is EngineEvent.Usage -> {
                 tokens.onUsage(ev.inputTokens, ev.outputTokens)
+                // D6 (2026-12-20): the rollout's own ledger, weighted the way Codex weighs it.
+                com.codespace.ide.agent.RolloutBudget.onUsage(
+                    conversationId, ev.inputTokens, ev.outputTokens,
+                )
             }
             is EngineEvent.Delta -> {
                 streamBuf.append(ev.text)
