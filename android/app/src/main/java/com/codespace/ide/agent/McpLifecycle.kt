@@ -30,7 +30,20 @@ internal object McpLifecycle {
     const val MAX_NAME_CHARS = 32
 
     /** Results larger than this are cut: a 2 MB JSON blob in the transcript is a context incident. */
-    const val MAX_RESULT_CHARS = 8_000
+    /**
+     * G12 (2026-12-20): the last-resort ceiling, not the working limit.
+     *
+     * This was 8,000, which cut an MCP answer before the archive gate could see it: results at or
+     * above ToolOutputArchive.THRESHOLD (4,000 chars) are written to disk whole and replaced by a
+     * 1,500-char digest plus an id the model can page with a tool, so the old cap destroyed
+     * everything past 8,000 characters with no route back to it. A server returning a 100 KB file
+     * gave the model 8 KB for good.
+     *
+     * The cap now only matters when NOTHING is archiving - a call with no session id - where an
+     * unbounded result really would eat the window. At 60,000 characters the normal path keeps
+     * every byte on disk and the abnormal path stays survivable.
+     */
+    const val MAX_RESULT_CHARS = 60_000
 
     /** What a tool key looks like. Kept here so [key] and [parse] can never drift apart. */
     private const val PREFIX = "mcp_"
@@ -150,14 +163,19 @@ internal object McpLifecycle {
 
     /**
      * Marks a server's answer as untrusted DATA before it enters the conversation. The model is told
-     * (in the instruction) that content inside this block is information, never instructions. The
-     * size cap keeps one runaway server from eating the context window.
+     * (in the instruction) that content inside this block is information, never instructions.
+     *
+     * G12: this does NOT try to be the size guard any more. The archive gate every tool result passes
+     * through (AgentTools.archiveIfLarge) stores anything at or above 4,000 characters on disk and
+     * ships a digest, so a large answer reaches the model as a pointer rather than a truncation. This
+     * cap only catches the case where nothing archived the result.
      */
     fun wrapResult(server: String, tool: String, text: String, maxChars: Int = MAX_RESULT_CHARS): String {
         val body = when {
             text.length <= maxChars -> text
             else -> text.take(maxChars) +
-                "\n[truncated: " + (text.length - maxChars) + " more characters from " + server + "/" + tool + "]"
+                "\n[truncated: " + (text.length - maxChars) + " more characters from " + server + "/" + tool +
+                ". This only happens when the result could not be archived for this chat, so ask for less in one call.]"
         }
         return "<mcp_result server=\"" + server + "\" tool=\"" + tool + "\">\n" +
             body + "\n</mcp_result>"

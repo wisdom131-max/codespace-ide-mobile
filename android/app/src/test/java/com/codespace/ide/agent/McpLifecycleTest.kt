@@ -159,10 +159,23 @@ class McpLifecycleTest {
 
     @Test
     fun aHugeResultIsCutAndSaysHowMuchWasLost() {
+        // G12 (2026-12-20): the cut now happens at the last-resort ceiling, far above the archive
+        // threshold, so a large answer is stored whole by the archive gate instead of being cut
+        // here. The sentence also says why it happened and what to do about it.
         val huge = "x".repeat(McpLifecycle.MAX_RESULT_CHARS + 500)
         val out = McpLifecycle.wrapResult("gh", "dump", huge)
-        assertTrue(out.contains("[truncated: 500 more characters from gh/dump]"))
+        assertTrue(out.contains("500 more characters from gh/dump"))
+        assertTrue(out.contains("could not be archived"))
         assertTrue(out.length < huge.length)
+    }
+
+    @Test
+    fun aNineThousandCharacterResultIsNoLongerCut() {
+        // The exact size the old 8,000 cap destroyed, and which the archive gate can store.
+        val body = "y".repeat(9_000)
+        val out = McpLifecycle.wrapResult("gh", "dump", body)
+        assertTrue(out.contains(body))
+        assertTrue(!out.contains("truncated"))
     }
 
     @Test
