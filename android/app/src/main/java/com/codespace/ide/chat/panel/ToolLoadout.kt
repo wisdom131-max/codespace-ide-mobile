@@ -9,7 +9,22 @@ package com.codespace.ide.chat.panel
  */
 internal object ToolLoadout {
 
-    const val MAX_EXTRA = 12
+    /**
+     * G18 (2026-12-20, owner: "no artificial limits or caps ... when a limit of my own making is
+     * found, fix it properly rather than explaining it away").
+     *
+     * The old rule was `MAX_EXTRA = 12` loaded tools per task - a number this app invented. Twelve
+     * small tools and twelve huge ones cost wildly different amounts of context, and twelve is not
+     * what Codex does: its deferred `tool_search` has no per-task count at all, it bounds each tool's
+     * definition instead (tool_input_schema_max_bytes = 5,000, which G14 now matches) and lets the
+     * model keep loading.
+     *
+     * So the cap is gone and the budget is the thing that actually costs: characters of tool
+     * definition text for the current task. 60,000 characters is roughly 40 ordinary tools after
+     * G14 compaction, it is measured, not counted, and one tool that is large on its own is still
+     * allowed in - refusing it would be the old cap wearing a new name.
+     */
+    const val MAX_LOADOUT_CHARS = 60_000
 
     /** Shorter fragments ("do", "it", "my") carry no capability signal, so they never match. */
     private const val MIN_WORD = 3
@@ -26,7 +41,15 @@ internal object ToolLoadout {
         "have", "has", "was", "were", "will", "would", "can", "could", "should", "about", "into",
     )
 
-    data class LoadResult(val accepted: List<String>, val rejected: List<String>, val atCap: Boolean, val version: Int)
+    data class LoadResult(
+        val accepted: List<String>,
+        val rejected: List<String>,
+        /** True when the definition budget, not the mode, is what refused a name. */
+        val atCap: Boolean,
+        val version: Int,
+        /** Characters of definition text the loaded set currently costs. */
+        val usedChars: Int = 0,
+    )
 
     private val loaded = LinkedHashSet<String>()
     private var versionCounter = 0
@@ -119,11 +142,19 @@ internal object ToolLoadout {
      * not allow is refused, so discovery can never widen what a mode may do.
      */
     @Synchronized
-    fun load(mode: ChatMode, names: List<String>, mcpNames: List<String> = emptyList()): LoadResult {
+    fun load(
+        mode: ChatMode,
+        names: List<String>,
+        mcpNames: List<String> = emptyList(),
+        /** Cost of one tool's definition text. A caller that knows the schemas must pass this. */
+        costOf: (String) -> Int = { 0 },
+        budgetChars: Int = MAX_LOADOUT_CHARS,
+    ): LoadResult {
         val accepted = ArrayList<String>()
         val rejected = ArrayList<String>()
         val allowed = ToolRegistry.exposed(mode).map { it.name }.toSet() + mcpNames
         var atCap = false
+        var used = loaded.sumOf { costOf(it) }
         // POST-IMPLEMENTATION (2026-11-13): the version is a change stamp for the loaded SET, so a
         // replay of the same load (a retry, a continuation, a re-executed turn) must not bump it.
         // It used to bump whenever anything was accepted, including names already loaded, which
@@ -132,11 +163,17 @@ internal object ToolLoadout {
         for (raw in names.map { it.trim() }.filter { it.isNotEmpty() }) {
             if (raw in loaded) { accepted.add(raw); continue }
             if (raw !in allowed) { rejected.add(raw); continue }
-            if (loaded.size >= MAX_EXTRA) { atCap = true; rejected.add(raw); continue }
-            loaded.add(raw); accepted.add(raw); changed = true
+            val cost = costOf(raw)
+            // The budget applies to what the set would cost AFTER this load. A single tool that is
+            // larger than the whole budget on its own is still accepted when the set is empty: the
+            // model asked for it, and an unloadable tool would be a dead end, not a saving.
+            if (loaded.isNotEmpty() && used + cost > budgetChars) {
+                atCap = true; rejected.add(raw); continue
+            }
+            loaded.add(raw); accepted.add(raw); changed = true; used += cost
         }
         if (changed) versionCounter++
-        return LoadResult(accepted, rejected, atCap, versionCounter)
+        return LoadResult(accepted, rejected, atCap, versionCounter, used)
     }
 
     /** For tests and for a deliberate reset (new conversation). */

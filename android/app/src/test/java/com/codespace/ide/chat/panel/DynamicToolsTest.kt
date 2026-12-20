@@ -233,14 +233,20 @@ class ToolLoadoutTest {
         assertTrue(ToolLoadout.extra().isEmpty())
     }
 
+    /**
+     * G18 (2026-12-20): the old assertion was "no more than MAX_EXTRA = 12 names". The count cap is
+     * gone; the limit is now the characters of definition text the set costs, so the test asks with
+     * a realistic cost and expects the budget to be the thing that stops it.
+     */
     @Test
-    fun theCapIsEnforcedAndSaidOutLoud() {
+    fun theBudgetIsEnforcedAndSaidOutLoud() {
         fresh(ChatMode.AGENT)
         val pool = ToolRegistry.exposedNames(ChatMode.AGENT).filter { it !in ToolMetaIndex.core(ChatMode.AGENT) }
-        val r = ToolLoadout.load(ChatMode.AGENT, pool)
-        assertTrue(r.accepted.size <= ToolLoadout.MAX_EXTRA)
+        val r = ToolLoadout.load(ChatMode.AGENT, pool, emptyList(), costOf = { 7_000 })
+        assertTrue("the budget, not a count, is what stops this", r.accepted.size < pool.size)
         assertTrue(r.atCap)
         assertTrue(r.rejected.isNotEmpty())
+        assertTrue(r.usedChars <= ToolLoadout.MAX_LOADOUT_CHARS)
     }
 
     @Test

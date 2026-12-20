@@ -2831,7 +2831,13 @@ You can use multiple tools in sequence. When done, give a final summary.
             }
         }
         if (toLoad.isNotEmpty()) {
-            val result = com.codespace.ide.chat.panel.ToolLoadout.load(mode, toLoad, mcpNames)
+            // G18: the load budget is measured in definition characters, not a count of names.
+            val costOf: (String) -> Int = { n ->
+                val spec = com.codespace.ide.chat.panel.ToolRegistry.spec(n)
+                if (spec != null) spec.name.length + spec.description.length + spec.schema.length
+                else com.codespace.ide.agent.McpClientManager.definitionChars(n)
+            }
+            val result = com.codespace.ide.chat.panel.ToolLoadout.load(mode, toLoad, mcpNames, costOf)
             if (result.accepted.isNotEmpty()) {
                 sb.append("Loaded for this task: ").append(result.accepted.joinToString(", ")).append("\n")
                 // Give the model the callable shape immediately: the next step may be the call.
@@ -2855,8 +2861,15 @@ You can use multiple tools in sequence. When done, give a final summary.
             }
             if (result.rejected.isNotEmpty()) {
                 sb.append("Not loaded: ").append(result.rejected.joinToString(", "))
-                sb.append(if (result.atCap) " (limit of " + com.codespace.ide.chat.panel.ToolLoadout.MAX_EXTRA +
-                    " extra tools per task reached)" else " (not available in this mode)").append('\n')
+                sb.append(
+                    if (result.atCap) {
+                        " (this task has used " + result.usedChars + " of its " +
+                            com.codespace.ide.chat.panel.ToolLoadout.MAX_LOADOUT_CHARS +
+                            " characters of tool definitions; finish with what is loaded)"
+                    } else {
+                        " (not available in this mode)"
+                    },
+                ).append('\n')
             }
         }
         return sb.toString().trim()

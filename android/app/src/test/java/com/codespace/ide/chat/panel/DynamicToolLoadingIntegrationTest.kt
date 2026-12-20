@@ -161,14 +161,20 @@ class DynamicToolLoadingIntegrationTest {
         assertEquals(setOf("zip_extract", "json_query", "base64_codec"), ToolLoadout.extra())
     }
 
-    @Test fun theCapIsEnforcedAndSaysSoRatherThanSilentlyDropping() {
+    /**
+     * G18 (2026-12-20): this used to pin MAX_EXTRA = 12 names. The cap is gone, replaced by a
+     * budget measured in characters of tool definition text, so the assertion moves with it: the
+     * budget must still be reported out loud rather than silently dropping a name.
+     */
+    @Test fun theBudgetIsEnforcedAndSaysSoRatherThanSilentlyDropping() {
         val asked = ToolRegistry.exposed(ChatMode.AGENT).map { it.name }
             .filter { it !in ToolMetaIndex.core(ChatMode.AGENT) }
-            .take(ToolLoadout.MAX_EXTRA + 4)
-        val result = ToolLoadout.load(ChatMode.AGENT, asked)
-        assertEquals(ToolLoadout.MAX_EXTRA, ToolLoadout.extra().size)
-        assertTrue("the cap must be reported, not silent", result.atCap)
+            .take(20)
+        val result = ToolLoadout.load(ChatMode.AGENT, asked, emptyList(), costOf = { 7_000 })
+        assertTrue("20 tools at 7,000 characters each cannot all fit", result.accepted.size < asked.size)
+        assertTrue("the budget must be reported, not silent", result.atCap)
         assertTrue(result.rejected.isNotEmpty())
+        assertTrue(result.usedChars <= ToolLoadout.MAX_LOADOUT_CHARS)
     }
 
     @Test fun unknownAndMalformedLoadRequestsAreRejectedWithoutChangingState() {
