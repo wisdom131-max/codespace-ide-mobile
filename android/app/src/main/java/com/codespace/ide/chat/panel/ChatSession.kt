@@ -1493,11 +1493,15 @@ class ChatSession internal constructor(
                         toolDeclarations = emptyList(),
                         toolsOffered = 0,
                     )
-                    val out = StringBuilder()
-                    engine.send(user, emptyList(), sampleCfg).collect { ev ->
-                        if (ev is com.codespace.ide.engine.EngineEvent.Delta) out.append(ev.text)
-                    }
-                    out.toString()
+                    // G10 (2026-12-20): one answer, or a refusal. This used to join the deltas
+                    // and return whatever it had, so a FAILED or TRUNCATED sample reached the
+                    // server as a complete answer - the one thing a sample must never do, because
+                    // the server has no way to tell. A failed, truncated or empty sample now
+                    // returns null, which the transport turns into an honest refusal.
+                    val result = com.codespace.ide.engine.OneShotCompletion.collect(
+                        engine.send(user, emptyList(), sampleCfg),
+                    )
+                    if (result.ok) result.text else null
                 }
                 engine.send(userText, attachments, cfg).collect { ev -> onEvent(ev, cfg, slotName, userText, attachments, confirmOverBudget, gen) }
                 // A turn that ran to completion has no position to resume, so the checkpoint is
