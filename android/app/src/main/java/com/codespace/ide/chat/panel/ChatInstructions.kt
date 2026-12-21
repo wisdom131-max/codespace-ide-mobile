@@ -53,7 +53,11 @@ internal object ChatInstructions {
     // failure class, save what worked). Measured: the fixed text without memory went to 14,966 with
     // the rule, so at 15,200 the 600-character memory reserve was squeezed out and the saved facts
     // were silently dropped, which FactsPromptBudgetTest caught. 15,600 restores the reserve.
-    const val AGENT_CAP = 15_600
+    // 2026-12-21 (owner): +800 for generate_image and Codex's two marketplace tools, which the
+    // Agent prompt must carry to be usable. Without it the fixed text squeezed the 600-character
+    // memory reserve out again and the saved facts were silently dropped, which
+    // FactsPromptBudgetTest caught - the same failure this constant was raised for in December.
+    const val AGENT_CAP = 16_400
 
     fun capFor(mode: ChatMode): Int =
         PromptBudget.capFor(mode, if (mode == ChatMode.ASK) ASK_CAP else AGENT_CAP)

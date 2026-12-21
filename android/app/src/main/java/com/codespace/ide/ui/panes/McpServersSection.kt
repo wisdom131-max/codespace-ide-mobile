@@ -168,6 +168,21 @@ internal fun McpServersSection() {
             Text(statusLine, fontSize = 9.sp, color = McpMuted)
         }
 
+        // 2026-12-21 (owner): the plugin marketplace, the last of the two gaps against Codex and
+        // Antigravity. Both browse a remote catalogue (Codex's own backend, Antigravity's
+        // marketplace.corp.google.com); this build has no server to sign bundles, so the catalogue
+        // ships in the app and every entry installs through the same MCP path as Add - visible
+        // command, same approval, nothing downloaded at install time.
+        PluginMarketplaceBlock(
+            onInstalled = { msg ->
+                statusLine = msg
+                scope.launch {
+                    reload()
+                    checkRuntimes()
+                }
+            },
+        )
+
         // Missing-runtime banner — install through the existing package-manager flow.
         val runtime = missingRuntime
         if (runtime != null) {
@@ -625,4 +640,102 @@ private fun McpServerRow(
             HorizontalDivider(color = McpBorder, thickness = 0.5.dp)
         }
     }
+}
+
+/**
+ * 2026-12-21 (owner): "fill the 2 gaps completely". Browse and install, one tap per plugin, with
+ * the installed state read from the real config so a plugin added by hand is never offered twice.
+ */
+@Composable
+private fun PluginMarketplaceBlock(onInstalled: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var entries by remember {
+        mutableStateOf(emptyList<com.codespace.ide.agent.PluginMarketplace.Entry>())
+    }
+    var busyId by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+
+    suspend fun load() {
+        entries = withContext(Dispatchers.IO) {
+            val catalog = com.codespace.ide.agent.PluginMarketplace.load(context)
+            val installed = McpClientManager.loadConfig(context).map { it.command }
+            com.codespace.ide.agent.PluginMarketplace.merge(catalog, installed)
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "PLUGIN MARKETPLACE",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+            color = McpMuted,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            onClick = { open = !open },
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+        ) {
+            Text(
+                if (open) "Hide" else "Browse (" + entries.count { !it.installed } + ")",
+                fontSize = 11.sp,
+                color = McpAccent,
+            )
+        }
+    }
+    if (!open) return
+    entries.forEach { e ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    e.plugin.name + (if (e.installed) "  (installed)" else ""),
+                    fontSize = 11.sp,
+                    color = Color(0xFFCCCCCC),
+                )
+                Text(
+                    e.plugin.category + " · " + e.plugin.description,
+                    fontSize = 9.sp,
+                    color = McpMuted,
+                )
+                Text(e.plugin.command, fontSize = 9.sp, color = McpMuted, fontFamily = FontFamily.Monospace)
+                if (e.plugin.needsKey) {
+                    Text(e.plugin.notes, fontSize = 9.sp, color = Color(0xFFD7BA7D))
+                }
+            }
+            if (!e.installed) {
+                TextButton(
+                    onClick = {
+                        busyId = e.plugin.id
+                        scope.launch {
+                            val err = withContext(Dispatchers.IO) {
+                                McpClientManager.addServerChecked(
+                                    context, e.plugin.id, e.plugin.command, emptyMap(), emptyMap(),
+                                )
+                            }
+                            busyId = ""
+                            load()
+                            onInstalled(
+                                if (err == null) "Installed " + e.plugin.name
+                                else "Could not install " + e.plugin.name + ": " + err
+                            )
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                ) {
+                    Text(if (busyId == e.plugin.id) "..." else "Install", fontSize = 11.sp, color = McpAccent)
+                }
+            }
+        }
+    }
+    if (note.isNotEmpty()) Text(note, fontSize = 9.sp, color = McpMuted)
 }

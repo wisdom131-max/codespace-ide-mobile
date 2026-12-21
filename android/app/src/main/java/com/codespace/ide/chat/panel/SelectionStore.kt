@@ -17,7 +17,11 @@ internal object SelectionStore {
     fun file(dir: File): File = File(dir, "panel-selection.txt")
 
     fun encode(sel: PanelSelection): String =
-        listOf(sel.providerId, sel.keySlot, sel.modelId, sel.baseUrl).joinToString(SEP)
+        listOf(
+            sel.providerId, sel.keySlot, sel.modelId, sel.baseUrl,
+            // 2026-12-21: appended, so a file written by an older build still decodes.
+            sel.imageModelId, sel.audioModelId,
+        ).joinToString(SEP)
 
     fun decode(raw: String): PanelSelection? {
         val p = raw.trim().split(SEP)
@@ -28,7 +32,12 @@ internal object SelectionStore {
         val base = p[3].trim()
         // A half-written file must never produce a selection that cannot send.
         if (provider.isEmpty() || slot.isEmpty() || model.isEmpty() || base.isEmpty()) return null
-        return PanelSelection(providerId = provider, keySlot = slot, modelId = model, baseUrl = base)
+        val picture = p.getOrNull(4)?.trim().orEmpty()
+        val audio = p.getOrNull(5)?.trim().orEmpty()
+        return PanelSelection(
+            providerId = provider, keySlot = slot, modelId = model, baseUrl = base,
+            imageModelId = picture, audioModelId = audio,
+        )
     }
 
     /** The saved choice, or the defaults when nothing valid was ever written. */

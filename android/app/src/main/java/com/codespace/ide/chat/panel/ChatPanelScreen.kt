@@ -991,6 +991,24 @@ private fun ProviderModelDialog(
         return
     }
     var model by remember { mutableStateOf(current.modelId) }
+    // 2026-12-21 (owner): "I want my providers selection in the chat panel be able to accept
+    // picture generation and audio models because it doesn't as at now". Two slots beside the
+    // chat model, so a provider that serves pictures or speech is usable WITHOUT giving up the
+    // chat model, and a typed id is accepted whatever the endpoint's model list says - which is
+    // the other half of his report, where a base URL whose /models answers nothing left nothing
+    // to pick and the send was refused.
+    var pictureModel by remember(current) { mutableStateOf(current.imageModelId) }
+    var audioModel by remember(current) { mutableStateOf(current.audioModelId) }
+    val pictureIdeas = remember {
+        com.codespace.ide.engine.ModelCatalog.BUNDLED.map { it.idMatch }
+            .filter { com.codespace.ide.engine.ModelKinds.kindOf(it) == com.codespace.ide.engine.ModelKind.IMAGE }
+            .take(3)
+    }
+    val audioIdeas = remember {
+        com.codespace.ide.engine.ModelCatalog.BUNDLED.map { it.idMatch }
+            .filter { com.codespace.ide.engine.ModelKinds.kindOf(it) == com.codespace.ide.engine.ModelKind.AUDIO }
+            .take(3)
+    }
     // B2: bump to re-read the endpoint's model lists after a failed read.
     var pickerRetry by remember { mutableStateOf(0) }
     // 2026-12-17 (owner): the custom-endpoint order mode. [marks] holds endpoint ids in the order he
@@ -1325,6 +1343,34 @@ private fun ProviderModelDialog(
                     label = { Text("Model id") },
                     singleLine = true,
                 )
+                // 2026-12-21 (owner): the picture and audio slots. Blank means "use the chat
+                // model", so nothing changes for anyone who does not set them.
+                TextField(
+                    value = pictureModel,
+                    onValueChange = { pictureModel = it },
+                    label = { Text("Picture model (generate_image)", fontSize = ChatTokens.FONT_MICRO.sp) },
+                    singleLine = true,
+                )
+                if (pictureIdeas.isNotEmpty()) {
+                    Text(
+                        "e.g. " + pictureIdeas.joinToString(", "),
+                        fontSize = ChatTokens.FONT_MICRO.sp,
+                        color = c.textSecondary,
+                    )
+                }
+                TextField(
+                    value = audioModel,
+                    onValueChange = { audioModel = it },
+                    label = { Text("Audio model (speech)", fontSize = ChatTokens.FONT_MICRO.sp) },
+                    singleLine = true,
+                )
+                if (audioIdeas.isNotEmpty()) {
+                    Text(
+                        "e.g. " + audioIdeas.joinToString(", "),
+                        fontSize = ChatTokens.FONT_MICRO.sp,
+                        color = c.textSecondary,
+                    )
+                }
                 // WP7: user context-window override (WP5 estimate honors it).
                 TextField(
                     value = overrideText,
@@ -1358,7 +1404,15 @@ private fun ProviderModelDialog(
                             .modelBelongsToAnotherFamily(current.providerId, model)
                     ) com.codespace.ide.chat.panel.SelectionResolver.defaultModelFor(current.providerId)
                     else model
-                onApply(current.copy(modelId = applyModel))
+                // 2026-12-21: the picture and audio slots ride the same Apply, so one tap saves
+                // all three and a Cancel still changes nothing.
+                onApply(
+                    current.copy(
+                        modelId = applyModel,
+                        imageModelId = pictureModel.trim(),
+                        audioModelId = audioModel.trim(),
+                    )
+                )
             }) { Text("Apply") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

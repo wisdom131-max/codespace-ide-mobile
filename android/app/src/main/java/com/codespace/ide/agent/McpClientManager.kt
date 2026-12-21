@@ -441,6 +441,12 @@ object McpClientManager {
     // ── Runtime prerequisite detection (never fail silently) ────────────────
 
     /** "node" | "uv" | "python3" | null when the command has no known requirement. */
+    /**
+     * 2026-12-21: the oldest Node this app will treat as present. rea needs 22, and every other
+     * server this build ships works on 22, so 22 is the floor rather than a preference.
+     */
+    const val MIN_NODE_MAJOR: Int = 22
+
     fun requiredRuntime(command: String): String? {
         val head = command.trim().split(Regex("\\s+")).firstOrNull()?.lowercase() ?: return null
         return when (head) {
@@ -453,19 +459,35 @@ object McpClientManager {
 
     /** True when the required runtime binary exists inside the proot rootfs. */
     fun runtimePresent(context: Context, runtime: String): Boolean {
+        // 2026-12-21 (owner): "raising my node is a good idea for you to do just make sure to make
+        // everything work so users don't stress themselves". Every npx-based MCP server inherits
+        // this runtime, and rea-agents 6.4.0 refuses anything below 22 with "REA requires ...; this
+        // process runs Node.js v20". The old probe asked only "does npx exist", so a Node 20
+        // reported healthy and nothing ever upgraded it.
         val probe = when (runtime) {
-            "node" -> "command -v npx"
+            "node" -> "node -v 2>/dev/null | sed 's/^v//' | cut -d. -f1"
             "uv" -> "command -v uvx || command -v uv"
             else -> "command -v python3"
         }
         val out = ProotInstaller.execOnce(context, probe, timeoutSeconds = 20)
-        return out.isNotBlank() && out.contains("/") && !out.startsWith("Error") && !out.contains("Exit code")
+        if (out.isBlank() || out.startsWith("Error") || out.contains("Exit code")) return false
+        if (runtime == "node") {
+            val major = out.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }
+                ?.toIntOrNull()
+            return major != null && major >= MIN_NODE_MAJOR
+        }
+        return out.contains("/")
     }
 
     /** Install a missing runtime through the existing package-manager flow. */
     fun installRuntime(context: Context, runtime: String): String {
         val cmd = when (runtime) {
-            "node" -> "apt-get update -qq && apt-get install -y -qq nodejs npm"
+            // NodeSource 22 rather than the distro package: Ubuntu 25.04 ships 20, and an
+            // upgrade is only needed when the probe above found something older.
+            "node" -> "( command -v node >/dev/null 2>&1 && node -v | grep -qE '^v(2[2-9]|[3-9][0-9])\\.' ) || " +
+                "( apt-get remove --purge nodejs npm -y 2>/dev/null; " +
+                "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
+                "apt-get install -y -qq nodejs )"
             "uv" -> "pip3 install -q uv || pip3 install -q uv --break-system-packages"
             else -> "apt-get update -qq && apt-get install -y -qq python3 python3-pip"
         }

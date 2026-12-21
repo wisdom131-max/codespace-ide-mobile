@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "updated": "2026-12-21",
+  "plugins": [
+    {
+      "id": "filesystem",
+      "name": "Filesystem",
+      "category": "Files",
+      "description": "Read, write, move and search files on this device. The reference server for local file work.",
+      "command": "npx -y @modelcontextprotocol/server-filesystem /root",
+      "notes": "Starts with /root as its allowed folder. Change the path to widen or narrow it."
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "category": "Knowledge",
+      "description": "A persistent knowledge graph the copilot can add to and read back across sessions.",
+      "command": "npx -y @modelcontextprotocol/server-memory",
+      "notes": "Its store lives inside the Ubuntu guest, so it survives restarts."
+    },
+    {
+      "id": "sequential-thinking",
+      "name": "Sequential thinking",
+      "category": "Reasoning",
+      "description": "A scratchpad that breaks a hard problem into numbered thoughts and revises them.",
+      "command": "npx -y @modelcontextprotocol/server-sequential-thinking",
+      "notes": "No key and no files. Good first install to check the plumbing works."
+    },
+    {
+      "id": "context7",
+      "name": "Context7",
+      "category": "Docs",
+      "description": "Up-to-date library documentation for the framework you are using, fetched on demand.",
+      "command": "npx -y @upstash/context7-mcp",
+      "notes": "No key needed for the public tier."
+    },
+    {
+      "id": "playwright",
+      "name": "Playwright browser",
+      "category": "Browser",
+      "description": "Drive a real browser: open pages, click, type and read what is on screen.",
+      "command": "npx -y @playwright/mcp@latest",
+      "notes": "Downloads a browser the first time it runs, so the first start is slow."
+    },
+    {
+      "id": "chrome-devtools",
+      "name": "Chrome DevTools",
+      "category": "Browser",
+      "description": "Inspect pages through the DevTools protocol: network, console, performance traces.",
+      "command": "npx -y chrome-devtools-mcp@latest",
+      "notes": "Needs a Chrome binary in the guest."
+    },
+    {
+      "id": "everything",
+      "name": "Everything (test server)",
+      "category": "Diagnostics",
+      "description": "The reference server that exercises every MCP feature: tools, prompts, resources and sampling.",
+      "command": "npx -y @modelcontextprotocol/server-everything",
+      "notes": "Use it to prove the connection, sampling and elicitation work."
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "category": "Code",
+      "description": "Read repositories, issues and pull requests, and open them on your behalf.",
+      "command": "npx -y @modelcontextprotocol/server-github",
+      "notes": "Needs a GitHub token in GITHUB_PERSONAL_ACCESS_TOKEN. The package is archived, so it is stable rather than current."
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "category": "Code",
+      "description": "Run git operations on a repository: status, diff, log, commit.",
+      "command": "npx -y mcp-server-git",
+      "notes": "Point it at a repository folder when it starts."
+    },
+    {
+      "id": "brave-search",
+      "name": "Brave search",
+      "category": "Web",
+      "description": "Web and news search through Brave's index.",
+      "command": "npx -y @modelcontextprotocol/server-brave-search",
+      "notes": "Needs a Brave API key in BRAVE_API_KEY."
+    },
+    {
+      "id": "postgres",
+      "name": "Postgres",
+      "category": "Data",
+      "description": "Query a Postgres database and inspect its schema.",
+      "command": "npx -y @modelcontextprotocol/server-postgres",
+      "notes": "Needs a connection string as its argument. Read-only by design."
+    },
+    {
+      "id": "rea",
+      "name": "rea (reverse engineering)",
+      "category": "Reverse engineering",
+      "description": "A large reverse-engineering toolkit: binaries, firmware, JavaScript bundles, mobile apps and browser captures.",
+      "command": "npx -y rea-agents@6.4.0 --mcp",
+      "notes": "Needs Node 22 or newer, which this build installs. The stdio flag is --mcp; `rea mcp` is only its register helper."
+    }
+  ]
+}

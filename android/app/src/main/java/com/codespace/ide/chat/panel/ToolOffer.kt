@@ -118,7 +118,14 @@ internal object ToolRelevance {
         (SYNONYMS.entries + SERVICE_SYNONYMS.entries).forEach { (word, tools) ->
             if (t.contains(word) && tools.contains(spec.name)) s += 40
         }
-        s += meta.keywords.count { k -> words.any { w -> k.contains(w) || w.contains(k) } } * 10
+        // 2026-12-21 (owner): a substring match needs BOTH sides to be a real word. With 3-letter
+        // words, "all" matched inside "install" and "this" inside "everything", so any tool whose
+        // keywords contained them scored for any request using those everyday words. Adding the
+        // picture and marketplace tools made a plugin installer outrank read_file for "find all
+        // Kotlin files". Equality always counts; a substring only when both are 4+ letters.
+        s += meta.keywords.count { k ->
+            words.any { w -> k == w || (k.length >= 4 && w.length >= 4 && (k.contains(w) || w.contains(k))) }
+        } * 10
         s += ToolMetaIndex.tokens(spec.name).count { it in words } * 12
         s += when (kind) {
             TaskKind.DISCOVER -> if (meta.category == ToolCategory.SEARCH || spec.name == "read_file") 18 else 0

@@ -112,7 +112,9 @@ class ToolDocBudgetTest {
         // tools - send_input, close_agent, resume_agent - which the owner asked for as part of
         // "Cover the 4 gaps fully". The test printed 31,459. The PROMPT budget still passes
         // separately, so a request sees the same set of tools as before.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 31600)
+        // 2026-12-21 (owner): raised from 31,600 to 32,400 for generate_image and Codex's two
+        // marketplace tools. The test printed 32,086. The PROMPT budget still passes separately.
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 32400)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

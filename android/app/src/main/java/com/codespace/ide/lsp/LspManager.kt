@@ -223,7 +223,10 @@ object LspManager {
             "apt-get remove --purge nodejs npm -y 2>/dev/null; " +
             "apt-get autoremove -y 2>/dev/null; " +
             "( command -v curl >/dev/null 2>&1 || apt-get install -y curl 2>/dev/null ) && " +
-            "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && " +
+            // 2026-12-21 (owner): 22, not 20. The MCP runtime now requires 22 (rea refuses
+            // anything older) and every server installed here works on 22, so the app must
+            // not bootstrap one version for language servers and another for MCP.
+            "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
             "apt-get install -y nodejs ); " +
             "npm config set prefix /usr/local 2>/dev/null; " +
             "npm install -g @vtsls/language-server",
@@ -254,7 +257,7 @@ object LspManager {
             "apt-get remove --purge nodejs npm -y 2>/dev/null; " +
             "apt-get autoremove -y 2>/dev/null; " +
             "( command -v curl >/dev/null 2>&1 || apt-get install -y curl 2>/dev/null ) && " +
-            "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && " +
+            "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
             "apt-get install -y nodejs ); " +
             "npm config set prefix /usr/local 2>/dev/null; " +
             "npm install -g typescript@7",
@@ -290,7 +293,7 @@ object LspManager {
             // bundled, bypassing the broken apt package state entirely.
             // Steps: (1) clear dpkg locks, (2) dpkg --configure -a,
             // (3) apt-get install -f (fix broken), (4) purge broken nodejs,
-            // (5) autoremove orphans, (6) NodeSource setup_20.x + apt install nodejs,
+            // (5) autoremove orphans, (6) NodeSource setup_22.x + apt install nodejs,
             // (7) npm install language server.
             // installTimeout 300s: full chain needs ~200-250s on Android proot.
             "[ -f /usr/lib/libdpkg_android_fix.so ] && export LD_PRELOAD=/usr/lib/libdpkg_android_fix.so; " +
@@ -302,7 +305,7 @@ object LspManager {
                 "apt-get remove --purge nodejs npm -y 2>/dev/null; " +
                 "apt-get autoremove -y 2>/dev/null; " +
                 "( command -v curl >/dev/null 2>&1 || apt-get install -y curl 2>/dev/null ) && " +
-                "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && " +
+                "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
                 "apt-get install -y nodejs ); " +
                 "npm config set prefix /usr/local 2>/dev/null; " +
                 "npm install -g typescript-language-server typescript@5.6.3",
@@ -328,7 +331,7 @@ object LspManager {
                 "apt-get remove --purge nodejs npm -y 2>/dev/null; " +
                 "apt-get autoremove -y 2>/dev/null; " +
                 "( command -v curl >/dev/null 2>&1 || apt-get install -y curl 2>/dev/null ) && " +
-                "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && " +
+                "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
                 "apt-get install -y nodejs ); " +
                 "npm config set prefix /usr/local 2>/dev/null; " +
                 "npm install -g typescript-language-server typescript@5.6.3",
@@ -536,7 +539,7 @@ object LspManager {
                 "apt-get remove --purge nodejs npm -y 2>/dev/null; " +
                 "apt-get autoremove -y 2>/dev/null; " +
                 "( command -v curl >/dev/null 2>&1 || apt-get install -y curl 2>/dev/null ) && " +
-                "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && " +
+                "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
                 "apt-get install -y nodejs ); " +
                 "npm config set prefix /usr/local 2>/dev/null; " +
                 "npm install -g intelephense",
@@ -561,7 +564,7 @@ object LspManager {
                 "apt-get remove --purge nodejs npm -y 2>/dev/null; " +
                 "apt-get autoremove -y 2>/dev/null; " +
                 "( command -v curl >/dev/null 2>&1 || apt-get install -y curl 2>/dev/null ) && " +
-                "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && " +
+                "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
                 "apt-get install -y nodejs ); " +
                 "npm config set prefix /usr/local 2>/dev/null; " +
                 "npm install -g vscode-langservers-extracted",
@@ -584,7 +587,7 @@ object LspManager {
                 "apt-get remove --purge nodejs npm -y 2>/dev/null; " +
                 "apt-get autoremove -y 2>/dev/null; " +
                 "( command -v curl >/dev/null 2>&1 || apt-get install -y curl 2>/dev/null ) && " +
-                "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && " +
+                "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
                 "apt-get install -y nodejs ); " +
                 "npm config set prefix /usr/local 2>/dev/null; " +
                 "npm install -g vscode-langservers-extracted",
@@ -608,7 +611,7 @@ object LspManager {
                 "apt-get remove --purge nodejs npm -y 2>/dev/null; " +
                 "apt-get autoremove -y 2>/dev/null; " +
                 "( command -v curl >/dev/null 2>&1 || apt-get install -y curl 2>/dev/null ) && " +
-                "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && " +
+                "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
                 "apt-get install -y nodejs ); " +
                 "npm config set prefix /usr/local 2>/dev/null; " +
                 "npm install -g vscode-langservers-extracted",
@@ -687,7 +690,7 @@ object LspManager {
                 "apt-get remove --purge nodejs npm -y 2>/dev/null; " +
                 "apt-get autoremove -y 2>/dev/null; " +
                 "( command -v curl >/dev/null 2>&1 || apt-get install -y curl 2>/dev/null ) && " +
-                "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && " +
+                "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
                 "apt-get install -y nodejs ); " +
                 "npm config set prefix /usr/local 2>/dev/null; " +
                 "npm install -g sql-language-server",
@@ -1438,7 +1441,7 @@ object LspManager {
             "apt-get remove --purge nodejs npm -y 2>/dev/null; " +
             "apt-get autoremove -y 2>/dev/null; " +
             "( command -v curl >/dev/null 2>&1 || apt-get install -y curl 2>/dev/null ) && " +
-            "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && " +
+            "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && " +
             "apt-get install -y nodejs ); " +
             "npm config set prefix /usr/local 2>/dev/null; " +
             "npm install -g pyright",

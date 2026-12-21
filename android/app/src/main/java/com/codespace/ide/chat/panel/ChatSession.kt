@@ -101,6 +101,15 @@ data class PanelSelection(
     val keySlot: String = "ai_GEMINI",
     val modelId: String = "gemini-3.8-flash",
     val baseUrl: String = "https://generativelanguage.googleapis.com",
+    /**
+     * 2026-12-21 (owner): "I want my providers selection in the chat panel be able to accept
+     * picture generation and audio models because it doesn't as at now." One selection used to
+     * hold exactly one id, so a provider serving pictures or speech could not be used for them.
+     * These are separate slots on purpose: the chat model keeps working while a picture model is
+     * chosen beside it, and generate_image reads [imageModelId] before falling back.
+     */
+    val imageModelId: String = "",
+    val audioModelId: String = "",
 ) {
     companion object {
         const val OPENAI_BASE = "https://example.invalid/chat/completions"
@@ -1546,6 +1555,16 @@ class ChatSession internal constructor(
                     )
                     if (result.ok) result.text else null
                 }
+                // 2026-12-21 (owner): picture generation runs on the owner's own provider,
+                // the same way sampling does. Registered per send so an endpoint edit or a
+                // provider switch is picked up, and the picture model he set wins over the
+                // chat model.
+                com.codespace.ide.agent.ImageGenBridge.configure(
+                    providerId = selection.value.providerId,
+                    baseUrl = cfg.baseUrl,
+                    apiKey = cfg.apiKey,
+                    model = selection.value.imageModelId.ifBlank { cfg.modelId },
+                )
                 engine.send(userText, attachments, cfg).collect { ev -> onEvent(ev, cfg, slotName, userText, attachments, confirmOverBudget, gen) }
                 // A turn that ran to completion has no position to resume, so the checkpoint is
                 // cleared. That leaves exactly one kind of checkpoint on disk: one written by a

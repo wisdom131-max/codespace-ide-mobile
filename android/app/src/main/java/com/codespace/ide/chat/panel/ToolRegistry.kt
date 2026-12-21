@@ -803,6 +803,36 @@ internal object ToolRegistry {
             schema = OBJ + ",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\"}}}",
             modes = READ_ALL,
         ),
+        // 2026-12-21 (owner): the picture tool the competitors both ship, and Codex's two
+        // marketplace tools under Codex's own names so a model that knows them knows these.
+        ToolSpec(
+            name = "generate_image",
+            displayName = "Generating a picture",
+            description = "Create a picture from a description and save it in the project. Returns " +
+                "the saved path; use view_image to look at it. Needs a provider that serves images, " +
+                "or a picture model set in the picker.",
+            schema = OBJ + ",\"required\":[\"prompt\"],\"properties\":{\"prompt\":{\"type\":\"string\"}," +
+                "\"size\":{\"type\":\"string\",\"description\":\"1024x1024 by default\"}," +
+                "\"model\":{\"type\":\"string\"},\"n\":{\"type\":\"integer\"}," +
+                "\"path\":{\"type\":\"string\"}}}",
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
+            name = "list_available_plugins_to_install",
+            displayName = "Listing plugins",
+            description = "List the plugins this build can install, with their ids, what each does " +
+                "and whether it is already installed.",
+            schema = OBJ + ",\"properties\":{\"query\":{\"type\":\"string\"}}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
+            name = "request_plugin_install",
+            displayName = "Installing a plugin",
+            description = "Install one plugin from the list by its id, through the same MCP path as " +
+                "adding a server by hand. Always asks first.",
+            schema = OBJ + ",\"required\":[\"plugin_id\"],\"properties\":{\"plugin_id\":{\"type\":\"string\"}}}",
+            modes = WRITE_MODES,
+        ),
         ToolSpec(
             name = "tool_search",
             displayName = "Searching the tool list",

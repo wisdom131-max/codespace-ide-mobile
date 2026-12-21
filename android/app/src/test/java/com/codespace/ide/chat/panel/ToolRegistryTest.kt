@@ -35,6 +35,9 @@ class ToolRegistryTest {
         // 2026-12-18: listing configured MCP servers reads state and changes nothing, so Ask may
         // do it. Installing and removing are writes and stay in EDIT and AGENT.
         "mcp_list_servers",
+        // 2026-12-21 (owner): reading the plugin catalogue changes nothing, so Ask may browse it.
+        // Installing a plugin is a write and stays in EDIT and AGENT, the same split as above.
+        "list_available_plugins_to_install",
         // G25 (2026-12-21): asking what the delegated work is doing changes nothing, so Ask may do
         // it too. Starting and stopping delegation stay in EDIT and AGENT.
         "list_subagents",
@@ -102,10 +105,12 @@ class ToolRegistryTest {
         // G24/G25/G27 (2026-12-21): install_plugin, list_subagents and interrupt_subagent, so 154.
         // G40 (2026-12-21): get_context_remaining, so 155.
         // G42 (2026-12-21): send_input, close_agent and resume_agent, so 158.
-        assertEquals("every registered tool is listed exactly once", 158, ToolRegistry.names().size)
+        // 2026-12-21 (owner): generate_image, list_available_plugins_to_install and
+        // request_plugin_install, so 161.
+        assertEquals("every registered tool is listed exactly once", 161, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 158, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 161, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -328,6 +333,10 @@ class ToolRegistryTest {
             "send_input" to (listOf("subagent_id", "message") to emptyList<String>()),
             "close_agent" to (listOf("subagent_id") to emptyList<String>()),
             "resume_agent" to (listOf("subagent_id") to emptyList<String>()),
+            // 2026-12-21 (owner): the picture tool and Codex's two marketplace tools.
+            "generate_image" to (listOf("prompt") to listOf("size", "model", "n", "path")),
+            "list_available_plugins_to_install" to (emptyList<String>() to listOf("query")),
+            "request_plugin_install" to (listOf("plugin_id") to emptyList<String>()),
             "terminal_last_command" to (emptyList<String>() to emptyList<String>()),
             "test_search" to (listOf("query") to emptyList<String>()),
             "test_failure" to (emptyList<String>() to emptyList<String>()),

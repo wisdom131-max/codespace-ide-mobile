@@ -255,7 +255,9 @@ You can use multiple tools in sequence. When done, give a final summary.
         "get_search_view_results", "github_repo", "view_image", "tool_search",
         // G24/G25 (2026-12-21): the bundle installer and the sub-agent listing. This list must stay
         // in sync with the arms below, which is exactly what the boundary scan checks.
-        "install_plugin", "list_subagents", "interrupt_subagent",
+        "install_plugin",
+        // 2026-12-21 (owner): the picture tool and the two marketplace tools.
+        "generate_image", "list_available_plugins_to_install", "request_plugin_install", "list_subagents", "interrupt_subagent",
         "send_input", "close_agent", "resume_agent",
         "terminal_selection", "vncode_askQuestions", "vncode_get_confirmation",
         "vncode_get_confirmation_with_options",
@@ -860,6 +862,10 @@ You can use multiple tools in sequence. When done, give a final summary.
                     context, args.optString("server"), args.optString("uri"),
                 )
                 "install_plugin" -> installPlugin(args, context)
+                // 2026-12-21 (owner): the two remaining gaps, plus the picture model.
+                "generate_image" -> generateImage(args, context)
+                "list_available_plugins_to_install" -> listAvailablePlugins(args, context)
+                "request_plugin_install" -> requestPluginInstall(args, context)
                 "mcp_add_server" -> addMcpServer(args, context)
                 "mcp_list_servers" -> listMcpServers(context)
                 "mcp_remove_server" -> removeMcpServer(args, context)
@@ -1645,6 +1651,101 @@ You can use multiple tools in sequence. When done, give a final summary.
             "Could not type into \"$target\": no pane accepted it. Open terminals: " +
                 open.joinToString(", ") { it.id } + "."
         }
+    }
+
+    // ── Picture generation and the plugin marketplace (2026-12-21) ───────────
+    /**
+     * Codex's `image_gen.imagegen`, reached the same way: one call, the picture saved locally and
+     * named, never printed as base64. Antigravity's `generateImage` step carries Prompt and
+     * ModelName, which are the first two arguments here.
+     */
+    private suspend fun generateImage(
+        args: org.json.JSONObject,
+        context: android.content.Context,
+    ): String {
+        val prompt = args.optString("prompt").trim()
+        if (prompt.isEmpty()) return "Refused: generate_image needs a prompt describing the picture."
+        if (!com.codespace.ide.agent.ImageGenBridge.isReady()) {
+            return "Refused: no provider is selected for this conversation, so there is no picture " +
+                "endpoint to call. Pick a provider first, then try again."
+        }
+        val model = com.codespace.ide.agent.ImageGenBridge.modelFor(args.optString("model"), "")
+        val size = args.optString("size").trim().ifEmpty { "1024x1024" }
+        val n = args.optInt("n", 1).coerceIn(1, 4)
+        val result = com.codespace.ide.agent.ImageGenBridge.generate(
+            com.codespace.ide.agent.ImageGenBridge.Request(prompt, model, size, n)
+        )
+        if (result is com.codespace.ide.agent.ImageGenBridge.Result.Failed) {
+            return "Refused: " + result.reason
+        }
+        val ok = result as com.codespace.ide.agent.ImageGenBridge.Result.Ok
+        val rel = args.optString("path").trim().ifEmpty {
+            "generated/" + com.codespace.ide.agent.ImageGeneration.fileName(prompt, 0, ok.ext)
+        }
+        val target = try {
+            File(resolveToolPath(context, rel))
+        } catch (t: Throwable) {
+            return "Refused: could not work out where to save the picture (" +
+                (t.message ?: "unknown path") + ")."
+        }
+        return try {
+            target.parentFile?.mkdirs()
+            target.writeBytes(ok.bytes)
+            val kb = (ok.bytes.size / 1024).coerceAtLeast(1)
+            "Generated a " + kb + "KB picture with " + model.ifEmpty { "the current model" } +
+                " and saved it to " + target.absolutePath + ". Use view_image with that path to look " +
+                "at it, and do not paste image data into the reply." +
+                (ok.revised?.let { " The provider revised the prompt: " + it } ?: "")
+        } catch (t: Throwable) {
+            "Refused: the picture was generated but could not be saved (" +
+                (t.message ?: "write failed") + ")."
+        }
+    }
+
+    /** Codex's list_available_plugins_to_install, over the bundled catalogue. Read-only. */
+    private fun listAvailablePlugins(
+        args: org.json.JSONObject,
+        context: android.content.Context,
+    ): String {
+        val catalog = com.codespace.ide.agent.PluginMarketplace.load(context)
+        if (catalog.isEmpty()) return "The plugin catalogue could not be read in this build."
+        val installed = com.codespace.ide.agent.McpClientManager.loadConfig(context).map { it.command }
+        val entries = com.codespace.ide.agent.PluginMarketplace.merge(catalog, installed)
+        val q = args.optString("query").trim()
+        val shown = if (q.isEmpty()) entries else entries.filter {
+            com.codespace.ide.agent.PluginMarketplace.search(listOf(it.plugin), q).isNotEmpty()
+        }
+        return com.codespace.ide.agent.PluginMarketplace.render(shown) +
+            "\n\nInstall one with request_plugin_install and its id."
+    }
+
+    /** Codex's request_plugin_install: one exact plugin, through the same MCP path as a hand add. */
+    private suspend fun requestPluginInstall(
+        args: org.json.JSONObject,
+        context: android.content.Context,
+    ): String {
+        val want = args.optString("plugin_id").trim().ifEmpty { args.optString("id").trim() }
+        if (want.isEmpty()) return "Refused: request_plugin_install needs the plugin id."
+        val catalog = com.codespace.ide.agent.PluginMarketplace.load(context)
+        val plugin = com.codespace.ide.agent.PluginMarketplace.find(catalog, want)
+            ?: return "Refused: no plugin in the catalogue matches \"" + want + "\". Call " +
+                "list_available_plugins_to_install to see the ids."
+        val installed = com.codespace.ide.agent.McpClientManager.loadConfig(context)
+        val norm = { c: String -> c.trim().replace(Regex("\\s+"), " ") }
+        if (installed.any { norm(it.command) == norm(plugin.command) }) {
+            return plugin.name + " is already installed."
+        }
+        val name = plugin.id
+        com.codespace.ide.agent.McpClientManager.addServerChecked(
+            context, name, plugin.command, emptyMap(), emptyMap()
+        )?.let { return "Not installed: " + it }
+        runCatching { com.codespace.ide.agent.McpClientManager.refreshTools(context) }
+        val tools = com.codespace.ide.agent.McpClientManager.cachedToolsFor(name)
+        val listed = if (tools.isEmpty())
+            "none discovered yet - it may still be starting" +
+                (if (plugin.needsKey) ", or it may need the key its notes mention: " + plugin.notes else "")
+        else tools.joinToString(", ") { it.name }
+        return plugin.name + " is installed as MCP server \"" + name + "\". Tools discovered: " + listed
     }
 
     private suspend fun addMcpServer(
