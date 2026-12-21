@@ -28,13 +28,52 @@ internal object McpApproval {
     /** Run without asking, because the owner said so for THIS server. */
     const val AUTO = "auto"
 
-    fun normalize(mode: String?): String =
-        if (mode?.trim()?.equals(AUTO, ignoreCase = true) == true) AUTO else REVIEW
+    /**
+     * G29 (2026-12-21): the third mode, which is the one Codex actually has.
+     *
+     * Codex's per-server family is auto / read-only / prompt (read in mcp_types.rs and reported in
+     * the G20 notes). This app had only two, so an owner who trusts a server to READ his notes but
+     * not to rewrite them had no setting between "asked every single time" and "never asked".
+     * READ_ONLY is that setting: a tool the server declares read-only runs; anything that may change
+     * something still asks. A server that declares nothing is treated as able to change things, so
+     * the mode can only ever be as wide as the server's own declaration.
+     */
+    const val READ_ONLY = "read-only"
 
-    /** True when this server's tools must still ask. */
-    fun requiresReview(mode: String?): Boolean = normalize(mode) != AUTO
+    fun normalize(mode: String?): String {
+        val m = mode?.trim()?.lowercase() ?: return REVIEW
+        return when {
+            m == AUTO || m == "approve" -> AUTO
+            // Codex writes it "read-only"; a hand-edited file may write it either of these ways.
+            m == READ_ONLY || m == "readonly" || m == "read_only" || m == "read" -> READ_ONLY
+            else -> REVIEW
+        }
+    }
+
+    /**
+     * True when this call must still ask.
+     *
+     * [readOnlyHint] is what the SERVER said about the tool (MCP's annotations.readOnlyHint), not a
+     * guess from its name: null means it declared nothing, and nothing is not a promise.
+     */
+    fun requiresReview(mode: String?, readOnlyHint: Boolean? = null): Boolean =
+        when (normalize(mode)) {
+            AUTO -> false
+            READ_ONLY -> readOnlyHint != true
+            else -> true
+        }
 
     /** What the panel shows. */
-    fun label(mode: String?): String =
-        if (normalize(mode) == AUTO) "Runs without asking" else "Asks every time"
+    fun label(mode: String?): String = when (normalize(mode)) {
+        AUTO -> "Runs without asking"
+        READ_ONLY -> "Reads run, changes ask"
+        else -> "Asks every time"
+    }
+
+    /** G29: the order the panel cycles through, so one tap target walks all three. */
+    fun next(mode: String?): String = when (normalize(mode)) {
+        REVIEW -> READ_ONLY
+        READ_ONLY -> AUTO
+        else -> REVIEW
+    }
 }

@@ -111,6 +111,8 @@ object AgentFlowGate {
             (toolName.startsWith("mcp_") &&
                 com.codespace.ide.agent.McpApproval.requiresReview(
                     com.codespace.ide.agent.McpClientManager.approvalModeOf(toolName),
+                    // G29: in read-only mode only what the server DECLARED read-only runs unasked.
+                    com.codespace.ide.agent.McpClientManager.readOnlyHintOf(toolName),
                 ))
 
     /** The method a use_connector call actually asked for, or null when it named none. */

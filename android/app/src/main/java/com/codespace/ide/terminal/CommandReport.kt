@@ -16,6 +16,14 @@ package com.codespace.ide.terminal
  */
 object CommandReport {
 
+    /**
+     * G28: Codex's own line, "Wall time: 12.4 seconds", and nothing at all when the caller did not
+     * measure the run - a made-up zero would read as "it was instant", which is a lie about a
+     * command that took a minute.
+     */
+    private fun wall(r: ProotResult): String =
+        if (r.durationMs > 0L) "Wall time: " + CommandOutcome.wallTime(r.durationMs) else ""
+
     fun render(command: String, r: ProotResult, timeoutSeconds: Long): String = when {
         r.launchError != null -> "Error running command in Ubuntu rootfs: " + r.launchError
         r.timedOut -> {
@@ -25,11 +33,17 @@ object CommandReport {
                 "Timed out after " + timeoutSeconds + "s running: " + command
             }
             val out = r.stdout.trim()
-            if (out.isBlank()) head else head + "\nOutput so far:\n" + out
+            val timed = wall(r)
+            val head2 = if (timed.isEmpty()) head else head + "\n" + timed
+            if (out.isBlank()) head2 else head2 + "\nOutput so far:\n" + out
         }
         r.exitCode == 0 -> r.stdout.trim().ifBlank { "(command completed, no output)" }
         // G26: the number, then what it means. "Exit code 137" alone reads like a program that
         // chose to exit 137, so the model retries the command that was actually killed.
-        else -> CommandOutcome.exitLine(r.exitCode!!) + "\n" + r.stdout.trim()
+        else -> {
+            val w = wall(r)
+            val line = CommandOutcome.exitLine(r.exitCode!!)
+            if (w.isEmpty()) line + "\n" + r.stdout.trim() else line + "\n" + w + "\n" + r.stdout.trim()
+        }
     }
 }

@@ -33,6 +33,14 @@ data class ProotResult(
     val truncated: Boolean,
     /** Exception message when the command could not be launched at all. */
     val launchError: String?,
+    /**
+     * G28 (2026-12-21): how long it ran, in milliseconds. 0 when the caller did not measure it.
+     *
+     * Codex puts "Wall time: X.X seconds" in every result block it shows its model
+     * (core/src/tools/mod.rs), so its agent can tell a 4-second failure from a 4-minute one and
+     * decide whether to retry the same way. This app had the number and threw it away.
+     */
+    val durationMs: Long = 0L,
 ) {
     /** The single authoritative status: exit 0, no timeout, no launch error. */
     val succeeded: Boolean

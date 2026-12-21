@@ -1909,6 +1909,7 @@ exit 0
                 val idx = kv.indexOf('=')
                 if (idx > 0) envMap[kv.substring(0, idx)] = kv.substring(idx + 1)
             }
+            val startedAtMs = System.currentTimeMillis()
             val process = pb.start()
             onProcess?.invoke(process)
 
@@ -1978,12 +1979,14 @@ exit 0
                 val partial = stripProotNoise(outputLines.joinToString("\n"))
                 process.destroyForcibly()
                 return ProotResult(stdout = partial, exitCode = null, timedOut = true,
-                    truncated = truncated, launchError = null)
+                    truncated = truncated, launchError = null,
+                    durationMs = System.currentTimeMillis() - startedAtMs)
             }
             val output = stripProotNoise(outputLines.joinToString("\n"))
             val exit = process.exitValue()
             ProotResult(stdout = output, exitCode = exit, timedOut = false,
-                truncated = truncated, launchError = null)
+                truncated = truncated, launchError = null,
+                durationMs = System.currentTimeMillis() - startedAtMs)
         } catch (e: Exception) {
             ProotResult(stdout = "", exitCode = null, timedOut = false,
                 truncated = false, launchError = e.message)

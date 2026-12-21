@@ -100,6 +100,11 @@ object McpClientManager {
         val inputSchema: JSONObject,
         /** G20: the owning server's approval mode, cached so the gate needs no Context. */
         val approvalMode: String = McpApproval.REVIEW,
+        /**
+         * G29: MCP's annotations.readOnlyHint, as the SERVER declared it. null means it declared
+         * nothing, which READ_ONLY mode treats as "may change something" rather than as a promise.
+         */
+        val readOnlyHint: Boolean? = null,
     )
 
     // R9-C — MCP prompts capability (surfaced as read-only chat skills).
@@ -745,6 +750,10 @@ object McpClientManager {
                 // line never claims arguments that do not exist.
                 McpLifecycle.modelSchema(t.optJSONObject("inputSchema")),
                 cfg.approvalMode,
+                // G29: the spec's own read-only declaration, read where the tool is discovered.
+                t.optJSONObject("annotations")?.let { a ->
+                    if (a.has("readOnlyHint")) a.optBoolean("readOnlyHint") else null
+                },
             )
         }
         discoveryStarted = true
@@ -1056,6 +1065,10 @@ object McpClientManager {
         }
         AppOutputLog.log("mcp server '$name' approval: ${McpApproval.label(cfg.approvalMode)}", CHANNEL)
     }
+
+    /** G29: what the owning server declared about this tool being read-only, or null. */
+    fun readOnlyHintOf(toolName: String): Boolean? =
+        toolsCache[toolName]?.readOnlyHint
 
     /** G18: characters of definition text one MCP tool costs, for the load budget. */
     fun definitionChars(name: String): Int {

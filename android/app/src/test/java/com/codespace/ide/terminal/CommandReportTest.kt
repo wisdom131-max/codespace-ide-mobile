@@ -55,4 +55,36 @@ class CommandReportTest {
         assertEquals(ToolRunJournal.Step.OK, ToolRunJournal.classify("Exit code 0\nall good"))
         assertEquals(ToolRunJournal.Step.OK, ToolRunJournal.classify("build finished"))
     }
+
+    // ── G28 (2026-12-21): Codex's "Wall time" line ─────────────────────────────────────────────
+
+    @Test
+    fun aMeasuredFailureSaysHowLongItRan() {
+        val r = ProotResult(
+            stdout = "boom", exitCode = 1, timedOut = false, truncated = false,
+            launchError = null, durationMs = 12_400L,
+        )
+        assertEquals("Exit code 1\nWall time: 12.4 seconds\nboom", CommandReport.render("x", r, 60))
+    }
+
+    @Test
+    fun anUnmeasuredRunGetsNoWallTimeLineRatherThanAZero() {
+        val r = ProotResult(
+            stdout = "boom", exitCode = 1, timedOut = false, truncated = false,
+            launchError = null, durationMs = 0L,
+        )
+        assertEquals("Exit code 1\nboom", CommandReport.render("x", r, 60))
+    }
+
+    @Test
+    fun aTimeoutSaysHowLongItRanBeforeItWasStopped() {
+        val r = ProotResult(
+            stdout = "still going", exitCode = null, timedOut = true, truncated = false,
+            launchError = null, durationMs = 60_000L,
+        )
+        assertEquals(
+            "Timed out after 60s running: x\nWall time: 60.0 seconds\nOutput so far:\nstill going",
+            CommandReport.render("x", r, 60),
+        )
+    }
 }

@@ -50,6 +50,9 @@ internal object ManagedPolicy {
     /** Codex's vocabulary mapped onto ours. Unknown words fall to REVIEW, never AUTO. */
     fun normalize(mode: String?): String = when (mode?.trim()?.lowercase()) {
         "auto", "approve" -> McpApproval.AUTO
+        // G29: Codex's third word, now that the mode exists here too. Before this it fell to
+        // REVIEW, which was safe but made a policy written for Codex narrower than it says.
+        "read-only", "readonly", "read_only", "read" -> McpApproval.READ_ONLY
         else -> McpApproval.REVIEW
     }
 

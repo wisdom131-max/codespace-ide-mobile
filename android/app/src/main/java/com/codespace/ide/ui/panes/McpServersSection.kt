@@ -325,9 +325,8 @@ internal fun McpServersSection() {
                         val current = com.codespace.ide.agent.McpApproval.normalize(
                             cfg.toolApprovals[toolName] ?: cfg.approvalMode
                         )
-                        val next = if (current == com.codespace.ide.agent.McpApproval.AUTO)
-                            com.codespace.ide.agent.McpApproval.REVIEW
-                        else com.codespace.ide.agent.McpApproval.AUTO
+                        // G29: three states now, so one tap walks asks -> reads-run -> never asks.
+                        val next = com.codespace.ide.agent.McpApproval.next(current)
                         McpClientManager.setToolApprovalMode(context, cfg.name, toolName, next)
                         statusLine = cfg.name + " / " + toolName + ": " + com.codespace.ide.agent.McpApproval.label(next)
                         reload()
@@ -335,9 +334,7 @@ internal fun McpServersSection() {
                 },
                 onCycleApproval = {
                     scope.launch(Dispatchers.IO) {
-                        val next = if (com.codespace.ide.agent.McpApproval.normalize(cfg.approvalMode) ==
-                            com.codespace.ide.agent.McpApproval.AUTO
-                        ) com.codespace.ide.agent.McpApproval.REVIEW else com.codespace.ide.agent.McpApproval.AUTO
+                        val next = com.codespace.ide.agent.McpApproval.next(cfg.approvalMode)
                         McpClientManager.setApprovalMode(context, cfg.name, next)
                         statusLine = cfg.name + ": " + com.codespace.ide.agent.McpApproval.label(next)
                         reload()
