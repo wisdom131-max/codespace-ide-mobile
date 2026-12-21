@@ -8,8 +8,6 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ReposModule = void 0;
 const common_1 = require("@nestjs/common");
-const typeorm_1 = require("@nestjs/typeorm");
-const project_entity_1 = require("./project.entity");
 const github_service_1 = require("./github.service");
 const repos_controller_1 = require("./repos.controller");
 const connectors_module_1 = require("../connectors/connectors.module");
@@ -18,7 +16,7 @@ let ReposModule = class ReposModule {
 exports.ReposModule = ReposModule;
 exports.ReposModule = ReposModule = __decorate([
     (0, common_1.Module)({
-        imports: [typeorm_1.TypeOrmModule.forFeature([project_entity_1.Project]), connectors_module_1.ConnectorsModule],
+        imports: [connectors_module_1.ConnectorsModule],
         providers: [github_service_1.GithubService],
         controllers: [repos_controller_1.ReposController],
     })

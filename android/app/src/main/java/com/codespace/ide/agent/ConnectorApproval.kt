@@ -43,11 +43,17 @@ internal object ConnectorApproval {
     fun requiresReview(service: String?): Boolean {
         val id = service?.trim()?.lowercase().orEmpty()
         if (id.isEmpty()) return true
+        // G22: the managed policy is the first link, exactly as in Codex's chain. A policy that a
+        // tap can override is not a policy, so it is not combined with the setting below.
+        ManagedPolicy.connectorMode(id)?.let { return normalize(it) == REVIEW }
         return normalize(cached[id]) == REVIEW
     }
 
-    fun modeOf(context: Context, service: String): String =
-        normalize(prefs(context).getString(KEY_PREFIX + service.trim().lowercase(), REVIEW))
+    fun modeOf(context: Context, service: String): String {
+        val id = service.trim().lowercase()
+        ManagedPolicy.connectorMode(id)?.let { return normalize(it) }
+        return normalize(prefs(context).getString(KEY_PREFIX + id, REVIEW))
+    }
 
     fun set(context: Context, service: String, mode: String) {
         val id = service.trim().lowercase()

@@ -59,6 +59,12 @@ object McpClientManager {
          */
         val enabledTools: MutableList<String> = mutableListOf(),
         /**
+         * G22 (2026-12-21): Codex's per-tool `McpServerToolConfig { approval_mode, .. }`
+         * (codex-rs/config/src/mcp_types.rs:84). A server can ask in general and still run one
+         * read-only tool without asking, which the server-wide mode could not express.
+         */
+        val toolApprovals: MutableMap<String, String> = mutableMapOf(),
+        /**
          * G16: Codex's `startup_timeout_sec` and `tool_timeout_sec`, per server, verified in the
          * same file. This app had one 30s init and one 60s call for EVERY server, so a heavy server
          * could not be given longer and a fast one could not fail faster. null means "use the
@@ -211,6 +217,12 @@ object McpClientManager {
     }
 
     fun loadConfig(context: Context): MutableList<McpServerConfig> {
+        val parsed = readConfig(context)
+        refreshToolOverrides(parsed)
+        return parsed
+    }
+
+    private fun readConfig(context: Context): MutableList<McpServerConfig> {
         val f = configFile(context)
         if (!f.exists()) return mutableListOf()
         return try {
@@ -985,7 +997,47 @@ object McpClientManager {
      * G20: the approval mode of the server that owns [toolName], or null when the name is not a
      * cached MCP tool. The gate uses this; it reads memory only, so it is safe on any thread.
      */
-    fun approvalModeOf(toolName: String): String? = toolsCache[toolName]?.approvalMode
+    /**
+     * G22: the whole chain, in Codex's order (connectors/src/app_tool_policy.rs): managed policy
+     * first, then the per-tool setting, then the server default. The managed link wins outright.
+     */
+    fun approvalModeOf(toolName: String): String? {
+        val tool = toolsCache[toolName] ?: return null
+        ManagedPolicy.mcpToolMode(tool.server, tool.name)?.let { return it }
+        return toolModeOverrides[tool.server + "/" + tool.name] ?: tool.approvalMode
+    }
+
+    /**
+     * G22: the per-tool overrides, mirrored from the config file so the gate can answer without a
+     * Context on the hot path. Refreshed on every loadConfig, which every entry point already calls.
+     */
+    private val toolModeOverrides = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun refreshToolOverrides(list: List<McpServerConfig>) {
+        toolModeOverrides.clear()
+        for (cfg in list) for ((tool, mode) in cfg.toolApprovals) {
+            toolModeOverrides[cfg.name + "/" + tool] = McpApproval.normalize(mode)
+        }
+    }
+
+    /** G22: change one tool's approval on one server, leaving the rest of that server alone. */
+    fun setToolApprovalMode(context: Context, server: String, tool: String, mode: String) {
+        val list = loadConfig(context)
+        val cfg = list.firstOrNull { it.name == server } ?: return
+        val clean = McpApproval.normalize(mode)
+        cfg.toolApprovals[tool] = clean
+        saveConfig(context, list)
+        toolModeOverrides[server + "/" + tool] = clean
+        AppOutputLog.log("mcp tool '$server/$tool' approval: " + McpApproval.label(clean), CHANNEL)
+    }
+
+    /** G22: what the panel shows for one tool, including a policy lock. */
+    fun toolApprovalMode(context: Context, server: String, tool: String): String =
+        McpApproval.normalize(
+            ManagedPolicy.mcpToolMode(server, tool)
+                ?: loadConfig(context).firstOrNull { it.name == server }?.toolApprovals?.get(tool)
+                ?: loadConfig(context).firstOrNull { it.name == server }?.approvalMode
+        )
 
     /** The mode for a server name, from the in-memory copy the discovery pass already loaded. */
     private fun approvalModeFor(server: String): String =

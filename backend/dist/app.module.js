@@ -17,9 +17,9 @@ const users_module_1 = require("./users/users.module");
 const repos_module_1 = require("./repos/repos.module");
 const ai_module_1 = require("./ai/ai.module");
 const sync_module_1 = require("./sync/sync.module");
-const terminal_module_1 = require("./terminal/terminal.module");
 const projects_module_1 = require("./projects/projects.module");
 const connectors_module_1 = require("./connectors/connectors.module");
+const diagnostics_module_1 = require("./diagnostics/diagnostics.module");
 const health_controller_1 = require("./common/health.controller");
 let AppModule = class AppModule {
 };
@@ -35,9 +35,9 @@ exports.AppModule = AppModule = __decorate([
             repos_module_1.ReposModule,
             ai_module_1.AiModule,
             sync_module_1.SyncModule,
-            terminal_module_1.TerminalModule,
             projects_module_1.ProjectsModule,
             connectors_module_1.ConnectorsModule,
+            diagnostics_module_1.DiagnosticsModule,
         ],
         controllers: [health_controller_1.HealthController],
         providers: [{ provide: core_1.APP_GUARD, useClass: throttler_1.ThrottlerGuard }],

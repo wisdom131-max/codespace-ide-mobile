@@ -27,8 +27,8 @@ let ConnectorsController = class ConnectorsController {
     authUrl(req, service) {
         return { authUrl: this.connectors.getAuthUrl(req.user.userId, service) };
     }
-    async callback(code, state, error, res) {
-        const result = await this.connectors.handleCallback(code, state, error);
+    async callback(code, state, error, errorDescription, res) {
+        const result = await this.connectors.handleCallback(code, state, error, errorDescription);
         res
             .status(200)
             .type('html')
@@ -39,6 +39,9 @@ let ConnectorsController = class ConnectorsController {
         div{max-width:360px;padding:24px}</style></head>
         <body><div><h2>${result.ok ? '✅ Connected' : '⚠️ Something went wrong'}</h2>
         <p>${result.message}</p></div></body></html>`);
+    }
+    savePat(req, service, body) {
+        return this.connectors.savePat(req.user.userId, service, body?.pat);
     }
     call(req, service, body) {
         return this.connectors.proxyCall(req.user.userId, service, body.method, body.path, body.body);
@@ -72,11 +75,23 @@ __decorate([
     __param(0, (0, common_1.Query)('code')),
     __param(1, (0, common_1.Query)('state')),
     __param(2, (0, common_1.Query)('error')),
-    __param(3, (0, common_1.Res)()),
+    __param(3, (0, common_1.Query)('error_description')),
+    __param(4, (0, common_1.Res)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String, String, Object]),
+    __metadata("design:paramtypes", [String, String, String, String, Object]),
     __metadata("design:returntype", Promise)
 ], ConnectorsController.prototype, "callback", null);
+__decorate([
+    (0, common_1.Post)(':service/token'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Param)('service')),
+    __param(2, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, Object]),
+    __metadata("design:returntype", void 0)
+], ConnectorsController.prototype, "savePat", null);
 __decorate([
     (0, common_1.Post)(':service/call'),
     (0, swagger_1.ApiBearerAuth)(),

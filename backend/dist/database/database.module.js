@@ -11,7 +11,7 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const user_entity_1 = require("../users/user.entity");
 const refresh_token_entity_1 = require("../auth/refresh-token.entity");
-const project_entity_1 = require("../repos/project.entity");
+const project_entity_1 = require("../projects/project.entity");
 let DatabaseModule = class DatabaseModule {
 };
 exports.DatabaseModule = DatabaseModule;
@@ -23,7 +23,7 @@ exports.DatabaseModule = DatabaseModule = __decorate([
                     type: 'postgres',
                     url: process.env.DATABASE_URL,
                     entities: [user_entity_1.User, refresh_token_entity_1.RefreshToken, project_entity_1.Project],
-                    synchronize: process.env.NODE_ENV !== 'production',
+                    synchronize: process.env.NODE_ENV !== 'production' && process.env.RENDER === undefined,
                     autoLoadEntities: true,
                     ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
                     retryAttempts: 3,

@@ -43,6 +43,7 @@ class CodeSpaceApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         // G21: the connector approval modes live on disk; the gate reads them without a Context,
         // so the cache has to be filled before any tool can run.
+        runCatching { com.codespace.ide.agent.ManagedPolicy.load(this) }
         runCatching { com.codespace.ide.agent.ConnectorApproval.load(this) }
         // P4.4: attach the diagnostic sink before anything else can fail, so events from startup
         // onward survive a restart. A failure here leaves diagnostics memory-only - it must never

@@ -50,6 +50,12 @@ internal object McpConfigJson {
             }
             // G20: absent in every config written before this existed, and absent reads as REVIEW.
             cfg.approvalMode = McpApproval.normalize(o.optString("approvalMode"))
+            // G22: per-tool overrides, Codex's McpServerToolConfig.approval_mode.
+            o.optJSONObject("toolApprovals")?.let { t ->
+                for (tool in t.keys()) {
+                    cfg.toolApprovals[tool] = McpApproval.normalize(t.optString(tool))
+                }
+            }
             out.add(cfg)
         }
         return out
@@ -78,6 +84,12 @@ internal object McpConfigJson {
             c.startupTimeoutSec?.let { o.put("startupTimeoutSec", it) }
             c.toolTimeoutSec?.let { o.put("toolTimeoutSec", it) }
             o.put("approvalMode", McpApproval.normalize(c.approvalMode))
+            // G22: only written when set, so an untouched server's config stays byte-identical.
+            if (c.toolApprovals.isNotEmpty()) {
+                val t = JSONObject()
+                for ((tool, mode) in c.toolApprovals) t.put(tool, McpApproval.normalize(mode))
+                o.put("toolApprovals", t)
+            }
             arr.put(o)
         }
         return arr.toString(2)

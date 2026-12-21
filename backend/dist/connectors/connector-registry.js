@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CONNECTORS = void 0;
 exports.CONNECTORS = {
     gmail: {
-        id: 'gmail', name: 'Gmail',
+        id: 'gmail', authType: 'oauth', name: 'Gmail',
         authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
         tokenUrl: 'https://oauth2.googleapis.com/token',
         revokeUrl: 'https://oauth2.googleapis.com/revoke',
@@ -14,7 +14,7 @@ exports.CONNECTORS = {
         extraAuthParams: { access_type: 'offline', prompt: 'consent' },
     },
     gcalendar: {
-        id: 'gcalendar', name: 'Google Calendar',
+        id: 'gcalendar', authType: 'oauth', name: 'Google Calendar',
         authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
         tokenUrl: 'https://oauth2.googleapis.com/token',
         revokeUrl: 'https://oauth2.googleapis.com/revoke',
@@ -25,7 +25,7 @@ exports.CONNECTORS = {
         extraAuthParams: { access_type: 'offline', prompt: 'consent' },
     },
     gdrive: {
-        id: 'gdrive', name: 'Google Drive',
+        id: 'gdrive', authType: 'oauth', name: 'Google Drive',
         authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
         tokenUrl: 'https://oauth2.googleapis.com/token',
         revokeUrl: 'https://oauth2.googleapis.com/revoke',
@@ -36,22 +36,153 @@ exports.CONNECTORS = {
         extraAuthParams: { access_type: 'offline', prompt: 'consent' },
     },
     slack: {
-        id: 'slack', name: 'Slack',
+        id: 'slack', name: 'Slack', authType: 'oauth',
         authUrl: 'https://slack.com/oauth/v2/authorize',
         tokenUrl: 'https://slack.com/api/oauth.v2.access',
-        defaultScope: 'chat:write,channels:read,users:read',
+        defaultScope: 'app_mentions:read,bookmarks:read,bookmarks:write,channels:history,channels:manage,channels:read,chat:write,chat:write.customize,chat:write.public,dnd:read,emoji:read,files:read,files:write,groups:history,groups:read,groups:write,im:history,im:read,im:write,links:read,links:write,mpim:history,mpim:read,mpim:write,pins:read,pins:write,reactions:read,reactions:write,reminders:read,reminders:write,team:read,usergroups:read,usergroups:write,users:read,users:read.email,users.profile:read',
         apiBase: 'https://slack.com/api',
         clientIdEnv: 'SLACK_CLIENT_ID',
         clientSecretEnv: 'SLACK_CLIENT_SECRET',
     },
     github: {
-        id: 'github', name: 'GitHub',
+        id: 'github', name: 'GitHub', authType: 'oauth',
         authUrl: 'https://github.com/login/oauth/authorize',
         tokenUrl: 'https://github.com/login/oauth/access_token',
         defaultScope: 'repo read:user codespace',
         apiBase: 'https://api.github.com',
         clientIdEnv: 'GITHUB_OAUTH_CLIENT_ID',
         clientSecretEnv: 'GITHUB_OAUTH_CLIENT_SECRET',
+    },
+    sentry: {
+        id: 'sentry', name: 'Sentry', authType: 'pat',
+        apiBase: 'https://sentry.io/api/0',
+        tokenHelpUrl: 'https://sentry.io/settings/account/api/auth-tokens/',
+        tokenHint: 'sntrys_… (create with read scope)',
+    },
+    vercel: {
+        id: 'vercel', name: 'Vercel', authType: 'pat',
+        apiBase: 'https://api.vercel.com',
+        tokenHelpUrl: 'https://vercel.com/account/tokens',
+        tokenHint: 'personal access token',
+    },
+    cloudflare: {
+        id: 'cloudflare', name: 'Cloudflare', authType: 'pat',
+        apiBase: 'https://api.cloudflare.com/client/v4',
+        tokenHelpUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+        tokenHint: 'API token (scoped, not the Global Key)',
+    },
+    posthog: {
+        id: 'posthog', name: 'PostHog', authType: 'pat',
+        apiBase: 'https://us.posthog.com',
+        tokenHelpUrl: 'https://us.posthog.com/settings/personal-api-keys',
+        tokenHint: 'phx_… personal API key',
+    },
+    stripe: {
+        id: 'stripe', name: 'Stripe', authType: 'pat',
+        apiBase: 'https://api.stripe.com',
+        tokenHelpUrl: 'https://dashboard.stripe.com/apikeys',
+        tokenHint: 'sk_test_… / sk_live_… restricted key',
+    },
+    railway: {
+        id: 'railway', name: 'Railway', authType: 'pat',
+        apiBase: 'https://backboard.railway.com',
+        tokenHelpUrl: 'https://railway.com/account/tokens',
+        tokenHint: 'personal access token',
+    },
+    render: {
+        id: 'render', name: 'Render', authType: 'pat',
+        apiBase: 'https://api.render.com',
+        tokenHelpUrl: 'https://dashboard.render.com/settings/api-keys',
+        tokenHint: 'API key (rnd_…)',
+    },
+    gitlab: {
+        id: 'gitlab', name: 'GitLab', authType: 'oauth',
+        authUrl: 'https://gitlab.com/oauth/authorize',
+        tokenUrl: 'https://gitlab.com/oauth/token',
+        revokeUrl: 'https://gitlab.com/oauth/revoke',
+        defaultScope: 'api',
+        apiBase: 'https://gitlab.com/api/v4',
+        clientIdEnv: 'GITLAB_OAUTH_CLIENT_ID',
+        clientSecretEnv: 'GITLAB_OAUTH_CLIENT_SECRET',
+    },
+    notion: {
+        id: 'notion', name: 'Notion', authType: 'oauth',
+        authUrl: 'https://api.notion.com/v1/oauth/authorize',
+        tokenUrl: 'https://api.notion.com/v1/oauth/token',
+        apiBase: 'https://api.notion.com/v1',
+        defaultScope: '',
+        clientIdEnv: 'NOTION_OAUTH_CLIENT_ID',
+        clientSecretEnv: 'NOTION_OAUTH_CLIENT_SECRET',
+        tokenExchange: 'notion',
+    },
+    figma: {
+        id: 'figma', name: 'Figma', authType: 'oauth',
+        authUrl: 'https://www.figma.com/oauth',
+        tokenUrl: 'https://api.figma.com/v1/oauth/token',
+        defaultScope: 'current_user:read file_content:read file_metadata:read '
+            + 'file_comments:read file_comments:write file_versions:read '
+            + 'file_dev_resources:read file_dev_resources:write '
+            + 'folders:read folder_metadata:read '
+            + 'library_assets:read library_content:read team_library_content:read '
+            + 'webhooks:read webhooks:write',
+        apiBase: 'https://api.figma.com/v1',
+        clientIdEnv: 'FIGMA_OAUTH_CLIENT_ID',
+        clientSecretEnv: 'FIGMA_OAUTH_CLIENT_SECRET',
+    },
+    linear: {
+        id: 'linear', name: 'Linear', authType: 'oauth',
+        authUrl: 'https://linear.app/oauth/authorize',
+        tokenUrl: 'https://api.linear.app/oauth/token',
+        defaultScope: 'read,write',
+        apiBase: 'https://api.linear.app',
+        clientIdEnv: 'LINEAR_OAUTH_CLIENT_ID',
+        clientSecretEnv: 'LINEAR_OAUTH_CLIENT_SECRET',
+    },
+    jira: {
+        id: 'jira', name: 'Jira', authType: 'oauth',
+        authUrl: 'https://auth.atlassian.com/authorize',
+        tokenUrl: 'https://auth.atlassian.com/oauth/token',
+        defaultScope: 'read:jira-user read:jira-work write:jira-work '
+            + 'manage:jira-project offline_access',
+        apiBase: 'https://api.atlassian.com',
+        clientIdEnv: 'JIRA_OAUTH_CLIENT_ID',
+        clientSecretEnv: 'JIRA_OAUTH_CLIENT_SECRET',
+        extraAuthParams: { audience: 'api.atlassian.com', prompt: 'consent' },
+    },
+    discord: {
+        id: 'discord', name: 'Discord', authType: 'oauth',
+        authUrl: 'https://discord.com/oauth2/authorize',
+        tokenUrl: 'https://discord.com/api/oauth2/token',
+        revokeUrl: 'https://discord.com/api/oauth2/token/revoke',
+        defaultScope: 'identify email guilds guilds.members.read',
+        apiBase: 'https://discord.com/api/v10',
+        clientIdEnv: 'DISCORD_OAUTH_CLIENT_ID',
+        clientSecretEnv: 'DISCORD_OAUTH_CLIENT_SECRET',
+        extraAuthParams: { prompt: 'consent' },
+    },
+    canva: {
+        id: 'canva', name: 'Canva', authType: 'oauth',
+        authUrl: 'https://www.canva.com/api/oauth/authorize',
+        tokenUrl: 'https://api.canva.com/rest/v1/oauth/token',
+        defaultScope: 'profile:read design:meta:read design:content:read design:content:write '
+            + 'asset:read asset:write folder:read folder:write comment:read comment:write',
+        apiBase: 'https://api.canva.com/rest/v1',
+        pkce: true,
+        clientIdEnv: 'CANVA_OAUTH_CLIENT_ID',
+        clientSecretEnv: 'CANVA_OAUTH_CLIENT_SECRET',
+        tokenExchange: 'form',
+    },
+    huggingface: {
+        id: 'huggingface', name: 'Hugging Face', authType: 'oauth',
+        authUrl: 'https://huggingface.co/oauth/authorize',
+        tokenUrl: 'https://huggingface.co/oauth/token',
+        revokeUrl: 'https://huggingface.co/oauth/revoke',
+        defaultScope: 'openid profile email manage-repos write-discussions '
+            + 'write-collections inference-api jobs write-endpoints webhooks '
+            + 'read-billing read-memberships read-mcp',
+        apiBase: 'https://huggingface.co/api',
+        clientIdEnv: 'HUGGINGFACE_OAUTH_CLIENT_ID',
+        clientSecretEnv: 'HUGGINGFACE_OAUTH_CLIENT_SECRET',
     },
 };
 //# sourceMappingURL=connector-registry.js.map

@@ -320,6 +320,19 @@ internal fun McpServersSection() {
                 },
                 onRemove = { removeTarget = cfg.name },  // CH14 (P4h): confirm first — was a silent kill
                 onAddEnv = { envDialogServer = cfg.name },
+                onToolApprovalCycled = { toolName ->
+                    scope.launch(Dispatchers.IO) {
+                        val current = com.codespace.ide.agent.McpApproval.normalize(
+                            cfg.toolApprovals[toolName] ?: cfg.approvalMode
+                        )
+                        val next = if (current == com.codespace.ide.agent.McpApproval.AUTO)
+                            com.codespace.ide.agent.McpApproval.REVIEW
+                        else com.codespace.ide.agent.McpApproval.AUTO
+                        McpClientManager.setToolApprovalMode(context, cfg.name, toolName, next)
+                        statusLine = cfg.name + " / " + toolName + ": " + com.codespace.ide.agent.McpApproval.label(next)
+                        reload()
+                    }
+                },
                 onCycleApproval = {
                     scope.launch(Dispatchers.IO) {
                         val next = if (com.codespace.ide.agent.McpApproval.normalize(cfg.approvalMode) ==
@@ -486,6 +499,8 @@ private fun McpServerRow(
     onToolToggled: (String, Boolean) -> Unit,
     /** G20: cycles this server between asking every time and running without asking. */
     onCycleApproval: () -> Unit,
+    /** G22: cycles one tool's own approval, which outranks the server's. */
+    onToolApprovalCycled: (String) -> Unit,
 ) {
     Column(
         Modifier
@@ -580,6 +595,25 @@ private fun McpServerRow(
                             Text(
                                 tool.description.trim().take(80) + if (tool.description.trim().length > 80) "..." else "",
                                 fontSize = 8.sp, color = McpMuted,
+                            )
+                            // G22: this one tool's own approval, above the server's. A policy lock
+                            // says so, so a tap is never a silent no-op.
+                            val locked = com.codespace.ide.agent.ManagedPolicy.locks(
+                                com.codespace.ide.agent.ManagedPolicy.Kind.MCP_TOOL,
+                                cfg.name + "/" + tool.name,
+                            )
+                            val toolMode = com.codespace.ide.agent.McpApproval.normalize(
+                                com.codespace.ide.agent.ManagedPolicy.mcpToolMode(cfg.name, tool.name)
+                                    ?: cfg.toolApprovals[tool.name] ?: cfg.approvalMode
+                            )
+                            Text(
+                                (if (toolMode == com.codespace.ide.agent.McpApproval.AUTO) "auto" else "asks")
+                                    + if (locked) " (locked by policy)" else " (tap to change)",
+                                fontSize = 8.sp,
+                                color = if (toolMode == com.codespace.ide.agent.McpApproval.AUTO) McpGreen else McpMuted,
+                                modifier = Modifier
+                                    .clickable(enabled = !locked) { onToolApprovalCycled(tool.name) }
+                                    .padding(vertical = 1.dp),
                             )
                         }
                         Switch(

@@ -68,6 +68,7 @@ function getFirebaseAdmin() {
         }),
     });
 }
+const REFRESH_GRACE_MS = () => Number(process.env.JWT_REFRESH_GRACE_MS ?? 120_000);
 let AuthService = class AuthService {
     constructor(users, jwt, refreshRepo) {
         this.users = users;
@@ -132,11 +133,20 @@ let AuthService = class AuthService {
     async refresh(rawToken) {
         const tokenHash = this.hash(rawToken);
         const stored = await this.refreshRepo.findOne({ where: { tokenHash } });
-        if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
+        const now = new Date();
+        if (!stored || stored.expiresAt < now) {
             throw new common_1.UnauthorizedException('Invalid refresh token');
         }
-        stored.revokedAt = new Date();
-        await this.refreshRepo.save(stored);
+        if (stored.revokedAt) {
+            const revokedAgoMs = now.getTime() - new Date(stored.revokedAt).getTime();
+            if (revokedAgoMs > REFRESH_GRACE_MS()) {
+                throw new common_1.UnauthorizedException('Invalid refresh token');
+            }
+        }
+        else {
+            stored.revokedAt = now;
+            await this.refreshRepo.save(stored);
+        }
         const user = await this.users.findById(stored.userId);
         if (!user)
             throw new common_1.UnauthorizedException();
@@ -144,7 +154,7 @@ let AuthService = class AuthService {
     }
     async logout(rawToken) {
         const tokenHash = this.hash(rawToken);
-        await this.refreshRepo.update({ tokenHash }, { revokedAt: new Date() });
+        await this.refreshRepo.update({ tokenHash }, { revokedAt: new Date(), expiresAt: new Date() });
         return { success: true };
     }
     async issueTokens(userId, email, role, deviceId) {

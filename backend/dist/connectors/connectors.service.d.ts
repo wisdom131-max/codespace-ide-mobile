@@ -11,9 +11,16 @@ export declare class ConnectorsService {
         connected: boolean;
         configured: boolean;
         scope: string | null;
+        authType: "oauth" | "pat";
+        tokenHelpUrl: string | null;
+        tokenHint: string | null;
     }[]>;
     getAuthUrl(ownerId: string, service: string): string;
-    handleCallback(code?: string, state?: string, error?: string): Promise<{
+    handleCallback(code?: string, state?: string, error?: string, errorDescription?: string): Promise<{
+        ok: boolean;
+        message: string;
+    }>;
+    savePat(ownerId: string, service: string, pat: string): Promise<{
         ok: boolean;
         message: string;
     }>;

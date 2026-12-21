@@ -20,11 +20,35 @@ const jwt_1 = require("@nestjs/jwt");
 const connector_token_entity_1 = require("./connector-token.entity");
 const connector_registry_1 = require("./connector-registry");
 const crypto_util_1 = require("./crypto.util");
+const crypto_1 = require("crypto");
 const CALLBACK_PATH = '/api/v1/connectors/callback';
 const STATE_SECRET = () => process.env.JWT_SECRET || 'dev_secret';
 function publicBaseUrl() {
     return process.env.PUBLIC_BASE_URL
         || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : 'http://localhost:8080');
+}
+const PKCE_TTL_MS = 10 * 60 * 1000;
+const PKCE_VERIFIERS = new Map();
+function putVerifier(nonce, verifier) {
+    const now = Date.now();
+    for (const [key, held] of PKCE_VERIFIERS)
+        if (held.expires < now)
+            PKCE_VERIFIERS.delete(key);
+    PKCE_VERIFIERS.set(nonce, { verifier, expires: now + PKCE_TTL_MS });
+}
+function takeVerifier(nonce) {
+    if (!nonce)
+        return undefined;
+    const held = PKCE_VERIFIERS.get(nonce);
+    PKCE_VERIFIERS.delete(nonce);
+    if (!held || held.expires < Date.now())
+        return undefined;
+    return held.verifier;
+}
+function pkcePair() {
+    const verifier = (0, crypto_1.randomBytes)(96).toString('base64url');
+    const challenge = (0, crypto_1.createHash)('sha256').update(verifier).digest('base64url');
+    return { verifier, challenge };
 }
 let ConnectorsService = class ConnectorsService {
     constructor(repo, jwt) {
@@ -38,32 +62,45 @@ let ConnectorsService = class ConnectorsService {
             id: c.id,
             name: c.name,
             connected: byService.has(c.id),
-            configured: !!process.env[c.clientIdEnv],
+            configured: c.authType === 'pat' ? true : !!(c.clientIdEnv && process.env[c.clientIdEnv]),
             scope: byService.get(c.id)?.scope ?? null,
+            authType: c.authType,
+            tokenHelpUrl: c.tokenHelpUrl ?? null,
+            tokenHint: c.tokenHint ?? null,
         }));
     }
     getAuthUrl(ownerId, service) {
         const conn = connector_registry_1.CONNECTORS[service];
         if (!conn)
             throw new common_1.BadRequestException(`Unknown connector: ${service}`);
+        if (conn.authType !== 'oauth' || !conn.authUrl || !conn.clientIdEnv) {
+            throw new common_1.BadRequestException(`${conn.name} connects with an API token — paste it in the app's Connectors Hub instead.`);
+        }
         const clientId = process.env[conn.clientIdEnv];
         if (!clientId) {
             throw new common_1.BadRequestException(`${conn.name} isn't configured on the server yet (missing ${conn.clientIdEnv}). Ask the owner to add it.`);
         }
-        const state = this.jwt.sign({ ownerId, service, nonce: Math.random().toString(36).slice(2) }, { secret: STATE_SECRET(), expiresIn: '10m' });
+        const nonce = (0, crypto_1.randomBytes)(18).toString('base64url');
+        const state = this.jwt.sign({ ownerId, service, nonce }, { secret: STATE_SECRET(), expiresIn: '10m' });
+        const pkce = conn.pkce ? pkcePair() : undefined;
+        if (pkce)
+            putVerifier(nonce, pkce.verifier);
         const params = new URLSearchParams({
             client_id: clientId,
             redirect_uri: `${publicBaseUrl()}${CALLBACK_PATH}`,
             response_type: 'code',
-            scope: conn.defaultScope,
+            scope: conn.defaultScope ?? '',
             state,
+            ...(pkce ? { code_challenge: pkce.challenge, code_challenge_method: 'S256' } : {}),
             ...(conn.extraAuthParams ?? {}),
         });
         return `${conn.authUrl}?${params.toString()}`;
     }
-    async handleCallback(code, state, error) {
-        if (error)
-            return { ok: false, message: `Authorization was denied (${error}).` };
+    async handleCallback(code, state, error, errorDescription) {
+        if (error) {
+            const detail = errorDescription ? ` — ${errorDescription}` : '';
+            return { ok: false, message: `Authorization was denied (${error}${detail}).` };
+        }
         if (!code || !state)
             return { ok: false, message: 'Missing authorization code — please try connecting again from the app.' };
         let payload;
@@ -77,28 +114,66 @@ let ConnectorsService = class ConnectorsService {
         const conn = connector_registry_1.CONNECTORS[service];
         if (!conn)
             return { ok: false, message: `Unknown connector: ${service}` };
-        const clientId = process.env[conn.clientIdEnv];
-        const clientSecret = process.env[conn.clientSecretEnv];
-        if (!clientId || !clientSecret) {
+        const clientId = conn.clientIdEnv ? process.env[conn.clientIdEnv] : undefined;
+        const clientSecret = conn.clientSecretEnv ? process.env[conn.clientSecretEnv] : undefined;
+        if (!clientId || !clientSecret || !conn.tokenUrl) {
             return { ok: false, message: `${conn.name} isn't fully configured on the server.` };
         }
-        const body = new URLSearchParams({
-            client_id: clientId,
-            client_secret: clientSecret,
-            code,
-            grant_type: 'authorization_code',
-            redirect_uri: `${publicBaseUrl()}${CALLBACK_PATH}`,
-        });
-        const resp = await fetch(conn.tokenUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-            body,
-        });
+        const redirectUri = `${publicBaseUrl()}${CALLBACK_PATH}`;
+        const codeVerifier = conn.pkce ? takeVerifier(payload.nonce) : undefined;
+        if (conn.pkce && !codeVerifier) {
+            return {
+                ok: false,
+                message: `${conn.name} needs a fresh sign-in — tap Connect again from the app.`,
+            };
+        }
+        let resp;
+        if (conn.tokenExchange === 'notion') {
+            resp = await fetch(conn.tokenUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+                },
+                body: JSON.stringify({ grant_type: 'authorization_code', code, redirect_uri: redirectUri }),
+            });
+        }
+        else if (conn.tokenExchange === 'json') {
+            resp = await fetch(conn.tokenUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({
+                    grant_type: 'authorization_code',
+                    client_id: clientId,
+                    client_secret: clientSecret,
+                    code,
+                    redirect_uri: redirectUri,
+                    ...(codeVerifier ? { code_verifier: codeVerifier } : {}),
+                }),
+            });
+        }
+        else {
+            const body = new URLSearchParams({
+                client_id: clientId,
+                client_secret: clientSecret,
+                code,
+                grant_type: 'authorization_code',
+                redirect_uri: redirectUri,
+            });
+            if (codeVerifier)
+                body.set('code_verifier', codeVerifier);
+            resp = await fetch(conn.tokenUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+                body,
+            });
+        }
         const json = await resp.json().catch(() => ({}));
         const accessToken = json.access_token ?? json.authed_user?.access_token;
         const refreshToken = json.refresh_token ?? null;
         const expiresIn = json.expires_in ?? null;
-        const scope = json.scope ?? conn.defaultScope;
+        const scope = json.scope ?? conn.defaultScope ?? 'oauth';
         if (!resp.ok || !accessToken) {
             return {
                 ok: false,
@@ -122,6 +197,34 @@ let ConnectorsService = class ConnectorsService {
         }
         return { ok: true, message: `${conn.name} connected! You can close this tab and go back to the app.` };
     }
+    async savePat(ownerId, service, pat) {
+        const conn = connector_registry_1.CONNECTORS[service];
+        if (!conn)
+            throw new common_1.BadRequestException(`Unknown connector: ${service}`);
+        if (conn.authType !== 'pat') {
+            throw new common_1.BadRequestException(`${conn.name} connects via OAuth sign-in, not a pasted token.`);
+        }
+        const trimmed = (pat ?? '').trim();
+        if (trimmed.length < 8) {
+            throw new common_1.BadRequestException('That token looks too short — paste the full API token.');
+        }
+        const entity = {
+            ownerId,
+            service,
+            accessTokenEnc: (0, crypto_util_1.encrypt)(trimmed),
+            refreshTokenEnc: undefined,
+            expiresAt: undefined,
+            scope: 'pat',
+        };
+        const existing = await this.repo.findOne({ where: { ownerId, service } });
+        if (existing) {
+            await this.repo.update({ id: existing.id }, entity);
+        }
+        else {
+            await this.repo.save(this.repo.create(entity));
+        }
+        return { ok: true, message: `${conn.name} connected.` };
+    }
     async getAccessTokenForService(ownerId, service) {
         return this.getValidAccessToken(ownerId, service);
     }
@@ -132,30 +235,55 @@ let ConnectorsService = class ConnectorsService {
         const row = await this.repo.findOne({ where: { ownerId, service } });
         if (!row)
             throw new common_1.NotFoundException(`${conn.name} is not connected. Connect it first.`);
+        if (conn.authType === 'pat')
+            return (0, crypto_util_1.decrypt)(row.accessTokenEnc);
         const isExpired = row.expiresAt && row.expiresAt.getTime() < Date.now() + 60_000;
         if (!isExpired)
             return (0, crypto_util_1.decrypt)(row.accessTokenEnc);
         if (!row.refreshTokenEnc)
             return (0, crypto_util_1.decrypt)(row.accessTokenEnc);
-        const clientId = process.env[conn.clientIdEnv];
-        const clientSecret = process.env[conn.clientSecretEnv];
-        const body = new URLSearchParams({
-            client_id: clientId,
-            client_secret: clientSecret,
-            refresh_token: (0, crypto_util_1.decrypt)(row.refreshTokenEnc),
-            grant_type: 'refresh_token',
-        });
-        const resp = await fetch(conn.tokenUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-            body,
-        });
+        const clientId = conn.clientIdEnv ? process.env[conn.clientIdEnv] : undefined;
+        const clientSecret = conn.clientSecretEnv ? process.env[conn.clientSecretEnv] : undefined;
+        if (!conn.tokenUrl || !clientId || !clientSecret) {
+            throw new common_1.UnauthorizedException(`${conn.name} session expired and couldn't be refreshed. Reconnect it.`);
+        }
+        const refreshToken = (0, crypto_util_1.decrypt)(row.refreshTokenEnc);
+        let resp;
+        if (conn.tokenExchange === 'json') {
+            resp = await fetch(conn.tokenUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({
+                    grant_type: 'refresh_token',
+                    client_id: clientId,
+                    client_secret: clientSecret,
+                    refresh_token: refreshToken,
+                }),
+            });
+        }
+        else if (conn.tokenExchange === 'notion') {
+            return (0, crypto_util_1.decrypt)(row.accessTokenEnc);
+        }
+        else {
+            const body = new URLSearchParams({
+                client_id: clientId,
+                client_secret: clientSecret,
+                refresh_token: refreshToken,
+                grant_type: 'refresh_token',
+            });
+            resp = await fetch(conn.tokenUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+                body,
+            });
+        }
         const json = await resp.json().catch(() => ({}));
         if (!resp.ok || !json.access_token) {
             throw new common_1.UnauthorizedException(`${conn.name} session expired and couldn't refresh. Reconnect it.`);
         }
         await this.repo.update({ id: row.id }, {
             accessTokenEnc: (0, crypto_util_1.encrypt)(json.access_token),
+            refreshTokenEnc: json.refresh_token ? (0, crypto_util_1.encrypt)(json.refresh_token) : row.refreshTokenEnc,
             expiresAt: json.expires_in ? new Date(Date.now() + json.expires_in * 1000) : undefined,
         });
         return json.access_token;
@@ -165,14 +293,29 @@ let ConnectorsService = class ConnectorsService {
         if (!conn)
             throw new common_1.BadRequestException(`Unknown connector: ${service}`);
         const token = await this.getValidAccessToken(ownerId, service);
-        const url = path.startsWith('http') ? path : `${conn.apiBase}${path.startsWith('/') ? '' : '/'}${path}`;
+        const upper = method.toUpperCase();
+        const hasBody = upper !== 'GET' && upper !== 'HEAD' && !!body;
+        let url = path.startsWith('http') ? path : `${conn.apiBase}${path.startsWith('/') ? '' : '/'}${path}`;
+        if (!hasBody && body && typeof body === 'object' && upper !== 'HEAD') {
+            const qs = new URLSearchParams();
+            for (const [k, v] of Object.entries(body)) {
+                if (v === null || v === undefined)
+                    continue;
+                if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+                    qs.append(k, String(v));
+                }
+            }
+            const extra = qs.toString();
+            if (extra)
+                url += (url.includes('?') ? '&' : '?') + extra;
+        }
         const resp = await fetch(url, {
-            method: method.toUpperCase(),
+            method: upper,
             headers: {
                 Authorization: `Bearer ${token}`,
-                ...(body ? { 'Content-Type': 'application/json' } : {}),
+                ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
             },
-            body: body ? JSON.stringify(body) : undefined,
+            body: hasBody ? JSON.stringify(body) : undefined,
         });
         const text = await resp.text();
         let data;
