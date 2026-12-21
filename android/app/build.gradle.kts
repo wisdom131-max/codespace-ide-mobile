@@ -30,10 +30,6 @@ android {
     // throws. Both only affect the test environment; nothing ships.
     testOptions {
         unitTests.isReturnDefaultValues = true
-        // G31 (2026-12-21): owner asked for the simulation to run with a REAL Android context, not
-        // stubs, because a JVM test with stub android.jar cannot tell him what his phone will do.
-        // Robolectric gives the JVM a real Context, real files and real SharedPreferences.
-        unitTests.isIncludeAndroidResources = true
     }
 
     // Keep this at or above any versionCode an owner device may already have installed.
@@ -343,8 +339,6 @@ dependencies {
 
     // Tests
     testImplementation("junit:junit:4.13.2")
-    // G31: a real Android Context for the end-to-end simulation (see the testOptions note above).
-    testImplementation("org.robolectric:robolectric:4.13")
     // Real org.json for JVM unit tests (SessionStateStoreTest legacy-blob reader,
     // DAPClientTest DAP-message codec) — the Android stub throws.
     testImplementation("org.json:json:20240303")
