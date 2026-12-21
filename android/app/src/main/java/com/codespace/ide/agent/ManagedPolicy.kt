@@ -33,6 +33,31 @@ internal object ManagedPolicy {
 
     const val FILE = "managed_policy.json"
 
+    /**
+     * G37 (2026-12-21, owner: "please tell me if I'm right ... correct me if I'm wrong").
+     *
+     * Codex makes every delegation limit a SETTING, not a constant:
+     * `[agents] max_depth` (config_toml.rs:839, `unwrap_or(DEFAULT_AGENT_MAX_DEPTH)` at
+     * core/src/config/mod.rs:4470), `max_concurrent_threads_per_session` (alias `max_threads`,
+     * config_toml.rs:835, default `DEFAULT_AGENT_MAX_THREADS = Some(6)` at mod.rs:292), and a
+     * per-role `[agents.<role>]` table. Ours were four hardcoded numbers in DelegationScheduler, which
+     * is a limit of our own making - exactly what the owner asked never to be explained away.
+     *
+     * They are read from the same managed policy file, under Codex's key names, and every one is
+     * OPTIONAL: a value that is absent or nonsensical falls back to this app's own default, so an
+     * empty file changes nothing.
+     */
+    data class AgentLimits(
+        /** How deep delegation may nest. A NEGATIVE value means no cap at all. */
+        val maxDepth: Int? = null,
+        /** Total agents a delegation may hold. */
+        val maxAgents: Int? = null,
+        /** Total tasks a delegation may hold. */
+        val maxTasks: Int? = null,
+        /** How many agents may run at the same time (Codex's max_threads). */
+        val maxConcurrent: Int? = null,
+    )
+
     data class Policy(
         val defaultMode: String? = null,
         /** server -> mode */
@@ -42,6 +67,7 @@ internal object ManagedPolicy {
         /** connector id -> mode */
         val connectors: Map<String, String> = emptyMap(),
         val locked: Boolean = false,
+        val agents: AgentLimits = AgentLimits(),
     )
 
     @Volatile private var current: Policy = Policy()
@@ -88,8 +114,47 @@ internal object ManagedPolicy {
             mcpTools = tools,
             connectors = connectors,
             locked = o.optBoolean("locked", false),
+            agents = parseAgents(o.optJSONObject("agents")),
         )
     }
+
+    /**
+     * Codex's `[agents]` table, in Codex's key names, with our defaults left in place for anything
+     * absent. A count below 1 is refused rather than applied: Codex rejects
+     * `max_concurrent_threads_per_session = 0` outright (core/src/config/mod.rs:4464), and a limit of
+     * zero agents is not a limit, it is a delegation that can never run.
+     */
+    internal fun parseAgents(a: JSONObject?): AgentLimits {
+        if (a == null) return AgentLimits()
+        return AgentLimits(
+            maxDepth = intOrNull(a, "max_depth", "maxDepth"),
+            maxAgents = countOrNull(a, "max_agents", "maxAgents"),
+            maxTasks = countOrNull(a, "max_tasks", "maxTasks"),
+            maxConcurrent = countOrNull(
+                a, "max_concurrent", "maxConcurrent",
+                "max_threads", "max_concurrent_threads_per_session",
+            ),
+        )
+    }
+
+    private fun intOrNull(o: JSONObject, vararg keys: String): Int? {
+        for (k in keys) if (o.has(k)) return o.optInt(k)
+        return null
+    }
+
+    private fun countOrNull(o: JSONObject, vararg keys: String): Int? {
+        for (k in keys) {
+            if (!o.has(k)) continue
+            val v = o.optInt(k)
+            if (v >= 1) return v
+            AppOutputLog.log("managed policy ignored " + k + "=" + v + " (must be at least 1)", "mcp")
+            return null
+        }
+        return null
+    }
+
+    /** The delegation limits in force: the policy's where it speaks, our defaults where it does not. */
+    fun agentLimits(): AgentLimits = current.agents
 
     fun policy(): Policy = current
 

@@ -28,19 +28,31 @@ import com.codespace.ide.chat.panel.ToolMeta
  */
 internal object DelegationScheduler {
 
-    /** A child may delegate once more. Two levels is useful; three is a swarm. */
+    /**
+     * DEFAULTS, not the last word. G37 (2026-12-21): Codex makes all four of these settings
+     * (`[agents] max_depth`, `max_concurrent_threads_per_session`, and a per-role table), so a
+     * hardcoded number here was a limit of our own making. The values below are what applies when
+     * the managed policy says nothing, and [maxDepth] / [maxAgents] / [maxTasks] / [maxConcurrent]
+     * are what the scheduler actually asks.
+     */
     const val MAX_DEPTH = 2
     const val MAX_AGENTS = 6
     const val MAX_TASKS = 20
     const val MAX_CONCURRENT = 3
 
+    /** Delegation depth allowed right now: the policy's, or [MAX_DEPTH]. Negative = no cap. */
+    internal fun maxDepth(): Int = com.codespace.ide.agent.ManagedPolicy.agentLimits().maxDepth ?: MAX_DEPTH
+    internal fun maxAgents(): Int = com.codespace.ide.agent.ManagedPolicy.agentLimits().maxAgents ?: MAX_AGENTS
+    internal fun maxTasks(): Int = com.codespace.ide.agent.ManagedPolicy.agentLimits().maxTasks ?: MAX_TASKS
+    internal fun maxConcurrent(): Int = com.codespace.ide.agent.ManagedPolicy.agentLimits().maxConcurrent ?: MAX_CONCURRENT
+
     enum class State { QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED, BLOCKED }
 
     data class Budget(
         val depth: Int = 0,
-        val agentsLeft: Int = MAX_AGENTS,
-        val tasksLeft: Int = MAX_TASKS,
-        val maxConcurrent: Int = MAX_CONCURRENT,
+        val agentsLeft: Int = DelegationScheduler.maxAgents(),
+        val tasksLeft: Int = DelegationScheduler.maxTasks(),
+        val maxConcurrent: Int = DelegationScheduler.maxConcurrent(),
     )
 
     data class Request(
@@ -381,8 +393,11 @@ internal object DelegationScheduler {
         }
         if (board.cancelled) return Child.Refused("This delegation was cancelled (" + board.cancelReason + ").")
         val depth = board.budget.depth + 1
-        if (depth > MAX_DEPTH) {
-            return Child.Refused("Delegation is " + MAX_DEPTH + " levels deep already; " +
+        // G37: the cap in force, not a constant. A negative setting means the owner has said there
+        // is no cap, and a cap nobody can raise is the kind of limit he asked to have fixed.
+        val cap = maxDepth()
+        if (cap >= 0 && depth > cap) {
+            return Child.Refused("Delegation is " + cap + " levels deep already; " +
                 "do this work yourself instead of delegating again.")
         }
         val widened = inheritedTools - parent.tools
