@@ -231,6 +231,22 @@ class OpenAIAdapter : ProviderAdapter {
         return decodeJsonStringValue(data, i + key.length)
     }
 
+    /**
+     * G38: OpenAI-compatible gateways put reasoning under "reasoning_content" (DeepSeek, vLLM,
+     * OpenRouter) or as a summary block ("summary_text"). Both are read here, and neither is ever
+     * added to the reply.
+     */
+    override fun extractReasoning(data: String): String? {
+        if (data.length < 2 || data[0] != '{') return null
+        val key = "\"reasoning_content\":\""
+        val i = data.indexOf(key)
+        if (i >= 0) return decodeJsonStringValue(data, i + key.length)
+        val summary = "\"type\":\"summary_text\",\"text\":\""
+        val j = data.indexOf(summary)
+        if (j < 0) return null
+        return decodeJsonStringValue(data, j + summary.length)
+    }
+
     override fun isDoneSentinel(data: String): Boolean = data == "[DONE]"
 
     internal fun roleJson(role: ChatRole): String = when (role) {

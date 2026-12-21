@@ -54,6 +54,15 @@ interface ProviderAdapter {
     fun extractDelta(data: String): String?
 
     /**
+     * G38: the model's reasoning delta from one SSE payload, when this provider sends one.
+     *
+     * Default null, so an adapter that has not opted in reports exactly nothing, which is what every
+     * adapter did before this existed. Reasoning is a SEPARATE channel from [extractDelta] on purpose:
+     * the reply must never gain text the model did not write as its answer.
+     */
+    fun extractReasoning(data: String): String? = null
+
+    /**
      * STAGE 5.2: the stream dialect this adapter speaks, so the engine can normalise native
      * tool-call events that do not arrive as reply text. Null means "text protocol only" - the
      * default, and the behaviour every existing adapter keeps unless it opts in.

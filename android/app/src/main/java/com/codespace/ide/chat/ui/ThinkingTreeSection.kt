@@ -206,7 +206,9 @@ private fun StepRow(
     // 2026-12-07 (owner): a step is worth expanding when there is something to read - the command it
     // ran, what came back, or the row's own detail. Before this, a step whose output existed but
     // whose detail restated the label had nothing to disclose.
-    val hasDetail = step.detail.isNotBlank() || step.command.isNotBlank() || step.output.isNotBlank()
+    // G38: reasoning is a detail too, so a thinking step opens like any other.
+    val hasDetail = step.detail.isNotBlank() || step.command.isNotBlank() ||
+        step.output.isNotBlank() || step.thinking.isNotBlank()
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
@@ -247,6 +249,17 @@ private fun StepRow(
                     // copy control inside it, the way the assistant's own command and output blocks
                     // read. Before this the command was a prompt line with the glyph hanging off the
                     // end, and the output's glyph sat outside the block entirely.
+                    // G38 (owner: "see in the thinking tree what the copilot is doing"): the model's
+                    // own reasoning, in the same labelled box as a command or an output, so a step
+                    // that reasoned before acting shows both halves.
+                    StepBlock(
+                        label = "Thinking",
+                        body = step.thinking,
+                        surface = c.surfaceAlt,
+                        border = c.border,
+                        text = c.textSecondary,
+                        idle = c.textSecondary,
+                    )
                     StepBlock(
                         label = "Command",
                         body = step.command,

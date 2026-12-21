@@ -46,6 +46,62 @@ class ThinkingTreeStoreTest {
     }
 
     @Test
+    fun `G38 the reasoning a step was made of survives a round trip`() {
+        // Owner: "the main idea is for me to be able to see in the thinking tree what the copilot is
+        // doing like it's steps". The thinking text, the phase and the measured duration are part of
+        // the step, so they must come back after a restart exactly as they went in.
+        val root = tmp.newFolder("chat")
+        val thinking = ThinkingTreeStore.Step(
+            nodeId = "s1r1t",
+            turnId = "t1",
+            label = "Thinking for 3s",
+            detail = "weighing two files",
+            atMs = 2_000L,
+            thinking = "weighing two files before editing either",
+            phase = ThinkingTreeStore.PHASE_THINKING,
+            durationMs = 2_600L,
+        )
+        assertTrue(ThinkingTreeStore.appendTo(root, "p1", "c1", thinking))
+        val back = ThinkingTreeStore.loadFrom(root, "p1", "c1").single()
+        assertEquals("weighing two files before editing either", back.thinking)
+        assertEquals("THINKING", back.phase)
+        assertEquals(2_600L, back.durationMs)
+        assertEquals("Thinking for 3s", back.label)
+    }
+
+    @Test
+    fun `G38 a step written before reasoning existed still reads back and shows none`() {
+        // Additive by design: an old tree must not gain a phase or a duration it never had.
+        val root = tmp.newFolder("chat")
+        ThinkingTreeStore.appendTo(root, "p1", "c1", step("r1c1"))
+        val back = ThinkingTreeStore.loadFrom(root, "p1", "c1").single()
+        assertEquals("", back.thinking)
+        assertEquals("", back.phase)
+        assertEquals(0L, back.durationMs)
+    }
+
+    @Test
+    fun `G38 the reasoning written to the tree is redacted and bounded`() {
+        // The tree is on disk, so the same rule as command and output applies to thinking.
+        val root = tmp.newFolder("chat")
+        val leaky = "using key sk-abcdefghijklmnop and then " + "x".repeat(4_000)
+        ThinkingTreeStore.appendTo(
+            root, "p1", "c1",
+            ThinkingTreeStore.Step(
+                nodeId = "s1r1t", turnId = "t1", label = "Thinking for 1s",
+                thinking = ThinkingTreeStore.excerpt(ThinkingTreeStore.redact(leaky)),
+            ),
+        )
+        val back = ThinkingTreeStore.loadFrom(root, "p1", "c1").single().thinking
+        assertFalse("a credential shape must not be persisted", back.contains("sk-abcdefghijklmnop"))
+        assertTrue(
+            "the excerpt is cut and says so, rather than keeping a log",
+            back.contains("more characters not kept"),
+        )
+        assertTrue(back.length < 1_400)
+    }
+
+    @Test
     fun `appending the same node id twice does not duplicate it`() {
         val root = tmp.newFolder("chat")
         ThinkingTreeStore.appendTo(root, "p1", "c1", step("r1c1"))

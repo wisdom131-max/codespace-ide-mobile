@@ -52,6 +52,9 @@ object OneShotCompletion {
                             if (sb.length >= MAX_CHARS) over = true
                         }
                     }
+                    // G38: a one-shot completion wants the ANSWER. Reasoning is not the answer, so
+                    // it is ignored here exactly as the reply builder ignores it.
+                    is EngineEvent.ReasoningDelta -> Unit
                     is EngineEvent.Completed -> finish = ev.finish
                     is EngineEvent.Failed -> failure = ev.error.userVerdict
                     is EngineEvent.Truncated -> {

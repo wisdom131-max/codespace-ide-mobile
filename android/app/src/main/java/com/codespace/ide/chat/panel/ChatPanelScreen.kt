@@ -425,6 +425,9 @@ private fun ChatBody(
                                     ok = it.ok,
                                     command = it.command,
                                     output = it.output,
+                                    thinking = it.thinking,
+                                    phase = it.phase,
+                                    durationMs = it.durationMs,
                                 )
                             }
                     }.getOrDefault(emptyList())

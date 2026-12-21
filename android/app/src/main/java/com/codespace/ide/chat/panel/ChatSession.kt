@@ -1983,6 +1983,10 @@ class ChatSession internal constructor(
         com.codespace.ide.agent.PollWindow.beginTurn()
         turnStamp = System.currentTimeMillis()
         turnTreeId = "t" + turnStamp
+        // G38: a new turn starts with no reasoning carried over from the last one.
+        reasoningBuf = StringBuilder()
+        reasoningStartMs = 0L
+        reasoningSeq = 0
         ui.value = ui.value.copy(activeTurnId = turnTreeId)
         keySlotsSeen.clear()
         // 2026-12-14 (owner): a cleared conversation must not carry the old session's failures into
@@ -2168,6 +2172,59 @@ class ChatSession internal constructor(
      * turn can adopt another's work.
      */
     private var turnTreeId: String = ""
+
+    /**
+     * G38 (2026-12-21, owner: "the main idea is for me to be able to see in the thinking tree what
+     * the copilot is doing like it's steps"). The model's own reasoning for the round in progress.
+     *
+     * The engine used to discard it (AnthropicAdapter line 17: "thinking_delta events are NOT visible
+     * content"; GeminiAdapter line 9: thought parts are skipped), so the tree could only show actions.
+     * It is buffered per round and written as its own tree step BEFORE the calls it produced, which is
+     * the order it happened in. Nothing here ever reaches the reply text.
+     */
+    private var reasoningBuf = StringBuilder()
+    private var reasoningStartMs = 0L
+    private var reasoningSeq = 0
+
+    private fun noteReasoning(text: String) {
+        if (text.isEmpty()) return
+        if (reasoningBuf.isEmpty()) reasoningStartMs = System.currentTimeMillis()
+        reasoningBuf.append(text)
+    }
+
+    /**
+     * Write the buffered reasoning as one tree step and clear it. A round with no reasoning writes
+     * nothing at all, so a model that does not send thinking leaves the tree exactly as it was.
+     */
+    private fun flushReasoningStep() {
+        val text = reasoningBuf.toString().trim()
+        if (text.isEmpty()) return
+        reasoningBuf = StringBuilder()
+        val ctx = appContext ?: return
+        val durationMs = (System.currentTimeMillis() - reasoningStartMs).coerceAtLeast(1L)
+        reasoningSeq++
+        val seconds = ((durationMs + 999L) / 1000L).coerceAtLeast(1L)
+        runCatching {
+            com.codespace.ide.chat.ThinkingTreeStore.append(
+                ctx, projectId, conversationId,
+                com.codespace.ide.chat.ThinkingTreeStore.Step(
+                    nodeId = "s" + turnStamp + "r" + reasoningSeq + "t",
+                    turnId = turnTreeId.ifBlank { "t" + turnStamp },
+                    // Antigravity's own label for a reasoning block, so the two read alike.
+                    label = "Thinking for " + seconds + "s",
+                    detail = com.codespace.ide.chat.ThinkingTreeStore.excerpt(text, 160),
+                    ok = true,
+                    state = com.codespace.ide.chat.ThinkingTreeStore.PHASE_DONE,
+                    atMs = System.currentTimeMillis(),
+                    thinking = com.codespace.ide.chat.ThinkingTreeStore.excerpt(
+                        text, com.codespace.ide.chat.ThinkingTreeStore.EXCERPT_MAX,
+                    ),
+                    phase = com.codespace.ide.chat.ThinkingTreeStore.PHASE_THINKING,
+                    durationMs = durationMs,
+                ),
+            )
+        }
+    }
 
     /**
      * The request currently in flight, so a double tap cannot spend it twice.
@@ -2960,6 +3017,8 @@ class ChatSession internal constructor(
                     )
                 }
             }
+            // G38: reasoning rides its own channel, so the reply builder never sees it.
+            is EngineEvent.ReasoningDelta -> noteReasoning(ev.text)
             is EngineEvent.Delta -> {
                 streamBuf.append(ev.text)
                 // STAGE 2: the row shows only what the filter has released, so a protocol
@@ -3069,6 +3128,8 @@ class ChatSession internal constructor(
                 // round is not an answer, so it must not consume that right - the continuation that
                 // follows the tools still has an answer of its own to deliver.
                 if (decision is ToolDecision.Answer) {
+                    // G38: no tool round means nothing flushed it, so the answer path does.
+                    flushReasoningStep()
                     restoreDeliveryOnce()
                     if (!delivery.mayAppendAnswer(eventExecId, deliverySession)) return
                 }
@@ -3725,6 +3786,8 @@ class ChatSession internal constructor(
 
             // G36: set when one tool has been refused so many times in this turn that continuing
             // cannot help. The loop then stops and the turn is closed with a reason.
+            // G38: thought first, then the actions it produced, in that order in the tree.
+            flushReasoningStep()
             var gaveUpOnTool = false
             for (idx in planOrder) {
                 val call = calls[idx]
