@@ -230,7 +230,13 @@ internal object ChatModePrompts {
             // speak progress. Asking for "plan briefly, then step by step" in prose is what made
             // the plan live in the reply, where it read as repeated answers and gave the model an
             // easy place to stop. The plan is the board now, and the turn does not end early.
-            "You are working in this project. Put the plan on the todo board with " +
+            // G32 (2026-12-21): Codex's own base instruction, in Codex's own words, because it is
+            // the strongest single sentence they ship for this and it costs nothing:
+            // protocol/src/prompts/base_instructions/default.md line 125.
+            "Keep going until the request is completely resolved before ending your turn: stop " +
+                "only when the work is done and verified, or when you have said in one line " +
+                "which step is blocked and why. " +
+                "You are working in this project. Put the plan on the todo board with " +
                 "manage_todo_list BEFORE you start: one item per step, exactly one item " +
                 "in_progress at a time, and mark an item completed the moment it is done. " +
                 "Then carry the request through to the end; do not ask whether to continue. " +

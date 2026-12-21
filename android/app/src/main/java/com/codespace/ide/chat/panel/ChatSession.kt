@@ -1556,7 +1556,13 @@ class ChatSession internal constructor(
                 // Cleared only if this attempt is still the one the session points at, so a stale
                 // attempt can never switch off a newer attempt's indicator.
                 val self = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
-                if (sendJob == null || sendJob === self) {
+                // G32 (2026-12-21): this request ending is not the turn ending. A tool round and
+                // its continuation run in turnJob, so the sign stays on while they do.
+                if (TurnLiveness.mayClearIndicator(
+                        turnActive = turnJob?.isActive == true,
+                        owned = sendJob == null || sendJob === self,
+                    )
+                ) {
                     if (ui.value.streaming) ui.value = ui.value.copy(streaming = false)
                 }
                 // STAGE 5: the stall timer dies with the attempt. Without this the timer outlives
@@ -1965,7 +1971,15 @@ class ChatSession internal constructor(
             // OWNER REPORT (2026-11-23): the button stayed on Stop after the reply had finished.
             // Whatever path a turn leaves by - normal end, provider error, cancellation, an empty
             // answer - the UI must never be left believing a stream is still open.
-            if (ui.value.streaming) ui.value = ui.value.copy(streaming = false)
+            // G32: the same ownership rule as the attempt's finally - a live tool round keeps the
+            // indicator on.
+            if (TurnLiveness.mayClearIndicator(
+                    turnActive = turnJob?.isActive == true,
+                    owned = true,
+                ) && ui.value.streaming
+            ) {
+                ui.value = ui.value.copy(streaming = false)
+            }
             // Released once the turn is handed over; the streaming guard covers the rest.
             confirmInFlight.set(false)
         }
@@ -3090,7 +3104,13 @@ class ChatSession internal constructor(
                             // I4: the nudge carries the model's own open steps, so the second
                             // attempt knows exactly what "done" was missing.
                             val open = com.codespace.ide.agent.PlanContext.openSteps(appContext)
-                            val nudge = if (open.isEmpty()) INCOMPLETE_NUDGE
+                            val nudge = if (decision.silentStop && open.isEmpty()) SILENT_STOP_NUDGE
+                            else if (decision.silentStop) "Your last reply stopped without finishing, " +
+                                "and the plan you wrote still has these steps open: " +
+                                open.joinToString("; ") + ". Do them now, or mark each one on the " +
+                                "board and say in one line which is blocked and why. Do not stop " +
+                                "again without saying which steps are left."
+                            else if (open.isEmpty()) INCOMPLETE_NUDGE
                             else "You declared the task complete, but the plan you wrote still has " +
                                 "these steps open: " + open.joinToString("; ") + ". Do them now, or " +
                                 "mark each one on the board and say in one line which is blocked and " +
@@ -4212,6 +4232,12 @@ class ChatSessionManager internal constructor(
 private const val EMPTY_REPLY_NUDGE: String =
     "Your previous reply was empty, so nothing happened. Either answer in plain text, or call one " +
         "tool. If you cannot continue, say plainly what is blocking you."
+
+/** G32: what the model is told when it stopped instead of finishing, with no plan to name. */
+private const val SILENT_STOP_NUDGE: String =
+    "Your last reply stopped without finishing the work. Continue from where you stopped and " +
+        "finish the request, or say in one line which step is blocked and why. Do not stop again " +
+        "without saying which steps are left."
 
 private const val INCOMPLETE_NUDGE: String =
     "You declared the task complete, but the last tool you ran had failed, so the declaration was " +

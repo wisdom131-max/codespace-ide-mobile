@@ -31,6 +31,22 @@ internal object TurnLiveness {
      * for "still working, nothing to read yet". A tool round is not a stall and must not be shown
      * as one, and it is not an answer either.
      */
+    /**
+     * G32 (2026-12-21). Whether a path that is finishing ONE request may switch the indicator off.
+     *
+     * A provider stream ends before the work does: the tool round and its continuation run outside
+     * that request, in their own job. The attempt's `finally` and the send confirmation both used
+     * to clear the indicator the moment the request ended, so the sign went out while the tools it
+     * asked for were still running - the owner's "mine stops showing the streaming sign even though
+     * he's still working". Codex does not have this problem because its indicator is one boolean
+     * owned by the turn: set at TurnStarted, cleared only at TurnComplete. This is that ownership
+     * rule in one place, so both paths ask the same question.
+     *
+     * @param turnActive a tool round or its continuation still owns the turn
+     * @param owned this path still owns the indicator (a stale attempt may not clear a newer one)
+     */
+    fun mayClearIndicator(turnActive: Boolean, owned: Boolean): Boolean = owned && !turnActive
+
     fun workingLabel(turnActive: Boolean, requestActive: Boolean): String? = when {
         turnActive && !requestActive -> "Running the tools this step asked for"
         requestActive -> null

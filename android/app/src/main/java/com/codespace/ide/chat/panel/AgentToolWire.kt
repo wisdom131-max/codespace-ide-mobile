@@ -56,7 +56,17 @@ internal sealed interface ToolDecision {
      * completion lets the run continue instead of ending it. VN Code's task_complete carries no
      * result of its own, so the equivalent evidence is the turn's last tool outcome.
      */
-    data class Incomplete(val visibleText: String, val reason: String) : ToolDecision
+    data class Incomplete(
+        val visibleText: String,
+        val reason: String,
+        /**
+         * G32 (2026-12-21, owner): "the thinking tree shows step 1 then step 2 the work
+         * automatically stops and then needs my follow up message". True when the model simply
+         * STOPPED rather than declaring itself done, so the continuation nudge can be worded for
+         * a stop instead of for a false declaration.
+         */
+        val silentStop: Boolean = false,
+    ) : ToolDecision
 }
 
 internal object AgentToolWire {
@@ -469,6 +479,31 @@ internal object AgentToolWire {
             // Silence is not an answer. Blank means the provider returned an empty completion:
             // nothing to execute, nothing to read, and no declaration of being finished.
             if (!declaredDone && reply.isBlank()) return ToolDecision.Empty(visible)
+            // G32 (2026-12-21). A model that stops TALKING is, from the loop's side, identical to
+            // one that finished: both send no tool call. The gate above only catches a model that
+            // SAYS it is done, so a silent stop over an open plan walked straight out as an answer
+            // and the owner had to type "continue" to get the rest of the work. That is the
+            // complaint this branch closes, and it is closed here rather than in a prompt sentence
+            // because the same sentence was added on 2026-12-18 and the stop came back.
+            //
+            // round > 1 means work actually started this turn (the counter is toolRound + 1), so a
+            // plain question that never ran a tool is still answered untouched. Codex closes the
+            // same hole in its instructions ("keep going until the query is completely resolved");
+            // this is the mechanism that does not depend on the model obeying.
+            // Ask is exempt: it answers questions and never runs the plan, so a board left over
+            // from earlier work must not turn a read-and-answer into a continuation.
+            if (!declaredDone && mode != ChatMode.ASK && openPlanSteps.isNotEmpty() && round > 1) {
+                return ToolDecision.Incomplete(
+                    visible,
+                    "The reply stopped with " + openPlanSteps.size +
+                        " step(s) still open on the board: " + openPlanSteps.joinToString("; ") +
+                        ". Continuing once to finish them, or to say which are blocked. If the " +
+                        "plan is left over from earlier work and no longer applies, update it with " +
+                        "manage_todo_list first.",
+                    silentStop = true,
+                )
+            }
+
             return ToolDecision.Answer(visible)
         }
 
