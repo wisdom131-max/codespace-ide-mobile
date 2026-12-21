@@ -264,6 +264,22 @@ class ChatSession internal constructor(
     private val turnLifecycle = TurnLifecycle()
 
     /**
+     * G35 (2026-12-21): the event channel, and the reason the ledger and the turn profile are no
+     * longer inline writes. Both are SUBSCRIBERS here, so anything else that wants to watch turns
+     * (a panel, the thinking tree, a test) attaches without touching the session, and a subscriber
+     * that throws can never break a turn.
+     */
+    private val turnBus = TurnEventBus(
+        sinks = listOf(
+            { event -> recordTurnEvent(event) },
+            { event -> recordTurnProfile(event) },
+        ),
+    )
+
+    /** Live turn events, for anything that wants to follow turns as they happen. */
+    internal val turnEvents: kotlinx.coroutines.flow.SharedFlow<TurnEvent> get() = turnBus.events
+
+    /**
      * G33 (2026-12-21). THE turn's own state, and the only thing the streaming sign reads.
      *
      * Codex owns its indicator this way: one boolean, set when the turn starts, cleared only when
@@ -1461,7 +1477,10 @@ class ChatSession internal constructor(
         if (!reuseStaged) pendingAttachments.value = emptyList()
         // G34: the turn opens by publishing TurnStarted (and, if one was somehow still open,
         // closing it as REPLACED first). Nothing sets a flag by hand any more.
-        publishTurn(turnLifecycle.start(gen.toLong()))
+        // G35: the turn mints its own id, and the request generation travels beside it as the
+        // caller's id - Codex's turn_id and client_turn_id, for the same reason: the turn needs an
+        // identity that is not the session's internal counter.
+        publishTurn(turnLifecycle.start(clientTurnId = "gen-" + gen))
         ui.value = ui.value.copy(
             rows = ui.value.rows + newRows,
             streaming = true,
@@ -2773,34 +2792,64 @@ class ChatSession internal constructor(
     }
 
     /**
-     * G34: publish one turn event. This is the app's equivalent of Codex's `send_event` for
-     * TurnStarted / TurnComplete / TurnAborted: the sign mirrors it, and the diagnostic ledger keeps
-     * a line per event so a device run can say exactly when a turn opened and how it ended.
+     * G35: publish one turn event onto the channel. Codex's equivalent is `send_event` for
+     * TurnStarted / TurnComplete / TurnAborted; everything downstream (the ledger line, the turn
+     * profile, any future consumer) is a subscriber.
      */
     private fun publishTurn(event: TurnEvent) {
-        runCatching {
-            val (name, detail) = when (event) {
-                is TurnEvent.Started ->
-                    "TURN_STARTED" to "turn=" + event.turnId
-                is TurnEvent.Completed ->
-                    "TURN_COMPLETED" to "turn=" + event.turnId + " ms=" + event.durationMs +
-                        (event.error?.let { " error=" + it.take(120) } ?: "")
-                is TurnEvent.Aborted ->
-                    "TURN_ABORTED" to "turn=" + event.turnId + " reason=" + event.reason.name +
-                        " ms=" + event.durationMs
-            }
-            com.codespace.ide.agent.CopilotDiag.record(
-                kind = com.codespace.ide.agent.CopilotDiag.Kind.SESSION,
-                name = name,
-                ok = event !is TurnEvent.Aborted,
-                detail = detail,
-            )
-        }
+        turnBus.publish(event)
     }
 
     /** Publish several events in order (a REPLACED abort followed by a Started). */
     private fun publishTurn(events: List<TurnEvent>) {
         events.forEach { publishTurn(it) }
+    }
+
+    /**
+     * Subscriber 1: the diagnostic ledger. One line per event, with the turn's own id and the
+     * caller's id beside it, so a device run can say when a turn opened and how it ended.
+     */
+    private fun recordTurnEvent(event: TurnEvent) {
+        runCatching {
+            val (name, detail) = when (event) {
+                is TurnEvent.Started ->
+                    "TURN_STARTED" to "turn=" + event.turnId.take(8) +
+                        " client=" + (event.clientTurnId ?: "-")
+                is TurnEvent.Completed ->
+                    "TURN_COMPLETED" to "turn=" + event.turnId.take(8) +
+                        " client=" + (event.clientTurnId ?: "-") +
+                        " ms=" + event.durationMs +
+                        " ttft=" + (event.timeToFirstTokenMs?.toString() ?: "-") +
+                        " idle=" + event.idleCause.name.lowercase() +
+                        (event.error?.let { " error=" + it.take(120) } ?: "")
+                is TurnEvent.Aborted ->
+                    "TURN_ABORTED" to "turn=" + event.turnId.take(8) +
+                        " client=" + (event.clientTurnId ?: "-") +
+                        " reason=" + event.reason.name.lowercase() +
+                        " ms=" + event.durationMs +
+                        " idle=" + event.idleCause.name.lowercase()
+            }
+            com.codespace.ide.agent.CopilotDiag.record(
+                kind = com.codespace.ide.agent.CopilotDiag.Kind.SESSION,
+                name = name,
+                ok = event.idleCause != TurnIdleCause.FAILED,
+                detail = detail,
+            )
+        }
+    }
+
+    /**
+     * Subscriber 2: the turn profile. Codex records the same thing at the end of its run
+     * (record_terminal_turn_profile, core/src/tasks/mod.rs:915). Persisted, so "why did that turn
+     * feel slow" is answerable after the fact rather than only while it happens.
+     */
+    private fun recordTurnProfile(event: TurnEvent) {
+        val ctx = appContext ?: return
+        runCatching {
+            TurnProfiles.of(event)?.let { profile ->
+                TurnProfiles.append(java.io.File(ctx.filesDir, TurnProfiles.FILE), profile)
+            }
+        }
     }
 
     private fun performEndStream(gen: Int, closesTurn: Boolean, error: String?) {
@@ -2812,12 +2861,20 @@ class ChatSession internal constructor(
         if (closesTurn) {
             val finish = lastFinish
             val aborted = finish == com.codespace.ide.engine.FinishReason.CANCELLED
-            val event = if (aborted) {
-                turnLifecycle.abort(gen.toLong(), TurnAbortReason.INTERRUPTED, error)
-            } else {
-                turnLifecycle.complete(gen.toLong(), lastAgentMessage = null, error = error)
+            val openTurn = turnLifecycle.currentTurnId
+            if (openTurn != null) {
+                val event = if (aborted) {
+                    turnLifecycle.abort(openTurn, TurnAbortReason.INTERRUPTED, error)
+                } else {
+                    turnLifecycle.complete(
+                        turnId = openTurn,
+                        lastAgentMessage = null,
+                        error = error,
+                        timeToFirstTokenMs = ui.value.firstDeltaMs.takeIf { it > 0L },
+                    )
+                }
+                event?.let { publishTurn(it) }
             }
-            event?.let { publishTurn(it) }
         }
         val attempt = attempts.of(gen)
         attempt?.let { it.finished = true; it.watchdog.disarm() }
@@ -3092,10 +3149,13 @@ class ChatSession internal constructor(
                     decision is ToolDecision.WrapUp ||
                     decision is ToolDecision.Incomplete
                 if (!continuesTurn) {
-                    turnLifecycle.complete(
-                        turnId = gen.toLong(),
-                        lastAgentMessage = (decision as? ToolDecision.Answer)?.text,
-                    )?.let { publishTurn(it) }
+                    turnLifecycle.currentTurnId?.let { openTurn ->
+                        turnLifecycle.complete(
+                            turnId = openTurn,
+                            lastAgentMessage = (decision as? ToolDecision.Answer)?.text,
+                            timeToFirstTokenMs = ui.value.firstDeltaMs.takeIf { it > 0L },
+                        )?.let { publishTurn(it) }
+                    }
                 }
                 ui.value = st.copy(
                     rows = rowsWithSources + claimNotice,
