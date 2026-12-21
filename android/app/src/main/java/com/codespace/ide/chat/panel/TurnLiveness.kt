@@ -45,7 +45,24 @@ internal object TurnLiveness {
      * @param turnActive a tool round or its continuation still owns the turn
      * @param owned this path still owns the indicator (a stale attempt may not clear a newer one)
      */
-    fun mayClearIndicator(turnActive: Boolean, owned: Boolean): Boolean = owned && !turnActive
+    fun mayClearIndicator(turnOpen: Boolean, turnActive: Boolean, owned: Boolean): Boolean =
+        owned && !turnOpen && !turnActive
+
+    /**
+     * G33 (2026-12-21). What the indicator should read, given the turn's own state.
+     *
+     * Codex stores one boolean and mirrors the composer from it (chat_composer.rs:4565 is literally
+     * `self.is_task_running = running`). This is that mirror: the sign IS the turn's state, so it
+     * cannot disagree with the work the way an inference from three jobs can.
+     */
+    fun indicatorWanted(turnOpen: Boolean): Boolean = turnOpen
+
+    /**
+     * True when the turn never closed but nothing can still produce work for it: the repair case.
+     * The watchdog reports this instead of deciding on its own, so a stuck sign is fixed and said
+     * out loud rather than quietly overruling the turn.
+     */
+    fun needsRepair(turnOpen: Boolean, nothingRunning: Boolean): Boolean = turnOpen && nothingRunning
 
     fun workingLabel(turnActive: Boolean, requestActive: Boolean): String? = when {
         turnActive && !requestActive -> "Running the tools this step asked for"

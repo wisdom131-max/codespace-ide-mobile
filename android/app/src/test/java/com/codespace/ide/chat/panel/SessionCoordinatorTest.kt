@@ -55,7 +55,7 @@ class SessionCoordinatorTest {
             val coordinator = SessionCoordinator(
                 this,
                 onCancel = { gen, _ -> seen.add("cancel:" + gen) },
-                onFinalize = { gen -> seen.add("finalize:" + gen) },
+                onFinalize = { gen, _ -> seen.add("finalize:" + gen) },
             )
             coordinator.deliver(SessionCommand.Cancel(1, "stop"))
             coordinator.deliver(SessionCommand.Finalize(1))
@@ -81,7 +81,7 @@ class SessionCoordinatorTest {
     @Test
     fun `drainNow applies a queued finalise before the caller continues`() = runBlocking {
         var finalised = 0
-        val coordinator = SessionCoordinator(this, onFinalize = { finalised++ })
+        val coordinator = SessionCoordinator(this, onFinalize = { _, _ -> finalised++ })
         coordinator.offer(SessionCommand.Finalize(1))
         coordinator.drainNow()
         assertEquals(1, finalised)

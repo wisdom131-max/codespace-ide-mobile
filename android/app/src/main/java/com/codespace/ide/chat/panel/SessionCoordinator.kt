@@ -37,7 +37,15 @@ internal sealed interface SessionCommand {
      * Finish the attempt numbered [gen]: clear the indicator if it still owns it, and claim the
      * finalisation so a duplicate terminal event cannot finish the same reply twice.
      */
-    data class Finalize(val gen: Int) : SessionCommand
+    data class Finalize(
+        val gen: Int,
+        /**
+         * G33 (2026-12-21): whether this finalise is the END OF THE TURN or only the end of one
+         * request inside it. A tool round finishes a request and the turn carries on, so the caller
+         * says which it is instead of the finaliser guessing from three jobs.
+         */
+        val closesTurn: Boolean = true,
+    ) : SessionCommand
 
     /** The session is going away; stop the consumer after everything already queued is applied. */
     data object Shutdown : SessionCommand
@@ -47,7 +55,7 @@ internal class SessionCoordinator(
     private val scope: CoroutineScope,
     capacity: Int = CAPACITY,
     private val onCancel: (gen: Int, why: String) -> Unit = { _, _ -> },
-    private val onFinalize: (gen: Int) -> Unit = {},
+    private val onFinalize: (gen: Int, closesTurn: Boolean) -> Unit = { _, _ -> },
 ) {
     private val commands = Channel<SessionCommand>(capacity)
 
@@ -62,7 +70,7 @@ internal class SessionCoordinator(
     private fun apply(command: SessionCommand) = synchronized(applying) {
         when (command) {
             is SessionCommand.Cancel -> onCancel(command.gen, command.why)
-            is SessionCommand.Finalize -> onFinalize(command.gen)
+            is SessionCommand.Finalize -> onFinalize(command.gen, command.closesTurn)
             SessionCommand.Shutdown -> Unit
         }
     }
