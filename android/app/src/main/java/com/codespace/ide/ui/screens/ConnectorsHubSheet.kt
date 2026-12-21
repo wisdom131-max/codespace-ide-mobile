@@ -452,6 +452,11 @@ internal fun ConnectorStatusRow(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
+    // G21: approval per connector, cycled here and read by the gate before a write runs.
+    val ctx = LocalContext.current
+    var mode by remember(status.id) {
+        mutableStateOf(com.codespace.ide.agent.ConnectorApproval.modeOf(ctx, status.id))
+    }
     Row(
         Modifier.fillMaxWidth()
             .background(Color(0x1A007ACC), RoundedCornerShape(8.dp))
@@ -478,6 +483,20 @@ internal fun ConnectorStatusRow(
                 },
                 fontSize = 11.sp,
                 color = if (status.connected) Color(0xFF98C379) else Color(0xFF888888),
+            )
+            // G21: the per-connector approval, one tap to change. Asking stays the default; this is
+            // the only place it changes, and it only ever applies to this one connector.
+            Text(
+                "Approval: " + com.codespace.ide.agent.ConnectorApproval.label(mode) + " (tap to change)",
+                fontSize = 10.sp,
+                color = if (mode == com.codespace.ide.agent.ConnectorApproval.AUTO) Color(0xFF98C379)
+                else Color(0xFF888888),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        mode = com.codespace.ide.agent.ConnectorApproval.cycle(ctx, status.id)
+                    }
+                    .padding(top = 3.dp),
             )
         }
         if (busy) {

@@ -88,7 +88,13 @@ object AgentFlowGate {
      * and any use_connector whose method is not a read (or is missing) is forced too.
      */
     fun requiresForcedApproval(toolName: String, argumentsJson: String?): Boolean =
-        (toolName == "use_connector" && !ConnectorConsent.isReadOnly(connectorMethod(argumentsJson))) ||
+        // G21: a connector WRITE is forced unless the owner has set that one connector to
+        // automatic in the connectors sheet. Codex carries the same per-app approval
+        // (AppToolPolicy.approval, connectors/src/app_tool_policy.rs); REVIEW is the default and
+        // an unreadable setting reads as REVIEW, so nothing widens on its own.
+        (toolName == "use_connector" &&
+            !ConnectorConsent.isReadOnly(connectorMethod(argumentsJson)) &&
+            ConnectorApproval.requiresReview(ConnectorConsent.service(argumentsJson))) ||
             // P3/Item 32: service_write changes something on someone else's server with a credential
             // the user stored. AUTO_ALL is a convenience setting, not consent for that, and "Always
             // allow" is not either - the same reasoning as the connector rule above.
