@@ -45,6 +45,8 @@ internal sealed interface SessionCommand {
          * says which it is instead of the finaliser guessing from three jobs.
          */
         val closesTurn: Boolean = true,
+        /** Terminal error detail, carried into the turn's Completed event (Codex does the same). */
+        val error: String? = null,
     ) : SessionCommand
 
     /** The session is going away; stop the consumer after everything already queued is applied. */
@@ -55,7 +57,7 @@ internal class SessionCoordinator(
     private val scope: CoroutineScope,
     capacity: Int = CAPACITY,
     private val onCancel: (gen: Int, why: String) -> Unit = { _, _ -> },
-    private val onFinalize: (gen: Int, closesTurn: Boolean) -> Unit = { _, _ -> },
+    private val onFinalize: (gen: Int, closesTurn: Boolean, error: String?) -> Unit = { _, _, _ -> },
 ) {
     private val commands = Channel<SessionCommand>(capacity)
 
@@ -70,7 +72,7 @@ internal class SessionCoordinator(
     private fun apply(command: SessionCommand) = synchronized(applying) {
         when (command) {
             is SessionCommand.Cancel -> onCancel(command.gen, command.why)
-            is SessionCommand.Finalize -> onFinalize(command.gen, command.closesTurn)
+            is SessionCommand.Finalize -> onFinalize(command.gen, command.closesTurn, command.error)
             SessionCommand.Shutdown -> Unit
         }
     }

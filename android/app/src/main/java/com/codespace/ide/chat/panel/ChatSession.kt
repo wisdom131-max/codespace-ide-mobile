@@ -192,7 +192,7 @@ class ChatSession internal constructor(
     private val coordinator = SessionCoordinator(
         scope,
         onCancel = { gen, why -> performCancel(gen, why) },
-        onFinalize = { gen, closesTurn -> performEndStream(gen, closesTurn) },
+        onFinalize = { gen, closesTurn, error -> performEndStream(gen, closesTurn, error) },
     )
     private var idleVisible = ""
     private var idleFilter = com.codespace.ide.agent.ProtocolStreamFilter()
@@ -254,6 +254,16 @@ class ChatSession internal constructor(
     private var turnJob: Job? = null
 
     /**
+     * G34 (2026-12-21). The turn's lifecycle EVENTS, which are now the turn's only truth.
+     *
+     * G33 kept this in a boolean set at the send and at the decision. That is the same information
+     * from the layer that has it, but Codex goes further: it publishes TurnStarted / TurnComplete /
+     * TurnAborted and reads its running flag from those, from one emitter. This is that shape, and
+     * the sign below reads [TurnLifecycle.isOpen] and nothing else.
+     */
+    private val turnLifecycle = TurnLifecycle()
+
+    /**
      * G33 (2026-12-21). THE turn's own state, and the only thing the streaming sign reads.
      *
      * Codex owns its indicator this way: one boolean, set when the turn starts, cleared only when
@@ -262,7 +272,7 @@ class ChatSession internal constructor(
      * ended a REQUEST looked like the end of the TURN. True from the send until the turn genuinely
      * closes, across every tool round and continuation inside it.
      */
-    private var turnOpen = false
+    private val turnOpen: Boolean get() = turnLifecycle.isOpen
     /**
      * STAGE 4 (Checkpoint 0.5): when the growing answer was last painted, and how long it was.
      *
@@ -1449,8 +1459,9 @@ class ChatSession internal constructor(
             rememberInBackground(userText)
         }
         if (!reuseStaged) pendingAttachments.value = emptyList()
-        // G33: the turn opens here and closes only at its own end.
-        turnOpen = true
+        // G34: the turn opens by publishing TurnStarted (and, if one was somehow still open,
+        // closing it as REPLACED first). Nothing sets a flag by hand any more.
+        publishTurn(turnLifecycle.start(gen.toLong()))
         ui.value = ui.value.copy(
             rows = ui.value.rows + newRows,
             streaming = true,
@@ -1483,7 +1494,6 @@ class ChatSession internal constructor(
                 ),
                 ChatRowModel.NoticeKind.WORK_STEP,
             ))
-            turnOpen = false
             ui.value = ui.value.copy(streaming = false)
             return
         }
@@ -1809,8 +1819,10 @@ class ChatSession internal constructor(
         // retry is ARMED there is no active collect to notice the cancellation, so streaming would
         // otherwise stay true and the composer would look busy forever.
         if (attempt == null || attempts.current() === attempt) {
-            // G33: Stop is the owner ending the turn, so it closes it outright.
-            turnOpen = false
+            // G34: Stop publishes TurnAborted(INTERRUPTED) - the owner ending the turn.
+            turnLifecycle.currentTurnId?.let {
+                turnLifecycle.abort(it, TurnAbortReason.INTERRUPTED)?.let { event -> publishTurn(event) }
+            }
             if (ui.value.streaming) {
                 // A cancelled partial keeps its cursor on purpose: ChatSessionMappingTest pins it,
                 // and Stop is the owner's own decision, so the row is left exactly as it was.
@@ -1963,7 +1975,11 @@ class ChatSession internal constructor(
         // other half. Without this the transcript looks empty while the model still remembers
         // everything that was just cleared - the worst of both states.
         engine.restoreHistory(emptyList())
-        turnOpen = false
+        // G34: a cleared session aborts whatever turn was open, as REPLACED.
+        turnLifecycle.currentTurnId?.let {
+            turnLifecycle.abort(it, TurnAbortReason.REPLACED)?.let { event -> publishTurn(event) }
+        }
+        turnLifecycle.reset()
         ui.value = ui.value.copy(
             // G33: a cleared session has no open turn.
             rows = emptyList(), streaming = false, lastUserText = "", activeTurnId = "",
@@ -2718,11 +2734,15 @@ class ChatSession internal constructor(
      * does not start a new attempt, so the cancelled attempt is still current and still clears its
      * own indicator - which is what makes Stop feel immediate.
      */
-    private fun endStream(gen: Int = requestGate.current, closesTurn: Boolean = true) {
+    private fun endStream(
+        gen: Int = requestGate.current,
+        closesTurn: Boolean = true,
+        error: String? = null,
+    ) {
         // STAGE 1: finalising is a command on the one queue, applied by the one writer. The drain
         // keeps it synchronous for the handlers that write rows on the very next line, so no window
         // opens where the code has decided something the UI has not been told.
-        coordinator.submitInline(SessionCommand.Finalize(gen, closesTurn))
+        coordinator.submitInline(SessionCommand.Finalize(gen, closesTurn, error))
     }
 
     /**
@@ -2741,38 +2761,64 @@ class ChatSession internal constructor(
      * attempt. A running turn is never touched, so this cannot end a turn that is still working.
      */
     private fun syncStreamingFromAttempts() {
-        val current = attempts.current()
-        // H1: an active TOOL ROUND is work in progress. It runs outside sendJob by design (the
-        // request that asked for the tools is already complete), so without this the indicator
-        // dropped to Send for the whole of every tool round. The three inputs are combined in one
-        // tested place (TurnLiveness) so the rule cannot drift again.
-        val nothingRunning = TurnLiveness.nothingRunning(
-            requestActive = sendJob?.isActive == true,
-            turnActive = turnJob?.isActive == true,
-            attemptLive = current != null && !current.isFinalized(),
-        )
-        // G33 (2026-12-21): the flag is the truth and this loop only MIRRORS it. It used to decide,
-        // which is how the sign could go out while work was still running: it read three jobs and
-        // guessed. Codex mirrors the composer from the turn's own state for the same reason.
-        if (TurnLiveness.needsRepair(turnOpen, nothingRunning)) {
-            turnOpen = false
-            runCatching {
-                com.codespace.ide.agent.CopilotDiag.record(
-                    kind = com.codespace.ide.agent.CopilotDiag.Kind.SESSION,
-                    name = "STREAMING_REPAIRED",
-                    ok = true,
-                    detail = "the turn never closed but nothing could still produce work for it",
-                )
-            }
-        }
+        // H1: an active TOOL ROUND is work in progress, and it used to be invisible to the sign.
+        // G34: that is no longer inferred here at all - the turn's own events say whether it is
+        // open, and this loop only mirrors them.
+        // G34 (2026-12-21): the repair pass is GONE, because the state it repaired cannot happen
+        // any more. Codex has no such pass either: its flag is driven by the turn's events from one
+        // emitter, and a new turn closes any predecessor as REPLACED, so a turn is never left open.
+        // This loop now only mirrors the events onto the sign, which is all a mirror should do.
         val wanted = TurnLiveness.indicatorWanted(turnOpen)
         if (ui.value.streaming != wanted) ui.value = ui.value.copy(streaming = wanted)
     }
 
-    private fun performEndStream(gen: Int, closesTurn: Boolean) {
+    /**
+     * G34: publish one turn event. This is the app's equivalent of Codex's `send_event` for
+     * TurnStarted / TurnComplete / TurnAborted: the sign mirrors it, and the diagnostic ledger keeps
+     * a line per event so a device run can say exactly when a turn opened and how it ended.
+     */
+    private fun publishTurn(event: TurnEvent) {
+        runCatching {
+            val (name, detail) = when (event) {
+                is TurnEvent.Started ->
+                    "TURN_STARTED" to "turn=" + event.turnId
+                is TurnEvent.Completed ->
+                    "TURN_COMPLETED" to "turn=" + event.turnId + " ms=" + event.durationMs +
+                        (event.error?.let { " error=" + it.take(120) } ?: "")
+                is TurnEvent.Aborted ->
+                    "TURN_ABORTED" to "turn=" + event.turnId + " reason=" + event.reason.name +
+                        " ms=" + event.durationMs
+            }
+            com.codespace.ide.agent.CopilotDiag.record(
+                kind = com.codespace.ide.agent.CopilotDiag.Kind.SESSION,
+                name = name,
+                ok = event !is TurnEvent.Aborted,
+                detail = detail,
+            )
+        }
+    }
+
+    /** Publish several events in order (a REPLACED abort followed by a Started). */
+    private fun publishTurn(events: List<TurnEvent>) {
+        events.forEach { publishTurn(it) }
+    }
+
+    private fun performEndStream(gen: Int, closesTurn: Boolean, error: String?) {
         // G33: the turn closes here or it does not close at all. A request finishing inside a turn
         // arrives with closesTurn = false, so a tool round can no longer end the turn's sign.
-        if (closesTurn) turnOpen = false
+        //
+        // G34: and it closes by publishing the terminal event, chosen the way Codex chooses: a
+        // failed turn is a TurnComplete carrying the error, while Stop is a TurnAborted.
+        if (closesTurn) {
+            val finish = lastFinish
+            val aborted = finish == com.codespace.ide.engine.FinishReason.CANCELLED
+            val event = if (aborted) {
+                turnLifecycle.abort(gen.toLong(), TurnAbortReason.INTERRUPTED, error)
+            } else {
+                turnLifecycle.complete(gen.toLong(), lastAgentMessage = null, error = error)
+            }
+            event?.let { publishTurn(it) }
+        }
         val attempt = attempts.of(gen)
         attempt?.let { it.finished = true; it.watchdog.disarm() }
         // G3 (2026-12-19): a turn that FAILED or was cut off left its reply row blinking with no
@@ -3038,14 +3084,19 @@ class ChatSession internal constructor(
                 // reply, so the indicator must survive it. It used to be switched off here and
                 // switched back on inside runTools, and the gap between the two writes is what the
                 // reader saw as the spinner blinking off and on mid-turn.
-                // G33 (2026-12-21): the decision IS the turn's fate, and this is the one place that
-                // knows it. A tool round, an empty retry, a wrap-up and a continuation keep the turn
-                // open; an answer or a refusal closes it. The sign is mirrored from that, so no other
-                // path has to guess what the turn is doing.
-                turnOpen = decision is ToolDecision.Run ||
+                // G33/G34: the decision IS the turn's fate. A tool round, an empty retry, a
+                // wrap-up and a continuation keep the turn open; an answer or a refusal publishes
+                // TurnCompleted, which is the event that closes it.
+                val continuesTurn = decision is ToolDecision.Run ||
                     decision is ToolDecision.Empty ||
                     decision is ToolDecision.WrapUp ||
                     decision is ToolDecision.Incomplete
+                if (!continuesTurn) {
+                    turnLifecycle.complete(
+                        turnId = gen.toLong(),
+                        lastAgentMessage = (decision as? ToolDecision.Answer)?.text,
+                    )?.let { publishTurn(it) }
+                }
                 ui.value = st.copy(
                     rows = rowsWithSources + claimNotice,
                     streaming = TurnLiveness.indicatorWanted(turnOpen),

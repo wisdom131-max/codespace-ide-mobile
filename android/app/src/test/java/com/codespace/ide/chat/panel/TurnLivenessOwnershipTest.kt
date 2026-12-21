@@ -48,11 +48,4 @@ class TurnLivenessOwnershipTest {
         assertFalse("closed turn reads as idle", TurnLiveness.indicatorWanted(turnOpen = false))
     }
 
-    @Test
-    fun aTurnThatNeverClosedIsRepairedNotLeftStuck() {
-        // Nothing can still produce work but the turn never closed: repair, and record it.
-        assertTrue(TurnLiveness.needsRepair(turnOpen = true, nothingRunning = true))
-        assertFalse(TurnLiveness.needsRepair(turnOpen = true, nothingRunning = false))
-        assertFalse(TurnLiveness.needsRepair(turnOpen = false, nothingRunning = true))
-    }
 }
