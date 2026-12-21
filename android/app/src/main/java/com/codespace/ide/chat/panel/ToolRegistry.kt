@@ -462,8 +462,26 @@ internal object ToolRegistry {
         ToolSpec(
             name = "manage_todo_list",
             displayName = "Managing the todo list",
-            description = "Read or write the project todo board. Call with no todos to read it back.",
-            schema = OBJ + ",\"properties\":{\"todos\":{\"type\":\"string\",\"description\":\"Full todo JSON; blank renders the board.\"}}}" ,
+            description = "Read or write the project todo board. Send the COMPLETE list every time; " +
+                "call with no arguments to read it back.",
+            // G36 (2026-12-21): the schema used to declare a STRING under "todos", while every model
+            // that knows this tool name sends an ARRAY under "items" - VS Code's own shape
+            // (items: [{id, title, status}], status not-started | in-progress | completed) and, in
+            // Codex, plan: [{step, status}]. The handler accepts all of them; this advertises the
+            // one the models reach for so the common case needs no guessing.
+            schema = OBJ + ",\"properties\":{" +
+                "\"items\":{\"type\":\"array\",\"description\":\"The complete list, in order: " +
+                "every item, every time.\",\"items\":{\"type\":\"object\",\"properties\":{" +
+                "\"id\":{\"type\":\"string\"}," +
+                "\"title\":{\"type\":\"string\",\"description\":\"The step.\"}," +
+                "\"status\":{\"type\":\"string\",\"enum\":[\"not-started\",\"in-progress\"," +
+                "\"completed\"],\"description\":\"At most one item in progress.\"}}," +
+                "\"required\":[\"title\",\"status\"]}}," +
+                "\"plan\":{\"type\":\"array\",\"description\":\"Accepted alias for items, each " +
+                "step {step, status}.\",\"items\":{\"type\":\"object\",\"properties\":{" +
+                "\"step\":{\"type\":\"string\"},\"status\":{\"type\":\"string\"}}}}," +
+                "\"todos\":{\"type\":\"string\",\"description\":\"Legacy: the list as a JSON " +
+                "string. Blank reads the board.\"}}}" ,
             modes = WRITE_MODES,
         ),
         ToolSpec(

@@ -286,6 +286,177 @@ internal object NotebookModel {
  * manage_todo_list. A todo board is a small piece of state the model must be able to read back,
  * so it is written as JSON and rendered deterministically.
  */
+/**
+ * G36 (2026-12-21, owner: "It always gets stuck here and never past" - the chat frozen on
+ * "Done - The todo list is empty." with `manage_todo_list {"items":"` in the transcript).
+ *
+ * THE BUG. This tool advertised its list as a STRING under the key "todos", while every model that
+ * has ever seen this tool name sends the list as an ARRAY under "items": VS Code's own
+ * manage_todo_list takes `items: [{id, title, status}]` with status not-started | in-progress |
+ * completed, and Codex's update_plan takes `plan: [{step, status}]` with pending | in_progress |
+ * completed (codex-rs/core/src/tools/handlers/plan_spec.rs:10-46, verified in source). So the
+ * model's plan was silently DROPPED: args.optString("todos") came back blank, blank meant "read the
+ * board", and the model was told "The todo list is empty." It tried again in a slightly different
+ * shape, so the repeat tiers never fired either, and the turn spun for ever with the sign on.
+ * Nothing was wrong with the model. The tool was deaf, and it answered a write with a read.
+ *
+ * THE RULE NOW. Accept every shape these agents actually send, and when a call carries a list this
+ * tool cannot use, REFUSE it and say what arrived. A write is never answered with a read again.
+ */
+internal object TodoArgs {
+
+    sealed interface Result {
+        /** No list in the call: the documented read-back. */
+        data object Read : Result
+
+        /** A usable list, normalised to the board's own shape: [{id, text, status}]. */
+        data class Write(val json: String) : Result
+
+        /** A list was sent and cannot be used. The model is told exactly what was wrong. */
+        data class Refused(val reason: String) : Result
+    }
+
+    /** Every key the three agents use for the same list, ours first-match by intent. */
+    private val LIST_KEYS = listOf("items", "todos", "plan", "todoList", "todo_list", "steps", "list", "tasks")
+
+    /** Every key an item's text has been called by. */
+    private val TEXT_KEYS = listOf("title", "text", "step", "description", "task", "label")
+
+    fun normalize(args: JSONObject?, existingBoard: String? = null): Result {
+        if (args == null) return Result.Read
+        val key = LIST_KEYS.firstOrNull { args.has(it) }
+        if (key == null) {
+            // No list key at all. A bare object reads the board back, but a call that carries
+            // anything else is a list this tool did not understand - and answering THAT with a read
+            // is the exact bug being fixed here. It is refused, and the keys are named.
+            val unknown = args.keys().asSequence()
+                .filterNot { it == "explanation" || it == "reason" }
+                .toList()
+            return if (unknown.isEmpty()) {
+                Result.Read
+            } else {
+                Result.Refused(
+                    "The call carried " + unknown.joinToString(", ") + " and no list this tool can " +
+                        "read. Send items: [{title, status}], or call with no arguments to read the " +
+                        "board back.",
+                )
+            }
+        }
+        val array = when (val raw = args.opt(key)) {
+            null -> return Result.Read
+            is JSONArray -> raw
+            is JSONObject -> innerArray(raw) ?: return Result.Refused(
+                "The list arrived as an object with no items array inside it. Send items: [{title, status}].",
+            )
+            is String -> {
+                if (raw.isBlank()) {
+                    // A blank list under a list key is a write that arrived empty, usually a cut-off
+                    // argument. Answering it with a read is exactly what kept the model asking, so
+                    // only the legacy "todos" key keeps the old read meaning.
+                    return if (key == "todos") {
+                        Result.Read
+                    } else {
+                        Result.Refused(
+                            "The list arrived empty under '" + key + "'. Send the complete list as " +
+                                "items: [{title, status}], or call with no arguments to read the board back.",
+                        )
+                    }
+                }
+                parseText(raw) ?: return Result.Refused(
+                    "The list under '" + key + "' is not JSON. Send items: [{title, status}].",
+                )
+            }
+            else -> return Result.Refused(
+                "The list under '" + key + "' has an unexpected type. Send items: [{title, status}].",
+            )
+        }
+        val out = JSONArray()
+        for (i in 0 until array.length()) {
+            val element = array.opt(i)
+            val text: String
+            val rawStatus: String
+            val id: String
+            when (element) {
+                is JSONObject -> {
+                    text = firstText(element)
+                    rawStatus = element.optString("status").ifBlank { element.optString("state") }
+                    id = element.optString("id").ifBlank {
+                        element.optString("index").ifBlank { (i + 1).toString() }
+                    }
+                }
+                is String -> {
+                    text = element
+                    rawStatus = ""
+                    id = (i + 1).toString()
+                }
+                else -> return Result.Refused(
+                    "Item " + (i + 1) + " is not an object or a title. Send items: [{title, status}].",
+                )
+            }
+            if (text.isBlank()) {
+                return Result.Refused(
+                    "Item " + (i + 1) + " has no title. Every item needs a title and a status.",
+                )
+            }
+            val status = statusOf(rawStatus) ?: return Result.Refused(
+                "Item " + (i + 1) + " has status '" + rawStatus + "'. Use not-started, in-progress " +
+                    "or completed.",
+            )
+            out.put(JSONObject().put("id", id).put("text", text).put("status", status))
+        }
+        if (out.length() == 0) {
+            // Antigravity refuses this in its own words: "cannot clear todos while a task is in
+            // progress". A cleared board mid-task loses the plan the copilot is working from, which
+            // is the one thing this app's plan state exists to prevent.
+            if (hasWorkInProgress(existingBoard)) {
+                return Result.Refused(
+                    "A step is in progress, so the list cannot be cleared. Mark it completed first, " +
+                        "then send the new list.",
+                )
+            }
+            return Result.Write("[]")
+        }
+        return Result.Write(out.toString())
+    }
+
+    /** The board's item array inside an object, whichever key it used. */
+    private fun innerArray(o: JSONObject): JSONArray? =
+        LIST_KEYS.firstNotNullOfOrNull { o.optJSONArray(it) }
+
+    /** A list that arrived as text: a bare array, or an object holding one. */
+    private fun parseText(raw: String): JSONArray? {
+        runCatching { JSONArray(raw) }.getOrNull()?.let { return it }
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        return innerArray(root)
+    }
+
+    private fun firstText(o: JSONObject): String =
+        TEXT_KEYS.firstNotNullOfOrNull { k ->
+            o.optString(k).trim().takeIf { it.isNotEmpty() }
+        }.orEmpty()
+
+    /**
+     * One status vocabulary, from three: VS Code's not-started / in-progress / completed, Codex's
+     * pending / in_progress / completed, and the plain words models also write. Unknown is refused
+     * rather than guessed, which is what VS Code and Codex both do.
+     */
+    fun statusOf(raw: String): String? = when (
+        raw.trim().lowercase().replace('_', '-').replace(' ', '-')
+    ) {
+        "", "pending", "not-started", "notstarted", "todo", "to-do", "open", "queued" -> "pending"
+        "in-progress", "inprogress", "active", "working", "doing", "current", "started" -> "in_progress"
+        "completed", "complete", "done", "finished" -> "completed"
+        else -> null
+    }
+
+    private fun hasWorkInProgress(boardJson: String?): Boolean {
+        val arr = TodoBoard.boardArray(boardJson) ?: return false
+        return (0 until arr.length()).any {
+            arr.optJSONObject(it)?.optString("status") == "in_progress"
+        }
+    }
+}
+
 internal object TodoBoard {
 
     fun render(json: String?): String {

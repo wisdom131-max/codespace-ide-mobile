@@ -713,7 +713,7 @@ You can use multiple tools in sequence. When done, give a final summary.
                 }
                 // --- notebooks, patches, todos, and the agent's own terminal record ---
                 "apply_patch" -> applyPatch(args.getString("path"), args.getString("patch"), context)
-                "manage_todo_list" -> manageTodoList(args.optString("todos"), context)
+                "manage_todo_list" -> manageTodoList(args, context)
                 "create_new_jupyter_notebook" -> createNotebook(args.getString("path"), args.optString("cells"), context)
                 "copilot_getNotebookSummary" -> notebookSummary(args.getString("path"), context)
                 "read_notebook_cell_output" -> notebookCellOutput(args.getString("path"), args.optInt("index", 0), context)
@@ -3142,23 +3142,34 @@ You can use multiple tools in sequence. When done, give a final summary.
             todos.put(entry)
         }
         if (todos.length() == 0) return "plan found no usable step titles."
-        return manageTodoList(todos.toString(), context)
+        // G36: through the same normaliser as manage_todo_list, so a plan written with {title} lands
+        // as text on the board instead of an item with an empty title.
+        return manageTodoList(JSONObject().put("steps", steps), context)
     }
 
-    /** VS Code's manage_todo_list. Empty argument reads the board back. */
-    private fun manageTodoList(rawTodos: String, context: android.content.Context): String {
+    /**
+     * VS Code's manage_todo_list, accepting the shapes models actually send (G36).
+     *
+     * No arguments reads the board back. A list under any of the keys the three agents use is
+     * normalised and written. A list that cannot be used is REFUSED with the reason, because the
+     * silent version of this - answering a write with a read - is what froze the turn: the model was
+     * told "The todo list is empty" every time and could never learn that its plan had been dropped.
+     */
+    private fun manageTodoList(args: JSONObject, context: android.content.Context): String {
         val store = File(resolveToolPath(context, ".codespace/todos.json"))
-        if (rawTodos.isBlank()) {
-            return TodoBoard.render(if (store.exists()) store.readText() else null)
-        }
-        return when (val result = TodoBoard.write(rawTodos)) {
-            is EditResult.Refused -> "Todo list not saved: " + result.reason
-            is EditResult.Ok -> {
-                store.parentFile?.mkdirs()
-                store.writeText(result.text)
-                val progress = TodoBoard.progressLine(result.text)
-                result.detail + (if (progress == null) "" else "\n" + progress) +
-                    "\n" + TodoBoard.render(result.text)
+        val existing = if (store.exists()) runCatching { store.readText() }.getOrNull() else null
+        return when (val parsed = TodoArgs.normalize(args, existing)) {
+            TodoArgs.Result.Read -> TodoBoard.render(existing)
+            is TodoArgs.Result.Refused -> "Todo list not saved: " + parsed.reason
+            is TodoArgs.Result.Write -> when (val result = TodoBoard.write(parsed.json)) {
+                is EditResult.Refused -> "Todo list not saved: " + result.reason
+                is EditResult.Ok -> {
+                    store.parentFile?.mkdirs()
+                    store.writeText(result.text)
+                    val progress = TodoBoard.progressLine(result.text)
+                    result.detail + (if (progress == null) "" else "\n" + progress) +
+                        "\n" + TodoBoard.render(result.text)
+                }
             }
         }
     }

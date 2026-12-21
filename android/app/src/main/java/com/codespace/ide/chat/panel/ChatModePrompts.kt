@@ -236,6 +236,10 @@ internal object ChatModePrompts {
             "Keep going until the request is completely resolved before ending your turn: stop " +
                 "only when the work is done and verified, or when you have said in one line " +
                 "which step is blocked and why. " +
+                // G36: the ARGUMENT SHAPE is deliberately not spelled out here. The agent prompt
+                // sits exactly at its budget (FactsPromptBudgetTest), and the schema is the place a
+                // model reads a tool's shape from - ToolRegistry now advertises items: [{title,
+                // status}], which is the shape every model was already sending.
                 "You are working in this project. Put the plan on the todo board with " +
                 "manage_todo_list BEFORE you start: one item per step, exactly one item " +
                 "in_progress at a time, and mark an item completed the moment it is done. " +

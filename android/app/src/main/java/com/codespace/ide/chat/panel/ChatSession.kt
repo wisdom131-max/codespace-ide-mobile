@@ -3723,6 +3723,9 @@ class ChatSession internal constructor(
                 for (i in queued) noteAndRecord(i, outs.getValue(i))
             }
 
+            // G36: set when one tool has been refused so many times in this turn that continuing
+            // cannot help. The loop then stops and the turn is closed with a reason.
+            var gaveUpOnTool = false
             for (idx in planOrder) {
                 val call = calls[idx]
                 val summary = AgentToolWire.summary(call)
@@ -3778,6 +3781,28 @@ class ChatSession internal constructor(
                 val repeatKey = call.name + "|" + call.argumentsJson
                 val repeatCount = (repeatCounts[repeatKey] ?: 0) + 1
                 repeatCounts[repeatKey] = repeatCount
+                // G36: the NAME tier, for the loop the per-call tiers cannot see - one tool asked
+                // for over and over with different arguments, none of them accepted. That is the
+                // shape of the freeze on "The todo list is empty": the tool was deaf, every attempt
+                // was a slightly different string, and the turn never ended.
+                val nameKey = "name|" + call.name
+                val nameCount = (repeatCounts[nameKey] ?: 0) + 1
+                repeatCounts[nameKey] = nameCount
+                if (RepeatTiers.nameTier(nameCount) == RepeatTiers.Tier.BLOCK) {
+                    val refused = RepeatTiers.nameRefusal(nameCount, call.name)
+                    if (nameCount >= RepeatTiers.NAME_GIVE_UP_AT) {
+                        appendRow(ChatRowModel.InfoNote(
+                            RepeatTiers.nameGiveUp(nameCount, call.name),
+                            ChatRowModel.NoticeKind.WORK_STEP,
+                        ))
+                        gaveUpOnTool = true
+                        break
+                    }
+                    results.append(AgentToolWire.resultMessage(call, refused))
+                    results.append("\n\n")
+                    resultItems.add(com.codespace.ide.agent.ToolContextTrim.Item(call.name, refused))
+                    continue
+                }
                 if (RepeatTiers.tier(repeatCount) == RepeatTiers.Tier.BLOCK) {
                     val refused = RepeatTiers.refusal(repeatCount, AgentToolWire.stepLabel(call))
                     results.append(AgentToolWire.resultMessage(call, refused))
@@ -3900,6 +3925,14 @@ class ChatSession internal constructor(
                 // Anything not provably independent runs alone, after everything queued.
                 flushReads()
                 noteAndRecord(idx, executeOnce(idx))
+            }
+            if (gaveUpOnTool) {
+                // G36 (2026-12-21, owner: "It always gets stuck here and never past"). A turn that
+                // cannot make progress is not a turn that needs more attempts. It is closed here,
+                // through the one finaliser, so the sign goes out and the terminal turn event is
+                // published - instead of a Stop button and a blinking cursor for ever.
+                endStream(gen)
+                return@launch
             }
             flushReads()
             // Internal continuation: no user bubble, same key and model, no re-sent files.

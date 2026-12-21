@@ -306,7 +306,10 @@ class ToolRegistryTest {
             // only optional inputs, and the parser refuses them for commands that take neither.
             "run_vncode_command" to (listOf("command") to listOf("query", "line")),
             "apply_patch" to (listOf("patch") to listOf("path")),
-            "manage_todo_list" to (emptyList<String>() to listOf("todos")),
+            // G36 (2026-12-21): the tool now reads the list under any of the three names the agents
+            // use - items (VS Code's shape), plan (Codex's update_plan) and our own legacy todos -
+            // and all three are declared, so a model never has to guess.
+            "manage_todo_list" to (emptyList<String>() to listOf("items", "plan", "todos")),
             "create_new_jupyter_notebook" to (listOf("path") to emptyList<String>()),
             "edit_notebook_file" to (listOf("path") to listOf("index", "cell_type", "source", "clear_outputs")),
             "copilot_getNotebookSummary" to (listOf("path") to emptyList<String>()),
@@ -412,11 +415,17 @@ class ToolRegistryTest {
             val spec = ToolRegistry.spec(name)
             assertNotNull("missing spec: " + name, spec)
             val schema = spec!!.schema
+            // G36 (2026-12-21): the TOP-LEVEL required list is what this rule is about. A tool whose
+            // argument is an array of objects legitimately carries a nested "required" of its own
+            // (manage_todo_list: items [title, status]), so the check reads the schema instead of
+            // grepping the text, which a nested list would trip.
+            val topLevelRequired = runCatching { org.json.JSONObject(schema).has("required") }
+                .getOrDefault(false)
             if (required.isEmpty()) {
                 assertFalse("$name declares no required arguments but the schema says otherwise",
-                    schema.contains("\"required\""))
+                    topLevelRequired)
             } else {
-                assertTrue("$name must declare its required arguments", schema.contains("\"required\""))
+                assertTrue("$name must declare its required arguments", topLevelRequired)
                 for (a in required) {
                     assertTrue("schema for $name omits required argument '$a'", schema.contains("\"" + a + "\""))
                 }
