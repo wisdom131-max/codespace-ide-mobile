@@ -101,10 +101,11 @@ class ToolRegistryTest {
         // the terminal it is running in and name it something the owner recognises.
         // G24/G25/G27 (2026-12-21): install_plugin, list_subagents and interrupt_subagent, so 154.
         // G40 (2026-12-21): get_context_remaining, so 155.
-        assertEquals("every registered tool is listed exactly once", 155, ToolRegistry.names().size)
+        // G42 (2026-12-21): send_input, close_agent and resume_agent, so 158.
+        assertEquals("every registered tool is listed exactly once", 158, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 155, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 158, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -321,6 +322,12 @@ class ToolRegistryTest {
             "get_terminal_output" to (emptyList<String>() to listOf("runs")),
             // G40: takes nothing; it reports what the meter already measured.
             "get_context_remaining" to (emptyList<String>() to emptyList<String>()),
+            // G42: Codex's delegation trio. send_input reads the step and the message; the other
+            // two read only the step. The id aliases the executor also accepts are not declared,
+            // because the schema is what a model should use, not a list of fallbacks.
+            "send_input" to (listOf("subagent_id", "message") to emptyList<String>()),
+            "close_agent" to (listOf("subagent_id") to emptyList<String>()),
+            "resume_agent" to (listOf("subagent_id") to emptyList<String>()),
             "terminal_last_command" to (emptyList<String>() to emptyList<String>()),
             "test_search" to (listOf("query") to emptyList<String>()),
             "test_failure" to (emptyList<String>() to emptyList<String>()),

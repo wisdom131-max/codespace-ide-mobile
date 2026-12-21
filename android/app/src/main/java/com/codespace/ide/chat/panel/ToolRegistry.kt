@@ -526,6 +526,39 @@ internal object ToolRegistry {
             schema = OBJ + ",\"properties\":{\"runs\":{\"type\":\"string\"}}}" ,
             modes = EXEC_MODES,
         ),
+        // G42 (2026-12-21, owner: "Cover the 4 gaps fully"): Codex's send_input, close_agent and
+        // resume_agent, the three members of its delegation family this app lacked.
+        ToolSpec(
+            name = "send_input",
+            displayName = "Messaging a delegated step",
+            description = "Send one instruction to a delegated step. Delivered before the step " +
+                "starts, or on a resume if it already ran.",
+            schema = OBJ + ",\"properties\":{" +
+                "\"subagent_id\":{\"type\":\"string\",\"description\":\"The step id or its title.\"}," +
+                "\"message\":{\"type\":\"string\",\"description\":\"What to tell it.\"}}," +
+                "\"required\":[\"subagent_id\",\"message\"]}",
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
+            name = "close_agent",
+            displayName = "Closing a delegated step",
+            description = "Close one delegated step and anything it started, so it will not run. " +
+                "A step already running finishes first.",
+            schema = OBJ + ",\"properties\":{" +
+                "\"subagent_id\":{\"type\":\"string\",\"description\":\"The step id or its title.\"}}," +
+                "\"required\":[\"subagent_id\"]}",
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
+            name = "resume_agent",
+            displayName = "Resuming a delegated step",
+            description = "Run a delegated step again after it failed or was closed. Refused for " +
+                "a step that already completed or is still working.",
+            schema = OBJ + ",\"properties\":{" +
+                "\"subagent_id\":{\"type\":\"string\",\"description\":\"The step id or its title.\"}}," +
+                "\"required\":[\"subagent_id\"]}",
+            modes = WRITE_MODES,
+        ),
         ToolSpec(
             name = "get_context_remaining",
             displayName = "Checking the context window",

@@ -256,6 +256,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         // G24/G25 (2026-12-21): the bundle installer and the sub-agent listing. This list must stay
         // in sync with the arms below, which is exactly what the boundary scan checks.
         "install_plugin", "list_subagents", "interrupt_subagent",
+        "send_input", "close_agent", "resume_agent",
         "terminal_selection", "vncode_askQuestions", "vncode_get_confirmation",
         "vncode_get_confirmation_with_options",
         "replace_string_in_file", "get_errors", "create_directory", "get_changed_files",
@@ -849,6 +850,9 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "recall_context" -> recallContext(args, context)
                 "list_subagents" -> listSubagents()
                 "interrupt_subagent" -> interruptSubagent(args)
+                "send_input" -> subagentSendInput(args)
+                "close_agent" -> subagentCloseAgent(args)
+                "resume_agent" -> subagentResume(args, context)
                 "stop_subagents" -> stopSubagents(args)
                 "recall_output" -> recallOutput(args, context)
                 "session_log" -> sessionLog(args, context)
@@ -1805,6 +1809,110 @@ You can use multiple tools in sequence. When done, give a final summary.
      * Cooperative, like the batch stop: a step already running finishes, and the answer says that
      * instead of claiming a clean stop.
      */
+    /**
+     * G42 (2026-12-21, owner: "Cover the 4 gaps fully"). Codex's send_input / close_agent /
+     * resume_agent, which act on ONE delegated step after it exists. The rules are in
+     * DelegationControl (pure, tested); these three only find the step and publish the result.
+     */
+    private fun delegationRef(args: org.json.JSONObject): String =
+        args.optString("subagent_id").trim()
+            .ifBlank { args.optString("id").trim() }
+            .ifBlank { args.optString("agent_id").trim() }
+            .ifBlank { args.optString("step").trim() }
+
+    private fun subagentSendInput(args: org.json.JSONObject): String {
+        val ref = delegationRef(args)
+        if (ref.isEmpty()) return "Say which delegated step to message - list_subagents shows the ids."
+        val message = args.optString("message").trim().ifBlank { args.optString("input").trim() }
+        val board = com.codespace.ide.agent.subagents.DelegationState.current()
+            ?: return "No delegated work is here to message. Nothing has been delegated in this task."
+        return when (val r = com.codespace.ide.agent.subagents.DelegationControl.sendInput(
+            board, ref, message, System.currentTimeMillis(),
+        )) {
+            is com.codespace.ide.agent.subagents.DelegationControl.Result.Refused -> r.reason
+            is com.codespace.ide.agent.subagents.DelegationControl.Result.Ok -> {
+                com.codespace.ide.agent.subagents.DelegationState.publish(r.board)
+                val task = com.codespace.ide.agent.subagents.DelegationControl.find(r.board, ref)
+                val schema = task?.tool?.let { com.codespace.ide.chat.panel.ToolRegistry.spec(it)?.schema }
+                if (task != null && !SteeringArgs.canCarry(schema)) {
+                    r.message + " Note: that step's tool takes no free-text instruction, so the " +
+                        "message is recorded but will not change what it runs."
+                } else {
+                    r.message
+                }
+            }
+        }
+    }
+
+    private fun subagentCloseAgent(args: org.json.JSONObject): String {
+        val ref = delegationRef(args)
+        if (ref.isEmpty()) return "Say which delegated step to close - list_subagents shows the ids."
+        val board = com.codespace.ide.agent.subagents.DelegationState.current()
+            ?: return "No delegated work is here to close. Nothing has been delegated in this task."
+        return when (val r = com.codespace.ide.agent.subagents.DelegationControl.closeAgent(
+            board, ref, System.currentTimeMillis(),
+        )) {
+            is com.codespace.ide.agent.subagents.DelegationControl.Result.Refused -> r.reason
+            is com.codespace.ide.agent.subagents.DelegationControl.Result.Ok -> {
+                // A hard close also asks the running step to stop, so it cannot be reported complete.
+                com.codespace.ide.agent.subagents.DelegationControl.find(r.board, ref)?.let {
+                    com.codespace.ide.agent.subagents.DelegationInterrupt.request(it.id, "closed by the owner")
+                }
+                com.codespace.ide.agent.subagents.DelegationState.publish(r.board)
+                r.message
+            }
+        }
+    }
+
+    private suspend fun subagentResume(args: org.json.JSONObject, context: Context): String {
+        val ref = delegationRef(args)
+        if (ref.isEmpty()) return "Say which delegated step to resume - list_subagents shows the ids."
+        val board = com.codespace.ide.agent.subagents.DelegationState.current()
+            ?: return "No delegated work is here to resume. Nothing has been delegated in this task."
+        val r = com.codespace.ide.agent.subagents.DelegationControl.resumeAgent(
+            board, ref, System.currentTimeMillis(),
+        )
+        if (r is com.codespace.ide.agent.subagents.DelegationControl.Result.Refused) return r.reason
+        r as com.codespace.ide.agent.subagents.DelegationControl.Result.Ok
+        com.codespace.ide.agent.subagents.DelegationState.publish(r.board)
+        val task = com.codespace.ide.agent.subagents.DelegationControl.find(r.board, ref)
+            ?: return r.message
+        if (com.codespace.ide.agent.subagents.DelegationState.running()) {
+            return r.message + " It is back in the queue and runs in the current batch."
+        }
+        if (task.tool.isBlank()) return r.message + " It names no tool, so there is nothing to run."
+        val spec = com.codespace.ide.chat.panel.ToolRegistry.spec(task.tool)
+            ?: return r.message + " '" + task.tool + "' is not a tool here."
+        val meta = com.codespace.ide.chat.panel.ToolMetaIndex.metaFor(spec)
+        val autoOk = ChatPermissionStore.isAutoApproved(context, task.tool)
+        if (meta.destructive && !autoOk) {
+            return r.message + " It changes the project and needs your approval; a subagent does " +
+                "not ask on your behalf, so nothing ran."
+        }
+        val started = com.codespace.ide.agent.subagents.DelegationScheduler.start(
+            r.board, task.id, System.currentTimeMillis(),
+        )
+        com.codespace.ide.agent.subagents.DelegationState.publish(started)
+        val output = runCatching {
+            executeTool(task.tool, SteeringArgs.apply(task.args, spec.schema, task.input), context)
+        }.getOrElse { "task failed: " + (it.message ?: "no message") }
+        val ok = !com.codespace.ide.agent.runtime.ToolFailureProbe.looksFailed(output)
+        val done = if (ok) {
+            com.codespace.ide.agent.subagents.DelegationScheduler.complete(
+                started, task.id, output.take(400), true, System.currentTimeMillis(),
+            )
+        } else {
+            com.codespace.ide.agent.subagents.DelegationScheduler.fail(
+                started, task.id,
+                (FailureTriage.explain(output) ?: "the step did not succeed") + " " + output.take(300),
+                System.currentTimeMillis(),
+            )
+        }
+        com.codespace.ide.agent.subagents.DelegationState.publish(done)
+        return r.message + (if (ok) " Ran again and succeeded: " else " Ran again and failed: ") +
+            output.take(600)
+    }
+
     private fun interruptSubagent(args: org.json.JSONObject): String {
         val id = args.optString("id").trim()
         if (id.isEmpty()) return "Give the step id that list_subagents shows."
@@ -2222,7 +2330,12 @@ You can use multiple tools in sequence. When done, give a final summary.
                         "Refused: " + task.tool + " changes the project and needs the owner's " +
                             "approval; a subagent does not ask on the owner's behalf."
                     } else {
-                        executeTool(task.tool, org.json.JSONObject(task.args), context)
+                        // G42: a send_input message is delivered here, before the step starts.
+                        executeTool(
+                            task.tool,
+                            SteeringArgs.apply(task.args, spec.schema, task.input),
+                            context,
+                        )
                     }
                 }
             },

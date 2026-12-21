@@ -92,6 +92,11 @@ internal object DelegationScheduler {
         /** The work this task stands for. Blank on a task created before the runtime existed. */
         val tool: String = "",
         val args: String = "",
+        /**
+         * G42: a message from send_input. Delivered before the step starts, or on a resume when the
+         * step was already running - our steps are one tool call, so there is no mid-turn to reach.
+         */
+        val input: String = "",
         val enqueuedAt: Long = 0L,
         val startedAt: Long? = null,
         val endedAt: Long? = null,
