@@ -484,6 +484,15 @@ internal fun ConnectorStatusRow(
                 fontSize = 11.sp,
                 color = if (status.connected) Color(0xFF98C379) else Color(0xFF888888),
             )
+            // G23: the listing line. Codex's directory shows a category and a description per app;
+            // without it this sheet was twenty names and a status dot.
+            if (status.description.isNotBlank()) {
+                Text(
+                    (if (status.category.isBlank()) "" else status.category + "  \u00b7  ") + status.description,
+                    fontSize = 10.sp,
+                    color = Color(0xFF9AA0A6),
+                )
+            }
             // G21: the per-connector approval, one tap to change. Asking stays the default; this is
             // the only place it changes, and it only ever applies to this one connector.
             Text(

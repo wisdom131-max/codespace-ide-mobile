@@ -802,6 +802,18 @@ internal object ToolRegistry {
             modes = setOf(ChatMode.EDIT, ChatMode.AGENT),
         ),
         ToolSpec(
+            // G25 (2026-12-21, owner): Codex's list_agents. Read-only, so it can be asked at any
+            // moment without touching the work it describes.
+            name = "list_subagents",
+            displayName = "Listing sub-agents",
+            description = "What the delegated work is doing right now: every task with its state, " +
+                "role, tool and whether it writes, plus how long the batch has been running. Use it " +
+                "when the user asks how the sub-agents are getting on, instead of guessing. Says so " +
+                "plainly when nothing was delegated.",
+            schema = OBJ + ",\"properties\":{}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
             name = "stop_subagents",
             displayName = "Stopping sub-agents",
             description = "Stop the running delegated batch. A step in flight finishes; no further " +
@@ -1165,6 +1177,22 @@ internal object ToolRegistry {
                 "\"headers\":{\"type\":\"object\",\"description\":\"HTTP headers for a hosted " +
                 "server, name to value\"}},\"required\":[\"name\",\"command\"]}",
             // A write, so Ask stays read-only. It still asks for approval through the mcp_ gate.
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
+            // G24 (2026-12-21, owner): the hand-imported bundle. One plugin.json installs a set of
+            // MCP servers and skills at once, through the paths that already validate each one.
+            name = "install_plugin",
+            displayName = "Installing a plugin bundle",
+            description = "Install a plugin bundle the user pasted: one JSON object with a name " +
+                "and optionally mcpServers (each a command or an http/https url, with optional env " +
+                "and headers) and skills (each a name, a description and a body). Use this instead " +
+                "of adding servers one at a time when the user hands over a bundle. Every server " +
+                "still asks for trust, secrets still go to encrypted storage, and the result says " +
+                "exactly what was added and what was refused.",
+            schema = OBJ + ",\"properties\":{\"bundle\":{\"type\":\"object\"," +
+                "\"description\":\"The plugin.json contents as an object\"}}," +
+                "\"required\":[\"bundle\"]}",
             modes = WRITE_MODES,
         ),
         ToolSpec(

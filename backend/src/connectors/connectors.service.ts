@@ -68,6 +68,9 @@ export class ConnectorsService {
       configured: c.authType === 'pat' ? true : !!(c.clientIdEnv && process.env[c.clientIdEnv]),
       scope: byService.get(c.id)?.scope ?? null,
       authType: c.authType,
+      // G23: the listing fields, so the sheet can read like a directory instead of a list.
+      description: c.description,
+      category: c.category,
       tokenHelpUrl: c.tokenHelpUrl ?? null,
       tokenHint: c.tokenHint ?? null,
     }));

@@ -57,6 +57,18 @@ internal object ToolMetaIndex {
             listOf("mcp", "install", "add", "server", "connector", "setup"),
             destructive = true,
         ),
+        // G24/G25 (2026-12-21): the bundle installer and the sub-agent listing. Tight keyword sets
+        // on purpose: a broad one made install_plugin rank for an ordinary "compare these" task,
+        // which ToolRelevanceTest caught before it shipped.
+        "install_plugin" to ToolMeta(
+            ToolCategory.MCP,
+            listOf("plugin", "bundle", "plugin.json", "import"),
+            destructive = true,
+        ),
+        "list_subagents" to ToolMeta(
+            ToolCategory.MCP,
+            listOf("subagent", "sub-agent", "delegated", "delegation", "agents"),
+        ),
         "mcp_list_servers" to ToolMeta(
             ToolCategory.MCP,
             listOf("mcp", "servers", "list", "installed", "connectors"),

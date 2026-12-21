@@ -49,6 +49,13 @@ fun CopyIconRow(
     text: String,
     modifier: Modifier = Modifier,
     alignEnd: Boolean = true,
+    /**
+     * 2026-12-21 (owner): "the thumbs up and down glyphs show up for messages I send, it is not
+     * supposed to be, it is only supposed to be for replies the copilot made." Copy stays on both
+     * sides, because copying either side is one learned gesture; rating is the copilot's alone, so
+     * the caller that draws an owner's own message passes false and no thumb is drawn at all.
+     */
+    rate: Boolean = true,
 ) {
     val c = ChatTokens.LocalChatColors.current
     val clipboard = LocalClipboardManager.current
@@ -86,6 +93,7 @@ fun CopyIconRow(
             )
         }
         // 2026-12-15 (owner): the rating glyphs sit beside Copy, same size, no extra chrome.
-        ThumbsRow(text)
+        // 2026-12-21: and only on the copilot's replies, never on the owner's own message.
+        if (rate) ThumbsRow(text)
     }
 }

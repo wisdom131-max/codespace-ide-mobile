@@ -271,6 +271,8 @@ internal object RuntimeBridge {
             }
             val wave = DelegationScheduler.wave(current)
             if (wave.isEmpty()) break
+            // G25: publish the live board so `list_subagents` can answer while the batch runs.
+            com.codespace.ide.agent.subagents.DelegationState.publish(current, now())
             val steps = wave.map { task ->
                 Orchestrator.Step(
                     id = task.id,
@@ -329,6 +331,9 @@ internal object RuntimeBridge {
         return Delegated(current, results, refusals)
         } finally {
             // However the batch ends - finished, stopped, or thrown - a later batch must start clean.
+            // G25: the last board stays readable until the batch truly ends, then it is cleared so
+            // a later task is never told about work that is not its own.
+            com.codespace.ide.agent.subagents.DelegationState.clear()
             com.codespace.ide.agent.subagents.DelegationCancel.end()
         }
     }

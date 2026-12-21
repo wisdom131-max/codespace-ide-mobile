@@ -253,6 +253,9 @@ You can use multiple tools in sequence. When done, give a final summary.
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
+        // G24/G25 (2026-12-21): the bundle installer and the sub-agent listing. This list must stay
+        // in sync with the arms below, which is exactly what the boundary scan checks.
+        "install_plugin", "list_subagents",
         "terminal_selection", "vncode_askQuestions", "vncode_get_confirmation",
         "vncode_get_confirmation_with_options",
         "replace_string_in_file", "get_errors", "create_directory", "get_changed_files",
@@ -843,12 +846,14 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // past the scope read_memory would show.
                 "search_history" -> historySearch(args, context)
                 "recall_context" -> recallContext(args, context)
+                "list_subagents" -> listSubagents()
                 "stop_subagents" -> stopSubagents(args)
                 "recall_output" -> recallOutput(args, context)
                 "session_log" -> sessionLog(args, context)
                 "mcp_read_resource" -> com.codespace.ide.agent.McpClientManager.readResource(
                     context, args.optString("server"), args.optString("uri"),
                 )
+                "install_plugin" -> installPlugin(args, context)
                 "mcp_add_server" -> addMcpServer(args, context)
                 "mcp_list_servers" -> listMcpServers(context)
                 "mcp_remove_server" -> removeMcpServer(args, context)
@@ -1776,6 +1781,21 @@ You can use multiple tools in sequence. When done, give a final summary.
             root, projectId, session, args.optInt("page", 1),
         ) ?: "No saved session named \"" + session + "\" in this project."
     }
+
+    /** G24: one bundle, installed through the paths that already validate each part. */
+    private fun installPlugin(args: org.json.JSONObject, context: Context): String {
+        val obj = args.optJSONObject("bundle") ?: args.optJSONObject("plugin")
+        if (obj == null) return "No bundle given: pass the plugin.json contents as \"bundle\"."
+        return try {
+            PluginBundle.install(context, PluginBundle.parse(obj.toString()))
+        } catch (e: PluginBundle.Invalid) {
+            "That bundle was not installed: " + e.message + "."
+        }
+    }
+
+    /** G25: Codex's list_agents, over the board the executor publishes. */
+    private fun listSubagents(): String =
+        com.codespace.ide.agent.subagents.DelegationState.render()
 
     private fun stopSubagents(args: org.json.JSONObject): String {
         val why = args.optString("reason").trim().ifBlank { "the user asked to stop" }

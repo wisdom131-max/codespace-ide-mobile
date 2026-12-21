@@ -149,7 +149,8 @@ fun UserBubble(text: String, modifier: Modifier = Modifier) {
         }
         // Same glyph as a finished reply, so copying either side of the conversation is one
         // learned gesture rather than two. It copies the real text, never the mask.
-        CopyIconRow(text)
+        // 2026-12-21 (owner): this is the OWNER'S OWN message, so it gets Copy and no rating.
+        CopyIconRow(text, rate = false)
     }
 }
 

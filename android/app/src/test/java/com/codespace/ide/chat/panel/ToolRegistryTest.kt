@@ -33,6 +33,9 @@ class ToolRegistryTest {
         // 2026-12-18: listing configured MCP servers reads state and changes nothing, so Ask may
         // do it. Installing and removing are writes and stay in EDIT and AGENT.
         "mcp_list_servers",
+        // G25 (2026-12-21): asking what the delegated work is doing changes nothing, so Ask may do
+        // it too. Starting and stopping delegation stay in EDIT and AGENT.
+        "list_subagents",
         // 2026-12-18: reading what a terminal shows is read-only, so Ask may do it. Typing into a
         // live shell is a write and stays in EDIT and AGENT.
         "terminal_output",
@@ -94,10 +97,11 @@ class ToolRegistryTest {
         // archived copies and the exact tool specs are in vn-code-archive/browser-removed-2026-12-19.
         // 150 on 2026-12-19 (Wave 3): terminal_focus and terminal_rename, so the copilot can select
         // the terminal it is running in and name it something the owner recognises.
-        assertEquals("every registered tool is listed exactly once", 151, ToolRegistry.names().size)
+        // G24/G25 (2026-12-21): install_plugin and list_subagents, so 153.
+        assertEquals("every registered tool is listed exactly once", 153, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 151, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 153, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -383,6 +387,9 @@ class ToolRegistryTest {
             // 2026-12-18: the MCP management surface. Installing takes a name and the command that
             // starts the server; listing takes nothing; removing takes the name it must match.
             "mcp_add_server" to (listOf("name", "command") to emptyList<String>()),
+            // G24/G25 (2026-12-21): the bundle takes one object; the sub-agent listing takes nothing.
+            "install_plugin" to (listOf("bundle") to emptyList<String>()),
+            "list_subagents" to (emptyList<String>() to emptyList<String>()),
             "mcp_list_servers" to (emptyList<String>() to emptyList<String>()),
             "mcp_remove_server" to (listOf("name") to emptyList<String>()),
             // 2026-12-18: the terminal pair. Both address a terminal by id and default to the

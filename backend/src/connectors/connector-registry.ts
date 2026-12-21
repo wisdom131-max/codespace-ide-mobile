@@ -6,6 +6,14 @@ export interface ConnectorDef {
    * 'pat' — user pastes a personal API token; no OAuth app, no env vars needed.
    */
   authType: 'oauth' | 'pat';
+  /**
+   * G23 (2026-12-21): Codex's AppInfo carries a category, a developer, a website and a one-line
+   * description, so its directory reads like a catalog rather than a list of names
+   * (codex-rs/connectors/src/app_info.rs). These two are the part of that listing that is ours to
+   * fill honestly: what the connector does, and the shelf it belongs on.
+   */
+  description: string;
+  category: string;
   authUrl?: string;   // oauth only
   tokenUrl?: string;  // oauth only
   revokeUrl?: string; // oauth only
@@ -38,7 +46,8 @@ export interface ConnectorDef {
  */
 export const CONNECTORS: Record<string, ConnectorDef> = {
   gmail: {
-    id: 'gmail', authType: 'oauth', name: 'Gmail',
+    id: 'gmail',
+    description: 'Read, search, send and label mail.', category: 'Communication', authType: 'oauth', name: 'Gmail',
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
     revokeUrl: 'https://oauth2.googleapis.com/revoke',
@@ -49,7 +58,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     extraAuthParams: { access_type: 'offline', prompt: 'consent' },
   },
   gcalendar: {
-    id: 'gcalendar', authType: 'oauth', name: 'Google Calendar',
+    id: 'gcalendar',
+    description: 'Read and create events and calendars.', category: 'Productivity', authType: 'oauth', name: 'Google Calendar',
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
     revokeUrl: 'https://oauth2.googleapis.com/revoke',
@@ -60,7 +70,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     extraAuthParams: { access_type: 'offline', prompt: 'consent' },
   },
   gdrive: {
-    id: 'gdrive', authType: 'oauth', name: 'Google Drive',
+    id: 'gdrive',
+    description: 'List, search, download and upload files.', category: 'Files', authType: 'oauth', name: 'Google Drive',
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
     revokeUrl: 'https://oauth2.googleapis.com/revoke',
@@ -71,7 +82,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     extraAuthParams: { access_type: 'offline', prompt: 'consent' },
   },
   slack: {
-    id: 'slack', name: 'Slack', authType: 'oauth',
+    id: 'slack',
+    description: 'Post messages, read channels and manage a workspace bot.', category: 'Communication', name: 'Slack', authType: 'oauth',
     authUrl: 'https://slack.com/oauth/v2/authorize',
     tokenUrl: 'https://slack.com/api/oauth.v2.access',
     // 2026-12-16 (owner request: "no limits, make it whole"): the full bot scope set —
@@ -92,7 +104,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     clientSecretEnv: 'SLACK_CLIENT_SECRET',
   },
   github: {
-    id: 'github', name: 'GitHub', authType: 'oauth',
+    id: 'github',
+    description: 'Repos, issues, pull requests, releases and Actions.', category: 'Developer tools', name: 'GitHub', authType: 'oauth',
     authUrl: 'https://github.com/login/oauth/authorize',
     tokenUrl: 'https://github.com/login/oauth/access_token',
     // GitHub classic OAuth Apps have no revoke-by-POST endpoint like Google/Slack — revoking
@@ -111,45 +124,52 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   // user brings their own token; it is encrypted at rest like OAuth tokens.
   // All seven use 'Authorization: Bearer <token>' so proxyCall works unchanged.
   sentry: {
-    id: 'sentry', name: 'Sentry', authType: 'pat',
+    id: 'sentry',
+    description: 'Read issues, events and release health.', category: 'Monitoring', name: 'Sentry', authType: 'pat',
     apiBase: 'https://sentry.io/api/0',
     tokenHelpUrl: 'https://sentry.io/settings/account/api/auth-tokens/',
     tokenHint: 'sntrys_… (create with read scope)',
   },
   vercel: {
-    id: 'vercel', name: 'Vercel', authType: 'pat',
+    id: 'vercel',
+    description: 'Deployments, projects, domains and environment variables.', category: 'Deployment', name: 'Vercel', authType: 'pat',
     apiBase: 'https://api.vercel.com',
     tokenHelpUrl: 'https://vercel.com/account/tokens',
     tokenHint: 'personal access token',
   },
   cloudflare: {
-    id: 'cloudflare', name: 'Cloudflare', authType: 'pat',
+    id: 'cloudflare',
+    description: 'Zones, DNS records, Workers and cache.', category: 'Infrastructure', name: 'Cloudflare', authType: 'pat',
     apiBase: 'https://api.cloudflare.com/client/v4',
     tokenHelpUrl: 'https://dash.cloudflare.com/profile/api-tokens',
     tokenHint: 'API token (scoped, not the Global Key)',
   },
   posthog: {
-    id: 'posthog', name: 'PostHog', authType: 'pat',
+    id: 'posthog',
+    description: 'Events, insights, persons and feature flags.', category: 'Analytics', name: 'PostHog', authType: 'pat',
     // PostHog is regional; us is the default base — EU users pass full URLs in calls.
     apiBase: 'https://us.posthog.com',
     tokenHelpUrl: 'https://us.posthog.com/settings/personal-api-keys',
     tokenHint: 'phx_… personal API key',
   },
   stripe: {
-    id: 'stripe', name: 'Stripe', authType: 'pat',
+    id: 'stripe',
+    description: 'Customers, payments, invoices and products.', category: 'Payments', name: 'Stripe', authType: 'pat',
     apiBase: 'https://api.stripe.com',
     tokenHelpUrl: 'https://dashboard.stripe.com/apikeys',
     tokenHint: 'sk_test_… / sk_live_… restricted key',
   },
   railway: {
-    id: 'railway', name: 'Railway', authType: 'pat',
+    id: 'railway',
+    description: 'Projects, services, deployments and variables.', category: 'Deployment', name: 'Railway', authType: 'pat',
     // Railway's API is GraphQL: POST { "query": "..." } to /graphql.
     apiBase: 'https://backboard.railway.com',
     tokenHelpUrl: 'https://railway.com/account/tokens',
     tokenHint: 'personal access token',
   },
   render: {
-    id: 'render', name: 'Render', authType: 'pat',
+    id: 'render',
+    description: 'Services, deploys, logs and environment groups.', category: 'Deployment', name: 'Render', authType: 'pat',
     apiBase: 'https://api.render.com',
     tokenHelpUrl: 'https://dashboard.render.com/settings/api-keys',
     tokenHint: 'API key (rnd_…)',
@@ -160,7 +180,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   // https://codespace-ide-backend.onrender.com/api/v1/connectors/callback
   // Rows stay "Not set up yet" until the client id/secret env vars are set.
   gitlab: {
-    id: 'gitlab', name: 'GitLab', authType: 'oauth',
+    id: 'gitlab',
+    description: 'Projects, merge requests, pipelines and issues.', category: 'Developer tools', name: 'GitLab', authType: 'oauth',
     authUrl: 'https://gitlab.com/oauth/authorize',
     tokenUrl: 'https://gitlab.com/oauth/token',
     revokeUrl: 'https://gitlab.com/oauth/revoke',
@@ -170,7 +191,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     clientSecretEnv: 'GITLAB_OAUTH_CLIENT_SECRET',
   },
   notion: {
-    id: 'notion', name: 'Notion', authType: 'oauth',
+    id: 'notion',
+    description: 'Search pages, read and write databases and blocks.', category: 'Productivity', name: 'Notion', authType: 'oauth',
     // Notion uses no scope param (integration capabilities are set in the
     // Notion console) and a NONSTANDARD exchange: Basic-auth header + JSON body.
     authUrl: 'https://api.notion.com/v1/oauth/authorize',
@@ -182,7 +204,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     tokenExchange: 'notion',
   },
   figma: {
-    id: 'figma', name: 'Figma', authType: 'oauth',
+    id: 'figma',
+    description: 'Read files, comments and exported assets.', category: 'Design', name: 'Figma', authType: 'oauth',
     authUrl: 'https://www.figma.com/oauth',
     // 2026-12-16: www.figma.com/api/oauth/token returns "Not Found" for every request, so the
     // code exchange could never succeed even after consent. The real endpoint is on the API host.
@@ -198,7 +221,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     clientSecretEnv: 'FIGMA_OAUTH_CLIENT_SECRET',
   },
   linear: {
-    id: 'linear', name: 'Linear', authType: 'oauth',
+    id: 'linear',
+    description: 'Issues, projects, cycles and teams.', category: 'Project management', name: 'Linear', authType: 'oauth',
     authUrl: 'https://linear.app/oauth/authorize',
     tokenUrl: 'https://api.linear.app/oauth/token',
     // 2026-12-16: Linear has only six scopes: read, write, issues:create, comments:create,
@@ -212,7 +236,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     clientSecretEnv: 'LINEAR_OAUTH_CLIENT_SECRET',
   },
   jira: {
-    id: 'jira', name: 'Jira', authType: 'oauth',
+    id: 'jira',
+    description: 'Issues, sprints, boards and comments.', category: 'Project management', name: 'Jira', authType: 'oauth',
     // Atlassian 3LO: audience param required on authorize; Bearer works for calls.
     authUrl: 'https://auth.atlassian.com/authorize',
     tokenUrl: 'https://auth.atlassian.com/oauth/token',
@@ -224,7 +249,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     extraAuthParams: { audience: 'api.atlassian.com', prompt: 'consent' },
   },
   discord: {
-    id: 'discord', name: 'Discord', authType: 'oauth',
+    id: 'discord',
+    description: 'Send messages, read channels and manage a bot.', category: 'Communication', name: 'Discord', authType: 'oauth',
     authUrl: 'https://discord.com/oauth2/authorize',
     tokenUrl: 'https://discord.com/api/oauth2/token',
     revokeUrl: 'https://discord.com/api/oauth2/token/revoke',
@@ -235,7 +261,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     extraAuthParams: { prompt: 'consent' }, // refresh tokens need re-consent on Discord
   },
   canva: {
-    id: 'canva', name: 'Canva', authType: 'oauth',
+    id: 'canva',
+    description: 'Read designs and export them as files.', category: 'Design', name: 'Canva', authType: 'oauth',
     // 2026-12-16: the Connect API lives under /rest/v1, not /api/v1, and its token endpoint
     // takes a FORM body. Probed directly against Canva:
     //   POST /api/v1/oauth/token  -> 404 endpoint_not_found
@@ -264,7 +291,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     tokenExchange: 'form',
   },
   huggingface: {
-    id: 'huggingface', name: 'Hugging Face', authType: 'oauth',
+    id: 'huggingface',
+    description: 'Models, datasets and Spaces metadata.', category: 'AI', name: 'Hugging Face', authType: 'oauth',
     authUrl: 'https://huggingface.co/oauth/authorize',
     tokenUrl: 'https://huggingface.co/oauth/token',
     revokeUrl: 'https://huggingface.co/oauth/revoke',

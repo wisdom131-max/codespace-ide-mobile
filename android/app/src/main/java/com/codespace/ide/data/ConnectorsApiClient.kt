@@ -52,6 +52,9 @@ object ConnectorsApiClient {
         val authType: String = "oauth",
         val tokenHelpUrl: String? = null,
         val tokenHint: String? = null,
+        /** G23: what it does and its shelf, the two listing fields Codex's AppInfo carries. */
+        val description: String = "",
+        val category: String = "",
     )
 
     /**
@@ -167,6 +170,8 @@ object ConnectorsApiClient {
                     connected = o.optBoolean("connected", false),
                     configured = o.optBoolean("configured", false),
                     scope = if (o.isNull("scope")) null else o.optString("scope"),
+                    description = o.optString("description"),
+                    category = o.optString("category"),
                     authType = o.optString("authType", "oauth"),
                     tokenHelpUrl = if (o.isNull("tokenHelpUrl")) null else o.optString("tokenHelpUrl"),
                     tokenHint = if (o.isNull("tokenHint")) null else o.optString("tokenHint"),
