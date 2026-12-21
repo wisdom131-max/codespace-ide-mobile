@@ -28,6 +28,8 @@ object CommandReport {
             if (out.isBlank()) head else head + "\nOutput so far:\n" + out
         }
         r.exitCode == 0 -> r.stdout.trim().ifBlank { "(command completed, no output)" }
-        else -> "Exit code " + r.exitCode + "\n" + r.stdout.trim()
+        // G26: the number, then what it means. "Exit code 137" alone reads like a program that
+        // chose to exit 137, so the model retries the command that was actually killed.
+        else -> CommandOutcome.exitLine(r.exitCode!!) + "\n" + r.stdout.trim()
     }
 }

@@ -802,6 +802,21 @@ internal object ToolRegistry {
             modes = setOf(ChatMode.EDIT, ChatMode.AGENT),
         ),
         ToolSpec(
+            // G27 (2026-12-21): Codex's interrupt_agent. Stops ONE delegated step and leaves the
+            // rest of the batch running, instead of the all-or-nothing stop_subagents.
+            name = "interrupt_subagent",
+            displayName = "Interrupting one sub-agent",
+            description = "Stop one delegated step and leave the others running. Give the step id " +
+                "that list_subagents shows. A step that has not started never runs; a step already " +
+                "running finishes, and the result says so rather than pretending it stopped. Use " +
+                "stop_subagents to stop the whole batch. Always asks for approval.",
+            schema = OBJ + ",\"properties\":{\"id\":{\"type\":\"string\"," +
+                "\"description\":\"The delegated step id from list_subagents\"}," +
+                "\"reason\":{\"type\":\"string\",\"description\":\"Why it should stop\"}}," +
+                "\"required\":[\"id\"]}",
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
             // G25 (2026-12-21, owner): Codex's list_agents. Read-only, so it can be asked at any
             // moment without touching the work it describes.
             name = "list_subagents",

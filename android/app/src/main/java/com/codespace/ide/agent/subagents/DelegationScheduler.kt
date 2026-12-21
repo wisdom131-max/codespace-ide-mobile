@@ -336,6 +336,23 @@ internal object DelegationScheduler {
     }
 
     /** Cancellation is inherited: nothing queued or running survives it. */
+    /**
+     * G27: cancel ONE task and leave its siblings alone.
+     *
+     * [cancel] is the batch stop: it closes every open task and marks the board cancelled. An
+     * interrupt is narrower, so it must not go through it, or interrupting one step would silently
+     * kill the other four. A task that already ended is left exactly as it ended.
+     */
+    fun cancelOne(board: Board, id: String, reason: String, now: Long): Board = board.copy(
+        tasks = board.tasks.map {
+            if (it.id == id && it.isOpen) {
+                it.copy(state = State.CANCELLED, note = reason.trim(), endedAt = now)
+            } else {
+                it
+            }
+        },
+    )
+
     fun cancel(board: Board, reason: String, now: Long): Board = board.copy(
         tasks = board.tasks.map {
             if (it.isOpen) {

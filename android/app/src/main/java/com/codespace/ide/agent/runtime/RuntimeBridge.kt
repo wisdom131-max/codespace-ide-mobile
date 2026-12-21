@@ -269,6 +269,18 @@ internal object RuntimeBridge {
                 )
                 break
             }
+            // G27: a task the owner interrupted must not start. Cancel it here, before the wave
+            // picks it, so the batch keeps its other steps instead of losing all of them.
+            for (task in current.tasks.filter { it.state == DelegationScheduler.State.QUEUED }) {
+                if (com.codespace.ide.agent.subagents.DelegationInterrupt.isInterrupted(task.id)) {
+                    current = DelegationScheduler.cancelOne(
+                        current,
+                        task.id,
+                        task.id + ": " + com.codespace.ide.agent.subagents.DelegationInterrupt.reasonFor(task.id),
+                        now(),
+                    )
+                }
+            }
             val wave = DelegationScheduler.wave(current)
             if (wave.isEmpty()) break
             // G25: publish the live board so `list_subagents` can answer while the batch runs.
@@ -290,7 +302,9 @@ internal object RuntimeBridge {
                     current = DelegationScheduler.start(current, task.id, now())
                     val output = runCatching { execute(task) }
                         .getOrElse { "task failed: " + (it.message ?: "no message") }
-                    val ok = !ToolFailureProbe.looksFailed(output)
+                    val wasInterrupted =
+                        com.codespace.ide.agent.subagents.DelegationInterrupt.isInterrupted(task.id)
+                    val ok = !ToolFailureProbe.looksFailed(output) && !wasInterrupted
                     current = if (ok) {
                         DelegationScheduler.complete(
                             board = current,
@@ -300,7 +314,16 @@ internal object RuntimeBridge {
                             now = now(),
                         )
                     } else {
-                        DelegationScheduler.fail(current, task.id, output.take(400), now())
+                        // G26: Codex reports a failed child as AgentStatus::Errored(message), a
+                        // sentence the parent can act on, never the child's raw output. So the reason
+                        // carried here is the failure class plus the head of what it printed.
+                        val reason = (com.codespace.ide.agent.FailureTriage.explain(output)
+                            ?: "the step did not succeed") + " " + output.take(300)
+                        val failReason = if (wasInterrupted) {
+                            task.id + ": " + com.codespace.ide.agent.subagents.DelegationInterrupt
+                                .reasonFor(task.id) + " (the step was already running, so it finished)"
+                        } else reason
+                        DelegationScheduler.fail(current, task.id, failReason, now())
                     }
                     results[task.id] = output
                     ReflectionState.recordTool("subagent:" + task.roleId, output)
@@ -335,6 +358,7 @@ internal object RuntimeBridge {
             // a later task is never told about work that is not its own.
             com.codespace.ide.agent.subagents.DelegationState.clear()
             com.codespace.ide.agent.subagents.DelegationCancel.end()
+            com.codespace.ide.agent.subagents.DelegationInterrupt.clear()
         }
     }
 

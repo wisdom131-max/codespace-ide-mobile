@@ -30,6 +30,17 @@ internal object FailureTriage {
     fun classify(output: String, exitCode: Int): Verdict {
         val t = output.lowercase()
         fun has(vararg needles: String) = needles.any { t.contains(it) }
+        // G26: a signal death is named by the CODE alone when nothing in the output says so.
+        // Codex turns one into SandboxErr::Signal(n) for exactly this reason: 137 is not a failure
+        // the program chose, so the next step is not "run it again".
+        val killed = com.codespace.ide.terminal.CommandOutcome.meaning(exitCode)
+            ?.takeIf { com.codespace.ide.terminal.CommandOutcome.wasKilled(exitCode) }
+        if (killed != null) {
+            return Verdict(Kind.KILLED, "the process was killed ($killed)",
+                "Do not restart it the same way. If it was out of memory, reduce what it holds at " +
+                    "once (fewer files, a smaller batch); if the app stopped it, the work needs to be " +
+                    "smaller or quieter so it finishes before the stop.")
+        }
         return when {
             has("command not found", "not recognized as an internal or external", ": not found", "executable file not found") ->
                 Verdict(Kind.MISSING_TOOL, "the tool is not installed",
@@ -110,7 +121,11 @@ internal object FailureTriage {
         for (line in renderedResult.lineSequence()) {
             val s = line.trim()
             if (!s.startsWith("Exit code", ignoreCase = true)) continue
-            val n = s.substringAfterLast(' ').trim().toIntOrNull()
+            // G26: the line may now carry a gloss after the number, e.g.
+            // "Exit code 137 (killed by signal 9, SIGKILL)", so read the first integer after
+            // the label instead of assuming the number is the last word.
+            val n = Regex("""Exit code\s+(-?\d+)""", RegexOption.IGNORE_CASE)
+                .find(s)?.groupValues?.get(1)?.toIntOrNull()
             if (n != null) return n
         }
         return null

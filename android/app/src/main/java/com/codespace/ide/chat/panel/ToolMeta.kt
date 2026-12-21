@@ -65,6 +65,11 @@ internal object ToolMetaIndex {
             listOf("plugin", "bundle", "plugin.json", "import"),
             destructive = true,
         ),
+        "interrupt_subagent" to ToolMeta(
+            ToolCategory.MCP,
+            listOf("interrupt", "stop", "cancel", "subagent", "sub-agent"),
+            destructive = true,
+        ),
         "list_subagents" to ToolMeta(
             ToolCategory.MCP,
             listOf("subagent", "sub-agent", "delegated", "delegation", "agents"),

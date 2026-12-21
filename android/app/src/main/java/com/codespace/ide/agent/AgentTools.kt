@@ -255,7 +255,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "get_search_view_results", "github_repo", "view_image", "tool_search",
         // G24/G25 (2026-12-21): the bundle installer and the sub-agent listing. This list must stay
         // in sync with the arms below, which is exactly what the boundary scan checks.
-        "install_plugin", "list_subagents",
+        "install_plugin", "list_subagents", "interrupt_subagent",
         "terminal_selection", "vncode_askQuestions", "vncode_get_confirmation",
         "vncode_get_confirmation_with_options",
         "replace_string_in_file", "get_errors", "create_directory", "get_changed_files",
@@ -847,6 +847,7 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "search_history" -> historySearch(args, context)
                 "recall_context" -> recallContext(args, context)
                 "list_subagents" -> listSubagents()
+                "interrupt_subagent" -> interruptSubagent(args)
                 "stop_subagents" -> stopSubagents(args)
                 "recall_output" -> recallOutput(args, context)
                 "session_log" -> sessionLog(args, context)
@@ -1305,8 +1306,11 @@ You can use multiple tools in sequence. When done, give a final summary.
             r.exitCode != null && !r.validated ->
                 "terminal " + r.terminalId + ": the shell reported exit code " + r.exitCode +
                     ", but the mark was not validated, so treat the code as unconfirmed"
+            // G26: the same gloss the headless result carries, so the two runners cannot
+            // describe the same death differently.
             r.exitCode != null ->
-                "terminal " + r.terminalId + ": exit code " + r.exitCode
+                "terminal " + r.terminalId + ": " +
+                    com.codespace.ide.terminal.CommandOutcome.short(r.exitCode)
             else ->
                 "terminal " + r.terminalId + ": the shell did not report an exit code"
         }
@@ -1794,6 +1798,33 @@ You can use multiple tools in sequence. When done, give a final summary.
     }
 
     /** G25: Codex's list_agents, over the board the executor publishes. */
+    /**
+     * G27: interrupt ONE delegated step (Codex's interrupt_agent).
+     *
+     * Cooperative, like the batch stop: a step already running finishes, and the answer says that
+     * instead of claiming a clean stop.
+     */
+    private fun interruptSubagent(args: org.json.JSONObject): String {
+        val id = args.optString("id").trim()
+        if (id.isEmpty()) return "Give the step id that list_subagents shows."
+        val why = args.optString("reason").trim().ifBlank { "the owner interrupted it" }
+        val board = com.codespace.ide.agent.subagents.DelegationState.current()
+            ?: return "No delegated work is running right now, so there is nothing to interrupt."
+        val task = board.tasks.firstOrNull { it.id == id }
+            ?: return "No delegated step has the id '" + id + "'. Call list_subagents to see the ids."
+        com.codespace.ide.agent.subagents.DelegationInterrupt.request(id, why)
+        return when (task.state) {
+            com.codespace.ide.agent.subagents.DelegationScheduler.State.QUEUED ->
+                "Asked '" + id + "' to stop before it starts. It will not run."
+            com.codespace.ide.agent.subagents.DelegationScheduler.State.RUNNING ->
+                "Asked '" + id + "' to stop. It is already running, so it finishes what it is doing " +
+                    "and is then reported as interrupted, not completed."
+            else ->
+                "'" + id + "' has already ended (" + task.state.name.lowercase() +
+                    "), so nothing was interrupted."
+        }
+    }
+
     private fun listSubagents(): String =
         com.codespace.ide.agent.subagents.DelegationState.render()
 
