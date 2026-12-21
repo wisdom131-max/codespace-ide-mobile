@@ -118,6 +118,13 @@ object ContextMeter {
         return r
     }
 
+    /**
+     * G40 (2026-12-21, owner: "Cover all the gaps"): the last measurement from ANY session, so a tool
+     * can answer "how much context is left" without the tool layer having to know the session key.
+     * Codex exposes this to its model as get_context_remaining; nothing here could ask at all.
+     */
+    fun latestAny(): Report? = latest
+
     /** This session's last measurement, or null when it has not sent anything yet. */
     fun latestFor(sessionId: String?): Report? =
         sessionId?.takeIf { it.isNotBlank() }?.let { bySession[it] }

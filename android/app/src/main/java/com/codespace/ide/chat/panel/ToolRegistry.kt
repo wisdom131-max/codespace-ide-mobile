@@ -527,6 +527,14 @@ internal object ToolRegistry {
             modes = EXEC_MODES,
         ),
         ToolSpec(
+            name = "get_context_remaining",
+            displayName = "Checking the context window",
+            description = "How much of the context window is used and how much is free, from the " +
+                "provider's reported usage. Ask before long work.",
+            schema = OBJ + ",\"properties\":{}}" ,
+            modes = READ_ALL,
+        ),
+        ToolSpec(
             name = "terminal_last_command",
             displayName = "Reading the last command",
             description = "The last command the agent ran and how it ended.",

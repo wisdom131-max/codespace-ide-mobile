@@ -249,7 +249,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "search_workspace_symbols", "read_project_structure",
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
-        "run_notebook_cell", "get_terminal_output", "terminal_last_command", "run_vncode_command",
+        "run_notebook_cell", "get_terminal_output", "get_context_remaining", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -722,6 +722,7 @@ You can use multiple tools in sequence. When done, give a final summary.
                     args.optString("source"), args.optBoolean("clear_outputs", false), context)
                 "run_notebook_cell" -> runNotebookCell(args.getString("path"), args.optInt("index", 0), context)
                 "get_terminal_output" -> terminalOutput(args.optInt("runs", 1))
+                "get_context_remaining" -> contextRemaining()
                 "terminal_last_command" -> terminalLastCommand()
                 // --- tests and tasks: backed by the real test and task subsystems ---
                 "runTests" -> runTestsTool(args.optString("query"), args.optInt("limit", 10), context)
@@ -3558,6 +3559,18 @@ You can use multiple tools in sequence. When done, give a final summary.
             if (!out.isNullOrEmpty()) sb.append(out.take(2000)).append('\n')
         }
         return sb.toString().trim()
+    }
+
+    /**
+     * G40: Codex's get_context_remaining. The measurement already exists for the owner's panel
+     * (ContextMeter); this only lets the MODEL ask for it, which is the whole point of the tool.
+     */
+    private fun contextRemaining(): String {
+        val report = com.codespace.ide.engine.ContextMeter.latestAny()
+        return com.codespace.ide.agent.ContextRemaining.describe(
+            usedTokens = report?.usedTokens,
+            windowTokens = report?.windowTokens,
+        )
     }
 
     private fun terminalLastCommand(): String {

@@ -103,7 +103,12 @@ class ToolDocBudgetTest {
         // researching a server it could install, so the growth buys behaviour rather than prose.
         // 2026-12-19 (owner): raised from 29,000 to 31,000 for the eight browser tools, mapped one
         // per VS Code browser reference name. Measured 30,025 with their descriptions.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 31000)
+        // 2026-12-21 (G40): raised from 31,000 to 31,200 for get_context_remaining, Codex's own tool
+        // for asking how much room is left. The test printed 31,143 after the description was trimmed
+        // (it started at 31,157, and trimming 90 characters of prose only moved the number 14, so the
+        // catalogue measures more than the descriptions), and the PROMPT budget still passes
+        // separately, so a request sees the same set of tools as before.
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 31200)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

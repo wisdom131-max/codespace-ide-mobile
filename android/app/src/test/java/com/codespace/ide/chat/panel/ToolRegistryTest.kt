@@ -29,6 +29,8 @@ class ToolRegistryTest {
         "recall_context",
         "search_conversation",
         "tool_health",
+        // G40: asking how much context is left changes nothing, so every mode may ask.
+        "get_context_remaining",
         "mcp_read_resource",
         // 2026-12-18: listing configured MCP servers reads state and changes nothing, so Ask may
         // do it. Installing and removing are writes and stay in EDIT and AGENT.
@@ -98,10 +100,11 @@ class ToolRegistryTest {
         // 150 on 2026-12-19 (Wave 3): terminal_focus and terminal_rename, so the copilot can select
         // the terminal it is running in and name it something the owner recognises.
         // G24/G25/G27 (2026-12-21): install_plugin, list_subagents and interrupt_subagent, so 154.
-        assertEquals("every registered tool is listed exactly once", 154, ToolRegistry.names().size)
+        // G40 (2026-12-21): get_context_remaining, so 155.
+        assertEquals("every registered tool is listed exactly once", 155, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 154, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 155, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -316,6 +319,8 @@ class ToolRegistryTest {
             "read_notebook_cell_output" to (listOf("path") to listOf("index")),
             "run_notebook_cell" to (listOf("path") to listOf("index")),
             "get_terminal_output" to (emptyList<String>() to listOf("runs")),
+            // G40: takes nothing; it reports what the meter already measured.
+            "get_context_remaining" to (emptyList<String>() to emptyList<String>()),
             "terminal_last_command" to (emptyList<String>() to emptyList<String>()),
             "test_search" to (listOf("query") to emptyList<String>()),
             "test_failure" to (emptyList<String>() to emptyList<String>()),
