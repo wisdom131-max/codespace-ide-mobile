@@ -1645,6 +1645,45 @@ exit 0
      * those two entries, verbatim, with no quoting or mangling (proot takes argv
      * elements, not a shell string — spaces, quotes and unicode pass through).
      */
+    /**
+     * MCP-FIX (2026-12-21, owner: "I saw this error while trying rea on mine so fix the error because I
+     * think it might affect just more than only rea").
+     *
+     * THE BUG. [buildProotArgs] element 0 is the NAME "proot", because the interactive terminal's JNI
+     * path calls execvp(cmdStr, argv) and needs argv[0] to be the program name. A ProcessBuilder
+     * caller must NOT pass it: ProcessBuilder already supplies the executable. `execTyped` drops it.
+     * `McpServerSession.start` did not, so every stdio MCP server was spawned as
+     *   libproot.so "proot" --kill-on-exit ... --rootfs=... /bin/bash -c ...
+     * and proot, whose option parsing stops at the first non-option argument, took "proot" as the
+     * program to run and every real flag as an argument to that program. It then looked for a program
+     * named "proot" with root = / and Android's PATH, and died:
+     *   proot error: 'proot' not found (root = /, cwd = /, $PATH=/product/bin:...)
+     * So no MCP server of any kind could ever start, not only rea.
+     *
+     * This is the one place that decides the shape, so the mistake cannot come back: it drops the
+     * name placeholder when it is there, drops the executable path if a caller already put it there,
+     * and leaves an already-clean array alone.
+     */
+    fun processArgv(prootPath: String, args: Array<String>): Array<String> {
+        val head = args.firstOrNull() ?: return args
+        return if (head == "proot" || head == prootPath) args.drop(1).toTypedArray() else args
+    }
+
+    /**
+     * What is missing before a proot launch can possibly work. Codex reports a server that cannot be
+     * spawned as a spawn failure with the program named (rmcp-client/src/stdio_server_launcher.rs:479
+     * builds the Command and `local_stdio_io::spawn(command)?` returns the io::Error), never as a
+     * shrug from the child. Same idea here: name the absent piece instead of letting proot print a
+     * sentence about $PATH that says nothing about the real cause.
+     */
+    fun missingRuntimePieces(prootPath: String, loaderPath: String, bashPath: String): List<String> {
+        val missing = ArrayList<String>()
+        if (!File(prootPath).exists()) missing.add("proot launcher")
+        if (!File(loaderPath).exists()) missing.add("proot loader")
+        if (!File(bashPath).exists()) missing.add("Ubuntu shell")
+        return missing
+    }
+
     fun buildProotArgs(
         rootfs: String,
         tmpDir: String,
@@ -1899,7 +1938,7 @@ exit 0
         val shellCommand = "source /etc/profile >/dev/null 2>&1; source ~/.bashrc >/dev/null 2>&1; $cd$command"
         val fullCommand = arrayOf(*headArgs, "/bin/bash", "-c", shellCommand)
         return try {
-            val pb = ProcessBuilder(proot, *fullCommand.drop(1).toTypedArray())
+            val pb = ProcessBuilder(proot, *processArgv(proot, fullCommand))
             pb.redirectErrorStream(true)
             // /dev/null stdin: proot must not inherit the JVM's live stdin —
             // it produces sanitize warnings and lets guest processes stall.

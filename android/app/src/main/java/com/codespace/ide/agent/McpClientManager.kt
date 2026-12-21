@@ -1374,6 +1374,20 @@ class McpServerSession(
     }
 
     override fun start(context: Context) {
+        // MCP-FIX (2026-12-21): refuse early with a sentence the owner can act on when the Ubuntu
+        // runtime is not installed, instead of spawning proot and reading its $PATH complaint back.
+        val nativeDir = context.applicationInfo.nativeLibraryDir
+        val missing = ProotInstaller.missingRuntimePieces(
+            prootPath = "$nativeDir/libproot.so",
+            loaderPath = "$nativeDir/libproot-loader.so",
+            bashPath = File(ProotInstaller.rootfsDir(context), "usr/bin/bash").absolutePath,
+        )
+        if (missing.isNotEmpty()) {
+            noteOutput("[server stderr] ", "Cannot start this server: the Ubuntu runtime is not installed (missing: " +
+                missing.joinToString(", ") + "). Open the Terminal tab once so it installs, then reconnect.")
+            alive = false
+            return
+        }
         // Same proot spawn pattern as ProotInstaller.execOnceWithProcess, but
         // long-lived: keep stdin/stdout pipes clean and stderr separate.
         val (proot, baseArgs, envVars) = ProotInstaller.launchArgs(context)
@@ -1384,14 +1398,27 @@ class McpServerSession(
         val headArgs = filtered.dropLast(2).toTypedArray()
         val shellCommand = "source /etc/profile >/dev/null 2>&1; source ~/.bashrc >/dev/null 2>&1; exec $command"
         val fullCommand = arrayOf(*headArgs, "/bin/bash", "-c", shellCommand)
-        val pb = ProcessBuilder(proot, *fullCommand)
+        // MCP-FIX (2026-12-21): THE BUG. fullCommand[0] is the argv[0] NAME "proot" that
+        // buildProotArgs puts there for the terminal's execvp path. ProcessBuilder supplies the
+        // executable itself, so passing it made proot take "proot" as the program to run and every
+        // flag as its arguments: "'proot' not found (root = /, ...)". ProotInstaller.processArgv is
+        // the one shaper now, so this cannot drift again.
+        val pb = ProcessBuilder(proot, *ProotInstaller.processArgv(proot, fullCommand))
         val envMap = pb.environment()
         envVars.forEach { kv ->
             val idx = kv.indexOf('=')
             if (idx > 0) envMap[kv.substring(0, idx)] = kv.substring(idx + 1)
         }
         env.forEach { (k, v) -> envMap[k] = v }
-        val p = pb.start()
+        val p = try {
+            pb.start()
+        } catch (e: Exception) {
+            // Codex returns the io::Error from spawn itself; a launcher that cannot start is a spawn
+            // failure, not a server that went quiet.
+            noteOutput("[server stderr] ", "Could not start this server: " + (e.message ?: e.javaClass.simpleName))
+            alive = false
+            return
+        }
         process = p
         writer = PrintWriter(java.io.OutputStreamWriter(p.outputStream, Charsets.UTF_8), true)
         alive = true
