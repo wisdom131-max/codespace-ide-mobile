@@ -1249,8 +1249,11 @@ private fun FlowModeRow(accent: Color, textPri: Color, textSec: Color, divider: 
         com.codespace.ide.agent.ChatFlowLevel.MANUAL -> "Manual"
     }
     val levelDesc = when (level) {
-        com.codespace.ide.agent.ChatFlowLevel.AUTO_ALL -> "Tool calls execute immediately (default)"
-        com.codespace.ide.agent.ChatFlowLevel.AUTO_SAFE -> "Read-only tools run; changes need approval"
+        // G39: the default moved to Safe, so the label follows it. Saying "(default)" on Auto while a
+        // fresh install starts at Safe was the same lie in a smaller place.
+        com.codespace.ide.agent.ChatFlowLevel.AUTO_ALL -> "Tool calls execute immediately"
+        com.codespace.ide.agent.ChatFlowLevel.AUTO_SAFE ->
+            "Read-only tools run; changes need approval (default)"
         com.codespace.ide.agent.ChatFlowLevel.MANUAL -> "Each tool call pauses for your approval"
     }
     Column(Modifier.fillMaxWidth()) {

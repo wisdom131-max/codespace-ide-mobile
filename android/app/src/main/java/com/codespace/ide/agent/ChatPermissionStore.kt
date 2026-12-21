@@ -71,14 +71,32 @@ object ChatPermissionStore {
             val old = context.applicationContext
                 .getSharedPreferences(OLD_PREFS, Context.MODE_PRIVATE)
                 .getString(OLD_KEY_FLOW, null)
-            val migrated = when (old) {
-                "MANUAL" -> ChatFlowLevel.MANUAL
-                "AUTO" -> ChatFlowLevel.AUTO_ALL
-                else -> ChatFlowLevel.AUTO_ALL
-            }
+            // G39 (2026-12-21, owner: "Cover all the gaps"). Codex's own default is
+            // AskForApproval::OnRequest for a trusted project and UnlessTrusted for an untrusted one
+            // (core/src/config/mod.rs:4299-4304): it asks before an escalation, it does not run
+            // everything. A fresh install here started at AUTO_ALL, which meant the copilot wrote
+            // files with no diff while the Edit instruction told the owner "nothing is applied until
+            // the user accepts". That contradiction was the gap, and the honest fix is the default,
+            // not the promise: a first run now starts at AUTO_SAFE, which proposes an Edit-mode write
+            // as a diff and runs only the tools that cannot damage anything. AUTO_ALL is still one
+            // tap away and is unchanged once chosen.
+            val migrated = freshInstallLevel(old)
             setLevel(context, migrated)
             return migrated
-        } catch (_: Exception) { return ChatFlowLevel.AUTO_ALL }
+        } catch (_: Exception) { return freshInstallLevel(null) }
+    }
+
+    /**
+     * G39: the level a session with no stored choice starts at, as a pure function so the rule can be
+     * tested without an Android context.
+     *
+     * [oldFlowPref] is the pre-R5 FlowMode value being migrated: "MANUAL" is kept, and the old "AUTO"
+     * becomes Safe rather than Auto All, because Auto All is the one that contradicted the Edit
+     * instruction's promise that nothing is applied until the owner accepts.
+     */
+    fun freshInstallLevel(oldFlowPref: String?): ChatFlowLevel = when (oldFlowPref) {
+        "MANUAL" -> ChatFlowLevel.MANUAL
+        else -> ChatFlowLevel.AUTO_SAFE
     }
 
     fun setLevel(context: Context, level: ChatFlowLevel) {
