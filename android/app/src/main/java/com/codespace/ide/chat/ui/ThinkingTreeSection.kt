@@ -184,7 +184,13 @@ internal fun ThinkingTreeSection(
                         }
                     }
                     if (turnOpen || turns.size == 1) {
-                        for (step in steps) StepRow(step, conversationKey, store, c)
+                        // 2026-12-22 (owner): repeats collapse into one row with a count, the way
+                        // Base44's own list shows "Read" once for three reads. A failed step always
+                        // stands alone so a snag is never hidden behind a number.
+                        for (group in TreeRows.collapse(steps)) {
+                            if (group.collapsed) RepeatRow(group, conversationKey, store, c)
+                            else StepRow(group.steps[0], conversationKey, store, c)
+                        }
                     }
                 }
             }
@@ -235,6 +241,17 @@ private fun StepRow(
                     fontSize = 12.sp,
                     maxLines = if (open) 6 else 2,
                 )
+                // 2026-12-22 (owner): a failed step used to be a bare red cross. The snag line says
+                // what came back without expanding, which is the difference between "stuck" and
+                // "stuck, and here is why".
+                if (!step.ok) {
+                    Text(
+                        text = "Hit a snag \u00b7 " + snagLine(step),
+                        color = c.error,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                    )
+                }
                 if (open) {
                     if (step.detail.isNotBlank()) {
                         Text(
@@ -276,6 +293,55 @@ private fun StepRow(
     }
 }
 
+
+/** The one line a snag shows before expanding: what actually came back. */
+private fun snagLine(step: TreeStep): String {
+    val from = step.output.ifBlank { step.detail }
+    val first = from.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+    return if (first.isBlank()) "the step did not finish" else first.take(140)
+}
+
+/**
+ * A run of the same action: "Reading a file · 3 times". Expanding shows the individual steps, so
+ * nothing is lost, only folded.
+ */
+@Composable
+private fun RepeatRow(
+    group: TreeRows.Group,
+    conversationKey: String,
+    store: ThinkingSectionState,
+    c: ChatColors,
+) {
+    val key = conversationKey + "|" + group.steps.first().id + "|group"
+    var open by remember(key) { mutableStateOf(store.isExpanded(key, "g")) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable {
+                open = !open
+                store.setExpanded(key, "g", open)
+            }.padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(14.dp), contentAlignment = Alignment.TopStart) {
+                Text(text = "\u2713", color = c.success, fontSize = 10.sp)
+            }
+            Text(
+                text = group.label + " \u00b7 " + group.steps.size + " times",
+                color = c.textSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (open) "\u25be" else "\u25b8",
+                color = c.textSecondary.copy(alpha = 0.6f),
+                fontSize = 9.sp,
+            )
+        }
+        if (open) {
+            for (step in group.steps) StepRow(step, conversationKey, store, c)
+        }
+    }
+}
 
 /**
  * `.chat-thinking-title-shimmer`: a highlight swept across the text itself. 400% background, 2s

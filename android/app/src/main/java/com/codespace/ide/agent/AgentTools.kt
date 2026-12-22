@@ -661,7 +661,15 @@ You can use multiple tools in sequence. When done, give a final summary.
                 val k = keys.next()
                 supplied[k] = args.optString(k)
             }
-            com.codespace.ide.engine.ToolArgCheck.problem(name, supplied)?.let { return it }
+            // 2026-12-22 (owner): the refusal carries the tool's own expected shape, so a model that
+            // got the call wrong can correct it instead of guessing again.
+            com.codespace.ide.engine.ToolArgCheck.problem(
+                name,
+                supplied,
+                com.codespace.ide.agent.ToolShape.of(
+                    com.codespace.ide.chat.panel.ToolRegistry.spec(name)?.schema,
+                ),
+            )?.let { return it }
         }
         val produced: String = try {
             when (name) {
