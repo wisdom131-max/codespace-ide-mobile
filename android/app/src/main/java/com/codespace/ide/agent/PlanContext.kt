@@ -18,27 +18,52 @@ import java.io.File
  */
 internal object PlanContext {
 
+    /** The pre-2026-12-22 project-wide board. Read only when no chat is known. */
     const val BOARD_PATH = ".codespace/todos.json"
 
-    fun boardFile(context: Context): File = File(ToolPathResolver.resolve(context, BOARD_PATH))
+    /** One board per conversation, so a new chat starts with no plan. */
+    const val BOARD_DIR = ".codespace/todos"
+
+    /**
+     * 2026-12-22 (owner): the board belongs to a CHAT, not to the project. The plan "followed me to
+     * a new session" because every chat of a project wrote the same file. The path is derived from
+     * the conversation id, and a blank id keeps the old single file so nothing outside a chat (a
+     * scheduled task, a test) starts writing files nobody reads.
+     */
+    fun relativePath(conversationId: String?): String {
+        if (conversationId.isNullOrBlank()) return BOARD_PATH
+        return BOARD_DIR + "/" + fileSafe(conversationId) + ".json"
+    }
+
+    /** A conversation id is used as a file name, so anything that is not a plain character becomes _ . */
+    fun fileSafe(conversationId: String): String =
+        conversationId.map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }
+            .joinToString("")
+
+    fun boardFile(
+        context: Context,
+        conversationId: String? = AgentScope.conversationId(),
+    ): File = File(ToolPathResolver.resolve(context, relativePath(conversationId)))
 
     /** The stored board text, or null when there is no board yet. Never throws. */
-    fun boardText(context: Context?): String? {
+    fun boardText(context: Context?, conversationId: String? = AgentScope.conversationId()): String? {
         if (context == null) return null
-        val file = runCatching { boardFile(context) }.getOrNull() ?: return null
+        val file = runCatching { boardFile(context, conversationId) }.getOrNull() ?: return null
         if (!file.isFile) return null
         return runCatching { file.readText() }.getOrNull()
     }
 
     /** The plan as request context. Empty string when there is no plan, so it composes safely. */
-    fun block(context: Context?): String =
-        TodoBoard.contextBlock(boardText(context)).orEmpty()
+    fun block(context: Context?, conversationId: String? = AgentScope.conversationId()): String =
+        TodoBoard.contextBlock(boardText(context, conversationId)).orEmpty()
 
     /** The one-line plan for the thinking tree, or null when there is no plan. */
-    fun stepLine(context: Context?): String? = TodoBoard.progressLine(boardText(context))
+    fun stepLine(context: Context?, conversationId: String? = AgentScope.conversationId()): String? =
+        TodoBoard.progressLine(boardText(context, conversationId))
 
     /** The open steps, for the done gate. Empty when the plan is finished or absent. */
-    fun openSteps(context: Context?): List<String> = TodoBoard.openStepTexts(boardText(context))
+    fun openSteps(context: Context?, conversationId: String? = AgentScope.conversationId()): List<String> =
+        TodoBoard.openStepTexts(boardText(context, conversationId))
 
     /**
      * WAVE 5 (2026-12-20): the CONVERSATION's goal, as opposed to the project's todo board above.

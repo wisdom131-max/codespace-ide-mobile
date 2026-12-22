@@ -3449,7 +3449,9 @@ You can use multiple tools in sequence. When done, give a final summary.
      * told "The todo list is empty" every time and could never learn that its plan had been dropped.
      */
     private fun manageTodoList(args: JSONObject, context: android.content.Context): String {
-        val store = File(resolveToolPath(context, ".codespace/todos.json"))
+        // 2026-12-22: the board is this CHAT's board. AgentScope carries the conversation id for the
+        // length of the turn, so a plan written here cannot surface in another chat.
+        val store = com.codespace.ide.agent.PlanContext.boardFile(context)
         val existing = if (store.exists()) runCatching { store.readText() }.getOrNull() else null
         return when (val parsed = TodoArgs.normalize(args, existing)) {
             TodoArgs.Result.Read -> TodoBoard.render(existing)

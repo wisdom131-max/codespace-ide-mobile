@@ -488,6 +488,11 @@ class ChatSession internal constructor(
     @Volatile private var disposed = false
 
     init {
+        // 2026-12-22 (owner): "it followed me to a new session". The conversation's own goal lived
+        // in a store nobody ever told which chat was open, so every chat read the same plan. Opening
+        // a chat now claims it, and a turn re-claims it through AgentScope, so a background turn in a
+        // cached chat cannot read another chat's goal either.
+        com.codespace.ide.agent.goal.PlanState.claim(conversationId)
         if (transcripts == null) {
             restoreFinished = true
         } else {
@@ -1135,6 +1140,9 @@ class ChatSession internal constructor(
         // 2026-12-22 (owner): PreInvocation, at the start of a turn, before anything is sent. Its
         // output goes to the owner's hooks and nowhere else: a hook that observes a turn must not
         // be able to change what the copilot says.
+        // 2026-12-22: the turn declares which chat it acts for, so a tool that writes state with no
+        // chat of its own (the todo board) writes it here and nowhere else.
+        com.codespace.ide.agent.AgentScope.enter(conversationId)
         appContext?.let { ctx ->
             com.codespace.ide.agent.Hooks.turn(
                 ctx,
@@ -1476,7 +1484,7 @@ class ChatSession internal constructor(
             // F1: the plan opens the turn's thinking tree, so the owner sees the same plan the
             // copilot is working from instead of a progress line that only appears when the board
             // happens to change.
-            com.codespace.ide.agent.PlanContext.stepLine(appContext)?.let { line ->
+            com.codespace.ide.agent.PlanContext.stepLine(appContext, conversationId)?.let { line ->
                 newRows.add(ChatRowModel.InfoNote(line, ChatRowModel.NoticeKind.WORK_STEP))
             }
             // E8 (2026-12-20): what this task has cost so far, for the OWNER only. It is a tree line,
@@ -1598,6 +1606,7 @@ class ChatSession internal constructor(
                     // the one place a completed turn always reaches.
                     com.codespace.ide.agent.Hooks.turn(ctx, com.codespace.ide.agent.Hooks.POST_INVOCATION)
                     com.codespace.ide.agent.Hooks.turn(ctx, com.codespace.ide.agent.Hooks.STOP)
+                    com.codespace.ide.agent.AgentScope.leave()
                 }
                 // PROJECT SEVEN 7.4 (with PROJECT SIX 6.1): if the request had to leave turns behind, or
                 // could not fit, say so once. Silent history loss is the thing this line exists to stop.
@@ -3102,7 +3111,7 @@ class ChatSession internal constructor(
                     // blocks "done", which is what makes the board binding rather than decorative.
                     // The refusal stays once-per-turn, and AgentToolWire tells the model the honest
                     // way out: finish the steps, or update the board if the plan no longer applies.
-                    openPlanSteps = com.codespace.ide.agent.PlanContext.openSteps(appContext),
+                    openPlanSteps = com.codespace.ide.agent.PlanContext.openSteps(appContext, conversationId),
                 )
                 // OWNER RULE (2026-11-28): name the verdict on every turn, so the next device run
                 // says whether the model produced no call, produced one that was masked, or one
@@ -3309,7 +3318,7 @@ class ChatSession internal constructor(
                             incompleteDeclarations++
                             // I4: the nudge carries the model's own open steps, so the second
                             // attempt knows exactly what "done" was missing.
-                            val open = com.codespace.ide.agent.PlanContext.openSteps(appContext)
+                            val open = com.codespace.ide.agent.PlanContext.openSteps(appContext, conversationId)
                             val nudge = if (decision.silentStop && open.isEmpty()) SILENT_STOP_NUDGE
                             else if (decision.silentStop) "Your last reply stopped without finishing, " +
                                 "and the plan you wrote still has these steps open: " +
@@ -4227,7 +4236,7 @@ class ChatSessionManager internal constructor(
             // remember to read back. Read fresh on each send, because a cached plan is a stale one.
             workspaceBlock = {
                 WorkspaceContextSource.block(appContext, projectId) +
-                    com.codespace.ide.agent.PlanContext.block(appContext) +
+                    com.codespace.ide.agent.PlanContext.block(appContext, conversationId) +
                     // WAVE 5 (2026-12-20): the conversation's own goal, which the board above does
                     // not carry: dependencies, evidence and the step to resume at.
                     com.codespace.ide.agent.PlanContext.engineBlock() +
