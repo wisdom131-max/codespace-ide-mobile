@@ -39,31 +39,56 @@ object ImageGenBridge {
     @Volatile private var defaultModel: String = ""
     @Volatile private var providerName: String = ""
 
+    /** The picture model the owner set in the picker, which is NOT the chat model. */
+    @Volatile private var ownerPicture: String = ""
+
     /** Test seam: (url, key, body) -> status to response text. Null uses the real connection. */
     @Volatile var transport: (suspend (String, String, String) -> Pair<Int, String>)? = null
 
-    fun configure(providerId: String, baseUrl: String, apiKey: String, model: String) {
+    fun configure(
+        providerId: String,
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        pictureModel: String = "",
+    ) {
         this.providerName = providerId
         this.baseUrl = baseUrl
         this.apiKey = apiKey
         this.defaultModel = model
+        this.ownerPicture = pictureModel
     }
 
     fun clear() {
         baseUrl = ""
         apiKey = ""
         defaultModel = ""
+        ownerPicture = ""
         providerName = ""
     }
 
     fun isReady(): Boolean = baseUrl.isNotBlank()
 
-    /** The model to use: the tool's own choice, else the picture model the owner set, else the chat one. */
-    fun modelFor(explicit: String, ownerPictureModel: String): String = when {
-        explicit.isNotBlank() -> explicit.trim()
-        ownerPictureModel.isNotBlank() -> ownerPictureModel.trim()
-        else -> defaultModel.trim()
-    }
+    /**
+     * 2026-12-22: one rule for which model draws, shared with the tool so the choice and the
+     * refusal cannot disagree (engine ModelRoleRouting): the model the call named, then the
+     * picture slot the owner pinned, then the chat model only when it can draw.
+     */
+    fun modelFor(explicit: String?, ownerPictureModel: String): String =
+        com.codespace.ide.engine.ModelRoleRouting
+            .resolve(
+                com.codespace.ide.engine.ModelKind.IMAGE,
+                explicit,
+                ownerPictureModel,
+                defaultModel,
+            )
+            .model
+
+    /** The picture model the owner pinned for this provider, blank when none is set. */
+    fun ownerPictureModel(): String = ownerPicture
+
+    /** The conversation's own chat model, for the "it can do this itself" case. */
+    fun chatModel(): String = defaultModel
 
     suspend fun generate(req: Request): Result = withContext(Dispatchers.IO) {
         if (baseUrl.isBlank()) {

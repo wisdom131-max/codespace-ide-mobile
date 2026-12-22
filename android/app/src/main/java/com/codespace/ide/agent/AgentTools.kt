@@ -1669,7 +1669,17 @@ You can use multiple tools in sequence. When done, give a final summary.
             return "Refused: no provider is selected for this conversation, so there is no picture " +
                 "endpoint to call. Pick a provider first, then try again."
         }
-        val model = com.codespace.ide.agent.ImageGenBridge.modelFor(args.optString("model"), "")
+        // 2026-12-22 (owner): which model draws is decided by ONE rule, not by the chat model
+        // silently standing in. If nothing resolves, the refusal names the picker slot to set
+        // instead of sending an id the provider would reject.
+        val routing = com.codespace.ide.engine.ModelRoleRouting.resolve(
+            com.codespace.ide.engine.ModelKind.IMAGE,
+            args.optString("model"),
+            com.codespace.ide.agent.ImageGenBridge.ownerPictureModel(),
+            com.codespace.ide.agent.ImageGenBridge.chatModel(),
+        )
+        if (routing.model.isBlank()) return "Refused: " + routing.reason
+        val model = routing.model
         val size = args.optString("size").trim().ifEmpty { "1024x1024" }
         val n = args.optInt("n", 1).coerceIn(1, 4)
         val result = com.codespace.ide.agent.ImageGenBridge.generate(

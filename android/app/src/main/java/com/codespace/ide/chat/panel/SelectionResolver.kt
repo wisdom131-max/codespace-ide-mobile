@@ -171,6 +171,17 @@ object SelectionResolver {
             ?: (if (sameProvider) previous.modelId else defaultModelFor(providerId))
         val preset = ProviderPresets.byId(providerId)
         val slot = if (preset != null && !preset.requiresKey) "" else keySlotFor(providerId)
-        return PanelSelection(providerId, slot, model, base)
+        // 2026-12-22 (owner): "when I set an image or audio provider and I switch session the
+        // provider never sticks". Resolving rebuilt the selection from four fields, so the picture
+        // and audio slots were dropped on every resolve - and a session switch resolves. They are
+        // roles the owner pinned, not part of a provider pair, so they are carried forward.
+        return PanelSelection(
+            providerId = providerId,
+            keySlot = slot,
+            modelId = model,
+            baseUrl = base,
+            imageModelId = previous.imageModelId,
+            audioModelId = previous.audioModelId,
+        )
     }
 }

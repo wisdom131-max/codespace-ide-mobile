@@ -1559,11 +1559,16 @@ class ChatSession internal constructor(
                 // the same way sampling does. Registered per send so an endpoint edit or a
                 // provider switch is picked up, and the picture model he set wins over the
                 // chat model.
+                // 2026-12-22: the two roles travel separately. The chat model stays the chat
+                // model; the picture model the owner pinned is passed as its own role, so the
+                // routing rule can tell "he set a picture model" apart from "the chat model
+                // happens to be able to draw".
                 com.codespace.ide.agent.ImageGenBridge.configure(
                     providerId = selection.value.providerId,
                     baseUrl = cfg.baseUrl,
                     apiKey = cfg.apiKey,
-                    model = selection.value.imageModelId.ifBlank { cfg.modelId },
+                    model = cfg.modelId,
+                    pictureModel = selection.value.imageModelId,
                 )
                 engine.send(userText, attachments, cfg).collect { ev -> onEvent(ev, cfg, slotName, userText, attachments, confirmOverBudget, gen) }
                 // A turn that ran to completion has no position to resume, so the checkpoint is
@@ -3806,28 +3811,11 @@ class ChatSession internal constructor(
                 val repeatKey = call.name + "|" + call.argumentsJson
                 val repeatCount = (repeatCounts[repeatKey] ?: 0) + 1
                 repeatCounts[repeatKey] = repeatCount
-                // G36: the NAME tier, for the loop the per-call tiers cannot see - one tool asked
-                // for over and over with different arguments, none of them accepted. That is the
-                // shape of the freeze on "The todo list is empty": the tool was deaf, every attempt
-                // was a slightly different string, and the turn never ended.
-                val nameKey = "name|" + call.name
-                val nameCount = (repeatCounts[nameKey] ?: 0) + 1
-                repeatCounts[nameKey] = nameCount
-                if (RepeatTiers.nameTier(nameCount) == RepeatTiers.Tier.BLOCK) {
-                    val refused = RepeatTiers.nameRefusal(nameCount, call.name)
-                    if (nameCount >= RepeatTiers.NAME_GIVE_UP_AT) {
-                        appendRow(ChatRowModel.InfoNote(
-                            RepeatTiers.nameGiveUp(nameCount, call.name),
-                            ChatRowModel.NoticeKind.WORK_STEP,
-                        ))
-                        gaveUpOnTool = true
-                        break
-                    }
-                    results.append(AgentToolWire.resultMessage(call, refused))
-                    results.append("\n\n")
-                    resultItems.add(com.codespace.ide.agent.ToolContextTrim.Item(call.name, refused))
-                    continue
-                }
+                // 2026-12-22 (owner, "make the fixes match mostly codex"): the NAME tier is gone.
+                // Codex ships no repeat guard at all, and refusing a tool after eight calls of the
+                // same name also refused ordinary work - reading eight files, polling a build. The
+                // exact-argument tiers below stay: they cost nothing when the arguments differ and
+                // they still catch a model repeating one identical call.
                 if (RepeatTiers.tier(repeatCount) == RepeatTiers.Tier.BLOCK) {
                     val refused = RepeatTiers.refusal(repeatCount, AgentToolWire.stepLabel(call))
                     results.append(AgentToolWire.resultMessage(call, refused))

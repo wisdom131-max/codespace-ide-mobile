@@ -982,7 +982,15 @@ private fun ProviderModelDialog(
                     ?: (liveRead as? com.codespace.ide.chat.CustomEndpointStore.ModelRead.Loaded)
                         ?.ids?.firstOrNull()
                     ?: ""
-                onApply(PanelSelection(providerId, slotKeyFor(providerId), model, baseUrl))
+                // 2026-12-22: the same four-field rebuild the resolver had; the roles ride along.
+                onApply(
+                    current.copy(
+                        providerId = providerId,
+                        keySlot = slotKeyFor(providerId),
+                        modelId = model,
+                        baseUrl = baseUrl,
+                    ),
+                )
             },
         )
         return

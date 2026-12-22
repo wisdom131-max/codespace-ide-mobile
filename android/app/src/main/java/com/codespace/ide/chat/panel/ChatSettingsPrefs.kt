@@ -54,6 +54,10 @@ fun decodeSelection(json: String): PanelSelection? {
             keySlot = o.optString("keySlot"),
             modelId = o.optString("modelId"),
             baseUrl = o.optString("baseUrl").ifBlank { PanelSelection().baseUrl },
+            // 2026-12-22: optional, so a settings file written before the roles existed reads back
+            // with them empty instead of failing.
+            imageModelId = o.optString("imageModelId"),
+            audioModelId = o.optString("audioModelId"),
         )
     } catch (_: Exception) {
         null

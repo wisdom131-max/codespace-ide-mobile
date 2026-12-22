@@ -36,11 +36,19 @@ object ModelKinds {
         "orpheus", "melotts", "kokoro", "chatterbox",
     )
 
+    private val IMAGE_WORDS = setOf("image", "images", "imagine")
+    private val AUDIO_WORDS = setOf("audio", "speech", "voice", "tts", "asr", "transcribe", "whisper")
+
     fun kindOf(modelId: String): ModelKind {
         val id = modelId.trim().lowercase()
         if (id.isEmpty()) return ModelKind.CHAT
         if (AUDIO.any { id.contains(it) }) return ModelKind.AUDIO
         if (IMAGE.any { id.contains(it) }) return ModelKind.IMAGE
+        // 2026-12-22: a bare WORD also counts. "gpt-4o-image" is an image model and matches none of
+        // the vendor prefixes, and guessing wrong means a picture request sent to a chat model.
+        val tokens = id.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }.toSet()
+        if (tokens.any { it in IMAGE_WORDS }) return ModelKind.IMAGE
+        if (tokens.any { it in AUDIO_WORDS }) return ModelKind.AUDIO
         return ModelKind.CHAT
     }
 

@@ -301,7 +301,8 @@ private fun LocalModelsSection() {
                                 // PanelSelection defaults to the Gemini slot and base URL. Selecting
                                 // a local model must clear the key slot and point at the local server,
                                 // or the chat would ask Ollama with Gemini's slot attached.
-                                com.codespace.ide.chat.panel.PanelSelection(
+                                (com.codespace.ide.chat.panel.ChatSettingsPrefs.selection()
+                                    ?: com.codespace.ide.chat.panel.PanelSelection()).copy(
                                     providerId = "ollama",
                                     keySlot = "",
                                     modelId = m,
