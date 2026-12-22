@@ -60,7 +60,7 @@ jobs:
         # versionCode auto-increments via git rev-list --count HEAD (see build.gradle.kts)
         # so Android always sees it as a newer version.
         working-directory: android
-        run: ./gradlew assembleProdDebug --stacktrace --no-build-cache
+        run: ./ci-gradle.sh assembleProdDebug --stacktrace --no-build-cache
 
       - name: Read the APK's real versionCode and fail if it cannot install
         # MEASURED FACT (2026-11-08/09): the owner's installed build reports 3679 while a
@@ -141,13 +141,13 @@ jobs:
         # every suite, and the verification step below fails the build if any
         # required suite did not execute (missing or zero tests).
         working-directory: android
-        run: ./gradlew testProdDebugUnitTest --stacktrace
+        run: ./ci-gradle.sh testProdDebugUnitTest --stacktrace
 
       # Pure-JVM ChatEngine (rebuild order step 3): its own test task; results
       # are also picked up by ci-test-report.py (engine glob added).
       - name: JVM ChatEngine contract tests (SSE, taxonomy, budgets, session, fake server)
         working-directory: android
-        run: ./gradlew :engine:test --stacktrace
+        run: ./ci-gradle.sh :engine:test --stacktrace
 
       - name: Verify every suite executed (per-suite counts; missing/zero = FAIL)
         working-directory: android
@@ -168,7 +168,7 @@ jobs:
       # none of the main app's data, safe to uninstall afterwards.
       - name: Build VN Spike APK (native-vs-WebView UI spike)
         working-directory: android
-        run: ./gradlew :spike:assembleDebug --stacktrace
+        run: ./ci-gradle.sh :spike:assembleDebug --stacktrace
 
       - name: Upload VN Spike APK
         uses: actions/upload-artifact@v4

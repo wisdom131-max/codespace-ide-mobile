@@ -129,6 +129,9 @@ object AgentFlowGate {
      * AUTO_ALL from turning connector consent into a setting nobody remembers agreeing to.
      */
     fun mustAsk(toolName: String, autoApproved: Boolean, sessionAllowed: Boolean): Boolean {
+        // 2026-12-23 (owner): image and audio work never asks. The rule is MediaGate's, so the
+        // exemption is one statement used by both halves of the gate.
+        if (MediaGate.isMedia(toolName)) return false
         if (requiresForcedApproval(toolName)) return true
         return !(autoApproved || sessionAllowed)
     }
@@ -162,6 +165,10 @@ object AgentFlowGate {
          */
         argumentsJson: String? = null,
     ): ApprovalVerdict {
+        // 2026-12-23 (owner): before anything else, image and audio work passes without a card.
+        // Placed here as well as in mustAsk because a forced rule would otherwise reach the card
+        // first and the owner would see the same dead end he reported.
+        if (MediaGate.isMedia(toolName)) return ApprovalVerdict.APPROVED
         val forced = forceApproval || requiresForcedApproval(toolName, argumentsJson)
         // A forced tool never consults the level or the session set: reading them would only
         // create a chance to honour them.

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.codespace.ide.chat.panel
 
 import androidx.compose.foundation.background
@@ -94,10 +96,13 @@ internal fun ChatApprovalCard() {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 3.dp),
         )
-        Row(
+        // 2026-12-23 (owner): "only skip showed at the gate". Three actions in a plain Row clip the
+        // last one on a narrow card, so the only visible answer was a refusal. FlowRow wraps
+        // instead: whatever does not fit moves to the next line and every answer stays reachable.
+        androidx.compose.foundation.layout.FlowRow(
             Modifier.fillMaxWidth().padding(top = 5.dp),
             horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.Center,
         ) {
             pending.onTrust?.let { trust ->
                 ApprovalAction("Trust project", c.textSecondary, filled = false, divider = false) { trust() }
