@@ -94,6 +94,31 @@ internal object AgentToolWire {
     )
 
     /**
+     * 2026-12-22 (owner): "can't that shape recognition cause problems... when I ask the copilot how
+     * he sees completed work and he tries bringing it as text then the app just reads it as done".
+     *
+     * Yes, it could, so the recognition is narrowed to what a declaration actually is:
+     *   - TRAILING: nothing but whitespace after it. A marker quoted mid-sentence is prose.
+     *   - NOT IN CODE: inside a ``` fence or an inline `span` it is an example, never a statement.
+     *   - NOT AN ECHO: if the same text was in what the model was shown this turn, it is quoting
+     *     its own instructions, which is exactly the case he described.
+     * Codex never has this problem because a completion there is a structured function call and
+     * prose is never parsed for one; we accept the text dialect for OpenAI-compatible servers, so
+     * the shape has to be held this tightly instead.
+     */
+    private fun trailingDoneMarker(text: String): IntRange? {
+        val m = DONE_MARKER.findAll(text).lastOrNull() ?: return null
+        if (text.substring(m.range.last + 1).isNotBlank()) return null
+        return if (insideCode(text, m.range.first)) null else m.range
+    }
+
+    private fun insideCode(text: String, at: Int): Boolean {
+        val before = text.substring(0, at)
+        if (Regex("```").findAll(before).count() % 2 == 1) return true
+        return before.count { it == '`' } % 2 == 1
+    }
+
+    /**
      * PROJECT EIGHT 8.11 (catalog 13): tools that only ASK about the world and never change it.
      *
      * A batch made up entirely of these is waiting, not working. Raising the step cap from 6 to 25
@@ -185,13 +210,13 @@ internal object AgentToolWire {
      * never be read as prose, and never turned into an execution.
      */
     private val PROTOCOL_FRAGMENT = Regex(
-        """</?(tool_call|tool|function|parameter|task[ _-]?complete)[^>]*>""",
+        """</?(tool_call|tool|function|parameter)[^>]*>""",
         RegexOption.IGNORE_CASE,
     )
 
     /** The first opening tag of either dialect: `<tool_call>`, `<tool>`, `<function=`, `<parameter=`. */
     private val PROTOCOL_OPENER = Regex(
-        """<(tool_call|tool|function|parameter|task[ _-]?complete)[^>]*>""",
+        """<(tool_call|tool|function|parameter)[^>]*>""",
         RegexOption.IGNORE_CASE,
     )
     private val NAME_REGEX = Regex(""""name"\s*:\s*"([A-Za-z0-9_]+)"""")
@@ -385,6 +410,11 @@ internal object AgentToolWire {
             if (tail != null) out = out.take(tail.range.first)
             out = PROTOCOL_FRAGMENT.replace(out, "")
         }
+        // A declaration at the very end is protocol, not prose: take it out. One quoted in the
+        // middle of an explanation stays, because that is the owner asking how it works.
+        trailingDoneMarker(out)?.let { r ->
+            out = out.substring(0, r.first) + out.substring(r.last + 1)
+        }
         return out.replace(Regex("""\n{3,}"""), "\n\n").trim()
     }
 
@@ -467,7 +497,11 @@ internal object AgentToolWire {
         // not stop those calls running, so only the declaration is removed and the rest proceed.
         // A declaration that was actually parsed (not masked, not an echo) is remembered before it
         // is removed, so "finished" can be judged against the turn's own evidence below.
-        val declaredDone = calls.any { it.name == DONE_TOOL } || DONE_MARKER.containsMatchIn(reply)
+        val declaredDone = calls.any { it.name == DONE_TOOL } ||
+            (trailingDoneMarker(reply)?.let { r ->
+                val said = reply.substring(r.first, r.last + 1)
+                turnContext.none { it.contains(said) }
+            } ?: false)
         calls.removeAll { it.name == DONE_TOOL }
         if (calls.isEmpty()) {
             if (declaredDone && lastToolFailed) {

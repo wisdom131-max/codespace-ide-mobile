@@ -35,16 +35,25 @@ class FailedTurnStaysInHistoryTest {
         assertEquals("hey", out[2].text)
     }
 
+    /**
+     * REVERSED 2026-12-22 (owner): this used to assert that an errored reply's text is thrown away
+     * and replaced by the no-reply marker, so it could not be replayed as if it were an answer. He
+     * then reported the cost: "after sending messages thrice or more because of being rate limited
+     * or no reply the copilot loses context of what you were talking about". The old rule deleted
+     * the discussion on every failed send. The guard it was protecting is kept in a better form -
+     * the text is carried AND labelled unfinished, so it can never read as a finished answer.
+     */
     @Test
-    fun `an errored reply is treated the same as an empty one`() {
+    fun `an errored reply keeps its words, labelled unfinished`() {
         val out = HistoryWindow.withFailedTurnMarkers(listOf(
             m("1", ChatRole.USER, "run the tests"),
-            m("2", ChatRole.ASSISTANT, "partial garbage", MessageState.ERROR),
+            m("2", ChatRole.ASSISTANT, "partial answer", MessageState.ERROR),
             m("3", ChatRole.USER, "hello"),
         ))
         assertEquals(3, out.size)
-        assertEquals(HistoryWindow.NO_REPLY_MARKER, out[1].text)
-        assertFalse("an errored reply's text must never be replayed", out.any { it.text == "partial garbage" })
+        assertTrue("the words are kept", out[1].text.contains("partial answer"))
+        assertTrue("and labelled", out[1].text.contains("cut off"))
+        assertFalse("never presented as a finished answer", out[1].text == "partial answer")
     }
 
     @Test
@@ -114,5 +123,31 @@ class FailedTurnStaysInHistoryTest {
         val markerAt = second.indexOf("No reply was produced")
         val heyAt = second.lastIndexOf("hey")
         assertTrue("order must be request, marker, new message", userAt < markerAt && markerAt < heyAt)
+    }
+
+    /**
+     * 2026-12-22 (owner): "after sending messages thrice or more because of being rate limited or
+     * no reply the copilot loses context of what you were discussing about... then gets back to it
+     * if you give him a hint."
+     *
+     * A turn that produced half an answer before the provider failed used to be dropped whole, so
+     * three failed sends left three questions and three "no reply" markers and none of the words
+     * they were about. The half answer now stays, marked as unfinished.
+     */
+    @Test
+    fun aCutOffAnswerKeepsTheWordsItProduced() {
+        val msgs = listOf(
+            m("1", ChatRole.USER, "compare the two cache designs"),
+            m("2", ChatRole.ASSISTANT, "The first caches by file path and the second by", MessageState.ERROR),
+            m("3", ChatRole.USER, "and the invalidation?"),
+        )
+        val kept = HistoryWindow.withFailedTurnMarkers(msgs)
+        val answer = kept.first { it.id == "2" }
+        assertTrue("the words survive", answer.text.contains("caches by file path"))
+        assertTrue("and it says it stopped early", answer.text.contains("cut off"))
+        assertTrue(
+            "no false 'no reply' marker beside a real partial answer",
+            kept.none { it.text == HistoryWindow.NO_REPLY_MARKER },
+        )
     }
 }

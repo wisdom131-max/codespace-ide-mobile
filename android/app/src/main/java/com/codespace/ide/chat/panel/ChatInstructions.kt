@@ -153,10 +153,11 @@ internal object ChatInstructions {
                     // going until the query is resolved. The automatic repair-and-retry stays, and
                     // the model is told to READ the failure and fix the cause, which is what the
                     // error text now carries (the missing argument, the shape to resend).
-                    "A failed call is auto-repaired and retried once. Read the error before " +
-                    "retrying: it names the missing argument or the shape the tool wants, so fix " +
-                    "that cause. A failure never means the capability is missing or the task is " +
-                    "done: keep going until it is, or name the exact error blocking it.\n") +
+                    "A failed call is auto-repaired and retried once. Read its error: it names the " +
+                    "missing argument or the shape the tool wants, so fix that cause. A failure never " +
+                    "means the capability is missing. If the cause is not yours to fix, reach the same " +
+                    "result another way. If that fails too, stop and say what blocked you, what you " +
+                    "tried, and what the owner can do. Never invent success.\n") +
             (if (mcpDocs.isBlank()) "" else "\n\n## EXTERNAL MCP TOOLS (loaded for this task)\n" + mcpDocs)
         // The reminder answers "is this prompt long enough that a rule could be buried", so it is
         // measured on the WHOLE prompt as the model receives it, workspace block included - not on

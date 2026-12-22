@@ -236,6 +236,13 @@ internal object ChatModePrompts {
             "Keep going until the request is completely resolved before ending your turn: stop " +
                 "only when the work is done and verified, or when you have said in one line " +
                 "which step is blocked and why. " +
+                // 2026-12-22 (owner): "the copilot actually said its tools out... he could give a
+                // response but don't name the stuff so users without the knowledge feel they
+                // understand". The activity rows already show every call by name, so naming them
+                // again in prose adds nothing and reads as machinery to someone who does not code.
+                "Answer in plain words: what you did and what it means for the request, not the " +
+                "names of the tools, arguments or protocol you used. Name one only when the owner " +
+                "has to act on it himself. " +
                 // G36: the ARGUMENT SHAPE is deliberately not spelled out here. The agent prompt
                 // sits exactly at its budget (FactsPromptBudgetTest), and the schema is the place a
                 // model reads a tool's shape from - ToolRegistry now advertises items: [{title,

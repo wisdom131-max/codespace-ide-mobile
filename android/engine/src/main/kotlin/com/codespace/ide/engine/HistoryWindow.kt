@@ -17,6 +17,21 @@ internal object HistoryWindow {
     const val NO_REPLY_MARKER =
         "(No reply was produced for the previous message, so it was not completed.)"
 
+    /**
+     * 2026-12-22 (owner): "after sending messages thrice or more because of being rate limited or no
+     * reply the copilot loses context of what you were discussing about... then gets back to it if
+     * you give him a hint."
+     *
+     * The window kept an assistant message only when it was DONE, so every failed send deleted the
+     * answer that carried the discussion and left the owner's three questions with three "(no reply
+     * produced)" markers. The words he was talking about were gone from the request, which is why a
+     * hint that mentioned them brought the subject back. Codex keeps every item of a rollout,
+     * aborted ones included, and trims by budget rather than by state, so a cut-off answer stays in
+     * the conversation. Ours now does the same: the text it did produce stays, marked as unfinished,
+     * and the no-reply marker is only for a turn that produced nothing at all.
+     */
+    const val CUT_OFF_SUFFIX = "\n\n(That answer was cut off before it finished.)"
+
     fun withFailedTurnMarkers(all: List<ChatMessage>): List<ChatMessage> {
         val out = ArrayList<ChatMessage>(all.size)
         var i = 0
@@ -24,7 +39,7 @@ internal object HistoryWindow {
             val m = all[i]
             if (m.role != ChatRole.USER) {
                 // An assistant message with real text and a finished state is part of the dialogue.
-                if (m.state == MessageState.DONE && m.text.isNotEmpty()) out.add(m)
+                if (m.text.isNotEmpty()) out.add(kept(m))
                 i++
                 continue
             }
@@ -36,7 +51,7 @@ internal object HistoryWindow {
             var answered = false
             while (j < all.size && all[j].role != ChatRole.USER) {
                 val a = all[j]
-                if (a.state == MessageState.DONE && a.text.isNotEmpty()) { out.add(a); answered = true }
+                if (a.text.isNotEmpty()) { out.add(kept(a)); answered = true }
                 j++
             }
             // The newest user message is the one being sent right now; it has no answer YET and
@@ -49,4 +64,13 @@ internal object HistoryWindow {
         }
         return out
     }
+
+    /**
+     * A finished answer goes in as it is. An unfinished one keeps the words it did produce, with a
+     * line saying it stopped early, so the next turn knows both what was said and that it is not the
+     * whole answer. Nothing else about the message is changed.
+     */
+    private fun kept(m: ChatMessage): ChatMessage =
+        if (m.state == MessageState.DONE) m
+        else m.copy(text = m.text + CUT_OFF_SUFFIX, state = MessageState.DONE)
 }

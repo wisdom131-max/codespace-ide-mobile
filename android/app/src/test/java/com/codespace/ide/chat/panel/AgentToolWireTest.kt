@@ -236,4 +236,37 @@ class AgentToolWireTest {
         val d = AgentToolWire.decide(ChatMode.AGENT, "<task_complete/>", 1)
         assertTrue("not treated as silence", d !is ToolDecision.Empty)
     }
+
+    // 2026-12-22 (owner): the same recognition must not fire when the marker is being DISCUSSED.
+    // He asked how the copilot sees completed work; a reply that quotes the marker must be prose,
+    // must stay visible, and must not end his turn as if the work were done.
+    @Test
+    fun aMarkerQuotedInCodeIsNotADeclaration() {
+        val reply = "When I finish I write `task_complete` as a call, not as prose."
+        val d = AgentToolWire.decide(ChatMode.AGENT, reply, 1)
+        assertTrue("still a plain answer", d is ToolDecision.Answer)
+        assertTrue(
+            "the quoted example stays readable",
+            (d as ToolDecision.Answer).text.contains("task_complete"),
+        )
+    }
+
+    @Test
+    fun aMarkerInTheMiddleOfASentenceIsProse() {
+        val reply = "<task complete> is the marker I send when the work is finished."
+        val d = AgentToolWire.decide(ChatMode.AGENT, reply, 1)
+        assertTrue("not read as a declaration", d is ToolDecision.Answer)
+    }
+
+    @Test
+    fun aMarkerTheModelWasShownIsAnEcho() {
+        val shown = "When the request is fully done, call task_complete."
+        val d = AgentToolWire.decide(
+            ChatMode.AGENT,
+            "You told me to call task_complete <task_complete>",
+            1,
+            turnContext = listOf(shown),
+        )
+        assertTrue("an echo is not a declaration", d is ToolDecision.Answer)
+    }
 }
