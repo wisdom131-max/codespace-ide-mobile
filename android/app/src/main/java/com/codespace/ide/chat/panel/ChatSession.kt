@@ -921,11 +921,57 @@ class ChatSession internal constructor(
      */
     internal var mode: ChatMode = ChatModePersistence.toUi(initialMode)
 
+    /** 2026-12-23: the message being edited, if any. One linear transcript, so one at a time. */
+    data class EditTarget(val index: Int, val text: String)
+
+    val editing = androidx.compose.runtime.mutableStateOf<EditTarget?>(null)
+
+    /**
+     * 2026-12-23 (owner): long-press edit and resend, modelled on ChatGPT after reading how it
+     * behaves. Returns the text so the panel can put it in the field.
+     */
+    fun beginEdit(index: Int): String? {
+        val row = ui.value.rows.getOrNull(index) as? ChatRowModel.User ?: return null
+        if (ui.value.streaming) {
+            appendRow(ChatRowModel.InfoNote("Wait for this reply to finish before editing an earlier message."))
+            return null
+        }
+        editing.value = EditTarget(index, row.text)
+        return row.text
+    }
+
+    fun cancelEdit() {
+        editing.value = null
+    }
+
+    /**
+     * Everything from [index] onward leaves the conversation: the rows, the stored transcript and
+     * the engine's own history. ChatGPT's rule, verified from user reports of it breaking: a
+     * discarded branch must never be sent to the model again, so the engine is rebuilt from the
+     * truncated rows rather than trusted to forget.
+     */
+    private fun truncateFrom(index: Int) {
+        val rows = ui.value.rows
+        if (index !in rows.indices) return
+        ui.value = ui.value.copy(rows = rows.subList(0, index).toList())
+        persistTranscript()
+        val dialogue = com.codespace.ide.chat.ChatSeed.dialogue(
+            com.codespace.ide.chat.ChatTranscript.rowsToMessages(ui.value.rows, false),
+        )
+        engine.restoreHistory(dialogue)
+    }
+
     fun send(userText: String, confirmOverBudget: Boolean = false) {
         // DEFECT FIX: a turn's ledger belongs to the TURN. Nothing cleared it, so 'already done
         // this turn' accumulated across the whole session - the block grew without bound and
         // told the model that work from an hour ago had happened in this reply. Both are reset
         // here, at the only point a new turn begins.
+        // 2026-12-23 (owner): an edit replaces the message it started from and drops everything
+        // after it, so the model never sees the version he replaced.
+        editing.value?.let { target ->
+            editing.value = null
+            truncateFrom(target.index)
+        }
         taskSteps.clear()
         turnFiles.clear()
         repeatCounts.clear()
@@ -1522,6 +1568,16 @@ class ChatSession internal constructor(
     }
 
     /** One engine attempt; the failover path re-invokes this with the next key. */
+    /**
+     * 2026-12-23: an internal notice is delivered through the system channel every provider already
+     * carries (OpenAI's system message, Anthropic's second system block, Gemini's systemInstruction),
+     * appended to whatever volatile tail this request already has so nothing is replaced.
+     */
+    private fun internalCfg(cfg: EngineConfig, notice: String): EngineConfig = cfg.copy(
+        volatileSystemTail = if (cfg.volatileSystemTail.isBlank()) notice
+        else cfg.volatileSystemTail + "\n\n" + notice,
+    )
+
     private fun attemptSend(
         cfg: EngineConfig,
         slotName: String,
@@ -1529,6 +1585,13 @@ class ChatSession internal constructor(
         attachments: List<com.codespace.ide.engine.ChatAttachment>,
         confirmOverBudget: Boolean,
         gen: Int = 0,
+        /**
+         * 2026-12-23 (owner): "a nudge still arrives as a user message, which is why he can read it
+         * as a new instruction and stop." A nudge, a wrap-up order and a blocked-step reminder are
+         * the app speaking, not the owner, so they travel as internal guidance for this request
+         * instead of as another message from him.
+         */
+        internal: Boolean = false,
     ) {
         // D6 (2026-12-20): Codex's `stop_new_work`. The ceiling declines the NEXT request and
         // never touches one already running, so nothing is cut off mid-sentence. The owner is told
@@ -1596,7 +1659,8 @@ class ChatSession internal constructor(
                     apiKey = cfg.apiKey,
                     model = selection.value.audioModelId,
                 )
-                engine.send(userText, attachments, cfg).collect { ev -> onEvent(ev, cfg, slotName, userText, attachments, confirmOverBudget, gen) }
+                engine.send(userText, attachments, if (internal) cfg.copy(noticeTurn = true) else cfg)
+                    .collect { ev -> onEvent(ev, cfg, slotName, userText, attachments, confirmOverBudget, gen) }
                 // A turn that ran to completion has no position to resume, so the checkpoint is
                 // cleared. That leaves exactly one kind of checkpoint on disk: one written by a
                 // turn that died. Cancellation does not reach this line, which is the point.
@@ -3297,8 +3361,9 @@ class ChatSession internal constructor(
                             wrapUpSpent = true
                             appendRow(ChatRowModel.InfoNote(decision.note, ChatRowModel.NoticeKind.WORK_STEP))
                             attemptSend(
-                                cfg.copy(toolDeclarations = emptyList()),
+                                internalCfg(cfg.copy(toolDeclarations = emptyList()), WRAP_UP_PAYLOAD),
                                 slotName, WRAP_UP_PAYLOAD, emptyList(), confirmOverBudget, gen,
+                                internal = true,
                             )
                         } else {
                             appendRow(ChatRowModel.InfoNote(
@@ -3332,7 +3397,8 @@ class ChatSession internal constructor(
                                 "why. Do not declare complete again until the board is finished or " +
                                 "the blocked step is named."
                             attemptSend(
-                                cfg, slotName, nudge, emptyList(), confirmOverBudget, gen,
+                                internalCfg(cfg, nudge), slotName, nudge, emptyList(),
+                                confirmOverBudget, gen, internal = true,
                             )
                         } else {
                             if (decision.visibleText.isNotBlank()) {

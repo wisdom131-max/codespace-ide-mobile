@@ -486,6 +486,11 @@ private fun ChatBody(
                 TranscriptAutoScroll(scroll, transcriptGrowthKey(rows), follow)
                 NativeChatListRenderer.MessageList(
                     ChatRenderState(
+                        // 2026-12-23 (owner): long press on his own message starts an edit; the
+                        // text goes into the field and the send replaces it from there.
+                        onEditMessage = { idx ->
+                            session.beginEdit(idx)?.let { input = it }
+                        },
                         rows = rows,
                         conversationKey = activeId,
                         activeTurnId = state.activeTurnId,
@@ -680,9 +685,12 @@ private fun ChatBody(
     }
     ChatInputComposer(
             value = input,
-            onValueChange = { input = it },
+            onValueChange = { input = it; if (it.isBlank()) session.cancelEdit() },
             placeholder = if (resolved is ResolvedSelection.NeedsSetup)
-                "Set up a provider to start" else "Message " + selection.providerId,
+                "Set up a provider to start"
+            else if (session.editing.value != null)
+                "Editing your message. Sending replaces it and removes what came after."
+            else "Message " + selection.providerId,
             streaming = state.streaming,
             needsSetup = resolved is ResolvedSelection.NeedsSetup,
             modelLabel = selection.modelId,

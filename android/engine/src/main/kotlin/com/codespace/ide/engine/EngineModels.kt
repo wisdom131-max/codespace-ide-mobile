@@ -77,6 +77,17 @@ data class EngineConfig(
      * clock rides beside it, uncached and costing a few dozen tokens.
      */
     val volatileSystemTail: String = "",
+    /**
+     * 2026-12-23 (owner): "a nudge still arrives as a user message, which is why he can read it as a
+     * new instruction and stop."
+     *
+     * A continuation nudge is the app talking to the model, not the owner talking to it. Codex keeps
+     * those apart by putting internal notices in the developer/system channel; the model then reads
+     * them as standing guidance for the turn it is already running instead of a fresh request it can
+     * answer and stop. With this flag the engine does not append the text to the conversation at all:
+     * the notice rides in the system tail for this request and leaves no turn behind.
+     */
+    val noticeTurn: Boolean = false,
     /** Tools advertised in this send, recorded in the Chat Log so size can be attributed. */
     val toolsOffered: Int = 0,
     /**

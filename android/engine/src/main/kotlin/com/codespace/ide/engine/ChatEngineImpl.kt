@@ -207,7 +207,8 @@ class ChatEngineImpl(
             state = state.snapshot().size.toString() + " messages",
             atMs = System.currentTimeMillis(),
         )
-        state.append(ChatRole.USER, userText, MessageState.DONE)
+        // A notice is guidance for this request, not a turn of the conversation (2026-12-23).
+        if (!config.noticeTurn) state.append(ChatRole.USER, userText, MessageState.DONE)
         // OWNER FIX (2026-11-29): a turn that produced no usable reply used to vanish from what the
         // NEXT request carries, so "web search X" followed by "hey" reached the model as two user
         // messages back to back with nothing between them, and it answered "hey" as if the first

@@ -110,11 +110,11 @@ class ToolRegistryTest {
         // G42 (2026-12-21): send_input, close_agent and resume_agent, so 158.
         // 2026-12-21 (owner): generate_image, list_available_plugins_to_install and
         // request_plugin_install, so 161.
-        // 2026-12-22: 163 - command_output and command_input joined the registry.
-        assertEquals("every registered tool is listed exactly once", 163, ToolRegistry.names().size)
+        // 2026-12-23: 164 - install_skills_from joined the registry (Codex's SKILL.md walk).
+        assertEquals("every registered tool is listed exactly once", 164, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 163, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 164, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -419,6 +419,7 @@ class ToolRegistryTest {
             "mcp_add_server" to (listOf("name", "command") to emptyList<String>()),
             // G24/G25 (2026-12-21): the bundle takes one object; the sub-agent listing takes nothing.
             "install_plugin" to (listOf("bundle") to emptyList<String>()),
+            "install_skills_from" to (listOf("path") to emptyList<String>()),
             "list_subagents" to (emptyList<String>() to emptyList<String>()),
             // G27: interrupting one step takes its id; the reason is optional.
             "interrupt_subagent" to (listOf("id") to listOf("reason")),

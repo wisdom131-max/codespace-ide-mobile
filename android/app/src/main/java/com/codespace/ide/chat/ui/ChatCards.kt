@@ -5,6 +5,7 @@ package com.codespace.ide.chat.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,7 +101,12 @@ private fun StateCard(
 
 /** User message bubble. */
 @Composable
-fun UserBubble(text: String, modifier: Modifier = Modifier) {
+fun UserBubble(
+    text: String,
+    modifier: Modifier = Modifier,
+    onEdit: (() -> Unit)? = null,
+) {
+    val editMenu = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val c = ChatTokens.LocalChatColors.current
     // 2026-12-15 (owner): "detect a secret I sent to him and make only the secret in the message
     // blurry, with 'secret detected' and an eye to unhide it". Masking is DISPLAY ONLY: the row's
@@ -113,7 +119,26 @@ fun UserBubble(text: String, modifier: Modifier = Modifier) {
     val revealed = androidx.compose.runtime.remember(text) {
         androidx.compose.runtime.mutableStateOf(false)
     }
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onEdit == null) Modifier else Modifier.combinedClickableLongPress {
+                    editMenu.value = true
+                },
+            ),
+    ) {
+        if (onEdit != null) {
+            androidx.compose.material3.DropdownMenu(
+                expanded = editMenu.value,
+                onDismissRequest = { editMenu.value = false },
+            ) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { androidx.compose.material3.Text("Edit and resend") },
+                    onClick = { editMenu.value = false; onEdit() },
+                )
+            }
+        }
         if (spans.isEmpty()) {
             Text(
                 text,
@@ -403,3 +428,11 @@ fun AttachmentChipRow(chips: List<AttachmentChipModel>, onRemove: (AttachmentChi
         chips.forEach { AttachmentChip(it, onRemove) }
     }
 }
+
+/**
+ * A long press without a click action. The message itself has nothing to open, so the only gesture
+ * that exists on it is the one that starts an edit.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Modifier.combinedClickableLongPress(onLongPress: () -> Unit): Modifier =
+    this.combinedClickable(onClick = {}, onLongClick = onLongPress)

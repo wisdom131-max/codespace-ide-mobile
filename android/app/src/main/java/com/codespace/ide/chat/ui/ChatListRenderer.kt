@@ -35,6 +35,19 @@ data class ChatRenderState(
      * no editor is open, which the card reports honestly rather than failing silently.
      */
     val onInsertCode: ((String) -> Boolean)? = null,
+    /**
+     * 2026-12-23 (owner): long-press one of his own messages to edit and resend it.
+     *
+     * Researched before building, as he asked. In ChatGPT, a long press (mobile) or hover (web) on
+     * your own message offers Edit; the message becomes editable, and sending replaces that message
+     * and continues from there, with the abandoned turns kept only as a version you can flip back
+     * to. The rule that matters for correctness, and which users have complained is broken on the
+     * web after a refresh: a discarded branch must never be sent to the model again. Ours truncates
+     * the conversation and the engine's history, so the abandoned turns cannot come back.
+     * Deliberate divergence: no version arrows. The old text is replaced rather than kept as
+     * branch 1 of 2, because this app stores one linear transcript per chat.
+     */
+    val onEditMessage: ((Int) -> Unit)? = null,
 )
 
 /**
@@ -69,7 +82,9 @@ object NativeChatListRenderer : ChatListRenderer {
                 if (row is ChatRowModel.Sources) {
                     if (row.items.isNotEmpty()) SourcesRow(row.items)
                 } else {
-                    RenderRow(row, state, stepsAfter(rows, consumed))
+                    // 2026-12-23 (owner): the index travels with the row so a long press can name
+                    // exactly which message is being edited.
+                    RenderRow(row, state, stepsAfter(rows, consumed), consumed)
                 }
                 consumed++
             }
@@ -93,9 +108,17 @@ object NativeChatListRenderer : ChatListRenderer {
     }
 
     @Composable
-    private fun RenderRow(row: ChatRowModel, state: ChatRenderState, steps: List<String> = emptyList()) {
+    private fun RenderRow(
+        row: ChatRowModel,
+        state: ChatRenderState,
+        steps: List<String> = emptyList(),
+        index: Int = -1,
+    ) {
         when (row) {
-            is ChatRowModel.User -> UserBubble(row.text)
+            is ChatRowModel.User -> UserBubble(
+                text = row.text,
+                onEdit = state.onEditMessage?.let { edit -> { edit(index) } },
+            )
             // BATCH 7: assistant replies are Markdown. The streaming cursor still rides the
             // same row, so a growing reply keeps one identity and never re-lays out twice.
             is ChatRowModel.AssistantStream -> {

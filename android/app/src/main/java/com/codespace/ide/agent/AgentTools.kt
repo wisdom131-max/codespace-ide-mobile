@@ -243,7 +243,7 @@ You can use multiple tools in sequence. When done, give a final summary.
     // /tools chat listing, never execution). MCP tools (mcp_<server>_<tool>)
     // are dynamic and NOT listed here — they surface via McpClientManager.
     private val BUILTIN_TOOL_NAMES: List<String> = listOf(
-        "run_command", "run_in_terminal", "read_file", "write_file",
+        "install_skills_from", "run_command", "run_in_terminal", "read_file", "write_file",
         "create_file", "insert_edit_into_file", "multi_replace_string_in_file",
         "list_dir", "grep_search", "file_search", "semantic_search",
         "search_workspace_symbols", "read_project_structure",
@@ -675,6 +675,8 @@ You can use multiple tools in sequence. When done, give a final summary.
             when (name) {
                 // 2026-12-22 (owner): Codex's write_stdin pair - read what a run printed, and type
                 // into one that is still running - so a handed-back command is not a dead end.
+                // 2026-12-23 (owner): Codex's discovery walk, exposed as a tool.
+                "install_skills_from" -> installSkillsFrom(args.getString("path"), context)
                 "command_output" -> commandOutput(args)
                 "command_input" -> commandInput(args)
                 "run_command" -> runCommand(args.getString("command"), args.optString("workdir").ifBlank { null }, context)
@@ -1281,6 +1283,60 @@ You can use multiple tools in sequence. When done, give a final summary.
         } else {
             "Refused: run " + runId + " is not accepting input (it has finished, or it has no stdin)."
         }
+    }
+
+    /**
+     * 2026-12-23 (owner): "rea's skills install the way theirs do instead of me inventing a path."
+     *
+     * A folder the app can open is scanned directly. A folder that only exists inside the guest (a
+     * globally installed npm package, for instance) is listed and read through the shell, so rea's
+     * skills install wherever npm put them. Either way the rules are SkillDiscovery's, and every
+     * file that fails them is named with its reason instead of disappearing.
+     */
+    /** A shell-safe single-quoted path, so a folder name with a space or quote cannot break the scan. */
+    private fun quoted(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+
+    private suspend fun installSkillsFrom(path: String, context: Context): String {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty()) return "A folder is needed: give the path to scan."
+        val projectRoot = runCatching {
+            com.codespace.ide.security.TrustState.activeProjectRoot(context)
+        }.getOrNull()
+        val existing = runCatching {
+            val res = com.codespace.ide.data.SkillStore.list(context, projectRoot)
+            if (res is com.codespace.ide.data.SkillStore.ListResult.Ok) res.skills.map { it.slug }.toSet()
+            else emptySet<String>()
+        }.getOrDefault(emptySet())
+        val host = File(trimmed)
+        if (host.isDirectory && host.canRead()) {
+            return SkillDiscovery.install(context, projectRoot, host, existing).render()
+        }
+        // Guest path: list and read it through the same command runner the terminal uses.
+        val listed = runCommand(
+            "find " + quoted(trimmed) + " -maxdepth " + SkillDiscovery.MAX_SCAN_DEPTH +
+                " -name " + SkillDiscovery.SKILL_FILE + " -type f 2>/dev/null | head -200",
+            null,
+            context,
+        )
+        val files = listed.lines().map { it.trim() }.filter { it.isNotEmpty() && it.contains("SKILL.md") }
+        if (files.isEmpty()) {
+            return "No " + SkillDiscovery.SKILL_FILE + " was found in " + trimmed +
+                ", and the app cannot open that folder directly either."
+        }
+        val installed = ArrayList<String>()
+        val refused = ArrayList<Pair<String, String>>()
+        val seen = existing.toMutableSet()
+        for (file in files) {
+            val text = runCommand("cat " + quoted(file), null, context)
+            if (text.startsWith("FAILED")) { refused.add(file to text); continue }
+            val defaultName = file.substringBeforeLast('/').substringAfterLast('/')
+            val (name, reason) = SkillDiscovery.installText(
+                context, projectRoot, file, text, defaultName, seen,
+            )
+            if (name != null) { installed.add(name); seen.add(name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')) }
+            else if (reason != null) refused.add(file to reason)
+        }
+        return SkillDiscovery.Report(installed, refused, files.size).render()
     }
 
     private suspend fun runCommand(command: String, workdir: String?, context: Context): String {

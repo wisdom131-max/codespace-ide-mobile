@@ -1321,6 +1321,23 @@ internal object ToolRegistry {
             modes = WRITE_MODES,
         ),
         ToolSpec(
+            // 2026-12-23 (owner): "rea's skills install the way theirs do instead of me inventing a
+            // path." Codex finds skills by walking for SKILL.md, so this tool takes a folder and
+            // does the same, instead of asking him to know where they belong.
+            name = "install_skills_from",
+            displayName = "Installing skills from a folder",
+            description = "Install every skill found in a folder. A skill is a directory containing " +
+                "a SKILL.md file whose frontmatter has a description (and optionally a name, which " +
+                "defaults to the folder name). Scans the folder and its subfolders, skips hidden " +
+                "folders, and reports each skill installed or refused with the reason. Use this " +
+                "after installing a package that ships skills, instead of asking the user to move " +
+                "files.",
+            schema = OBJ + ",\"properties\":{\"path\":{\"type\":\"string\"," +
+                "\"description\":\"The folder to scan, as a path the app or the terminal can see\"}}," +
+                "\"required\":[\"path\"]}",
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
             name = "mcp_list_servers",
             displayName = "Listing MCP servers",
             description = "List the MCP servers configured on this device: whether each is enabled " +
