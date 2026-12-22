@@ -60,6 +60,29 @@ internal object BackgroundCommands {
 
     fun outputVersion(runId: Long): Long = outputPulse[runId]?.get() ?: 0L
 
+    /**
+     * 2026-12-22 (owner): "Add the output preserved for terminal and also look exactly how codex
+     * does theirs and implement". Codex's exec_command hands back a session_id and write_stdin reads
+     * what has accumulated since. This app counted the lines (the pulse above) and threw the text
+     * away, so a run handed back as a handle could be watched in the pane but never read by the
+     * model: the only copy was the pane's 4,000-character clip. Every line is kept here now.
+     */
+    private val buffers = java.util.concurrent.ConcurrentHashMap<Long, StringBuilder>()
+
+    /** Everything the run has printed so far, oldest first. Empty when nothing was captured. */
+    fun output(runId: Long): String =
+        buffers[runId]?.let { b -> synchronized(b) { b.toString() } } ?: ""
+
+    /** Codex's write_stdin: type into a command that is still running, without stopping it. */
+    fun input(runId: Long, chars: String): Boolean {
+        val p = processes[runId] ?: return false
+        return runCatching {
+            p.outputStream.write(chars.toByteArray())
+            p.outputStream.flush()
+            true
+        }.getOrDefault(false)
+    }
+
     /** B5: the live process per run, so a stop can reach the process and not just the coroutine. */
     private val processes = ConcurrentHashMap<Long, Process>()
 
@@ -94,8 +117,13 @@ internal object BackgroundCommands {
                         // that died with the app. Recorded as soon as the process exists.
                         runCatching { RunLedger.pid(runId, RunLedger.pidOf(p)) }
                     },
-                    onLine = { outputPulse.getOrPut(runId) { java.util.concurrent.atomic.AtomicLong() }
-                        .incrementAndGet() },
+                    onLine = { line ->
+                        outputPulse.getOrPut(runId) { java.util.concurrent.atomic.AtomicLong() }
+                            .incrementAndGet()
+                        buffers.getOrPut(runId) { StringBuilder() }.let { b ->
+                            synchronized(b) { if (b.length < 200_000) b.append(line).append('\n') }
+                        }
+                    },
                 )
                 val out = com.codespace.ide.terminal.ProotInstaller.renderResult(command, result, 0L)
                 // B3/B4: the exit code reaches the feed, and a non-zero exit is FAILED, not DONE.

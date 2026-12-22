@@ -460,6 +460,7 @@ enum class RowType {
     DIAGNOSTICS_SOURCE_DROPDOWN,
     PYRIGHT_VERSION_INPUT,
     GEMINI_IMAGE_MODEL_INPUT,
+    VOICE_SOURCE_CHOICE,
     PYRIGHT_NODE_ARGS_INPUT,
     LSP_SERVER_LIST,
     LSP_ENABLED_CHECKBOX,
@@ -561,6 +562,12 @@ private fun buildAllSettingsRows(): List<SettingsRow> = buildList {
         "Review, edit and delete what Copilot remembers. User facts follow you across projects; " +
             "project facts stay in the project they were learned in",
         RowType.FACTS_MANAGER))
+    // 2026-12-22 (owner): "in the agent part a place to select which audio stuff to use ... so
+    // offline, online, phone voice". One row, in the agent category, that names the three sources.
+    add(SettingsRow("voice_source", SettingsCategory.AI_AGENT, "Voice for spoken replies",
+        "This phone's voice, an offline downloaded model, or an online voice",
+        RowType.VOICE_SOURCE_CHOICE))
+
     add(SettingsRow("gemini_image_model", SettingsCategory.AI_AGENT, "Gemini Image Model",
         "Model id used by Generate Image with AI (empty = gemini-2.5-flash-image)",
         RowType.GEMINI_IMAGE_MODEL_INPUT))
@@ -821,6 +828,7 @@ private fun SettingsRowRenderer(
         RowType.DIAGNOSTICS_SOURCE_DROPDOWN -> DiagnosticsSourceRow(accent, textPri, textSec, divider)
         RowType.PYRIGHT_VERSION_INPUT -> PyrightVersionRow(textPri, textSec, surface, divider)
         RowType.GEMINI_IMAGE_MODEL_INPUT -> GeminiImageModelRow(textPri, textSec, surface, divider)
+        RowType.VOICE_SOURCE_CHOICE -> VoiceSourceRow(accent, textPri, textSec, divider)
         RowType.PYRIGHT_NODE_ARGS_INPUT -> PyrightNodeArgsRow(textPri, textSec, surface, divider)
         RowType.LSP_SERVER_LIST -> LspServerListRow(accent, textPri, textSec, surface, divider)
         RowType.LSP_ENABLED_CHECKBOX -> LspEnabledRow(textPri, textSec, divider)
@@ -1547,6 +1555,77 @@ private fun PyrightVersionRow(textPri: Color, textSec: Color, surface: Color, di
 }
 
 // IM03 (2026-09-27): model-override input — same shape as PyrightVersionRow.
+/**
+ * 2026-12-22 (owner): the three-way voice choice, plus the offline models that were downloaded.
+ *
+ * The list is read from disk on every open and on Refresh, because the owner's next move is to copy
+ * a model folder in with a file manager - a cached list would tell him it is still missing.
+ */
+@Composable
+private fun VoiceSourceRow(accent: Color, textPri: Color, textSec: Color, divider: Color) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val store = remember { com.codespace.ide.agent.voice.VoiceSettingsStore(ctx) }
+    var chosen by remember { mutableStateOf(store.source) }
+    var modelId by remember { mutableStateOf(store.offlineModelId) }
+    var models by remember { mutableStateOf(com.codespace.ide.agent.voice.OfflineVoice.list(ctx)) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text("Voice for spoken replies", color = textPri, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        com.codespace.ide.agent.voice.VoiceSettings.Source.entries.forEach { src ->
+            Row(
+                Modifier.fillMaxWidth().clickable {
+                    chosen = src
+                    store.source = src
+                }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (src == chosen) "\u25C9" else "\u25CB", color = accent, fontSize = 13.sp)
+                Spacer(Modifier.width(8.dp))
+                Text(src.label, color = textPri, fontSize = 12.sp)
+            }
+        }
+        if (chosen == com.codespace.ide.agent.voice.VoiceSettings.Source.OFFLINE) {
+            Text(
+                com.codespace.ide.agent.voice.OfflineVoice.root(ctx).absolutePath,
+                color = textSec,
+                fontSize = 10.sp,
+            )
+            if (models.isEmpty()) {
+                Text(
+                    "No model yet. A model is a folder with model.onnx and tokens.txt.",
+                    color = textSec,
+                    fontSize = 10.sp,
+                )
+            }
+            models.forEach { m ->
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        modelId = m.id
+                        store.offlineModelId = m.id
+                    }.padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (m.id == modelId) "\u25C9" else "\u25CB", color = accent, fontSize = 12.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        m.id + (if (m.usable) "  " + m.sizeMb + "MB" else "  missing " + m.missing),
+                        color = if (m.usable) textPri else textSec,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+            Text(
+                "Refresh",
+                color = accent,
+                fontSize = 11.sp,
+                modifier = Modifier.clickable {
+                    models = com.codespace.ide.agent.voice.OfflineVoice.list(ctx)
+                }.padding(top = 4.dp),
+            )
+        }
+    }
+    HorizontalDivider(color = divider)
+}
+
 @Composable
 private fun GeminiImageModelRow(textPri: Color, textSec: Color, surface: Color, divider: Color) {
     Row(

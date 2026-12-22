@@ -1132,6 +1132,16 @@ class ChatSession internal constructor(
         // how a failure could be stored as "finished" or a finished turn as "failed". UNKNOWN is
         // also exactly what a process death leaves behind, which is the one case allowed to resume.
         lastFinish = com.codespace.ide.engine.FinishReason.UNKNOWN
+        // 2026-12-22 (owner): PreInvocation, at the start of a turn, before anything is sent. Its
+        // output goes to the owner's hooks and nowhere else: a hook that observes a turn must not
+        // be able to change what the copilot says.
+        appContext?.let { ctx ->
+            com.codespace.ide.agent.Hooks.turn(
+                ctx,
+                com.codespace.ide.agent.Hooks.PRE_INVOCATION,
+                org.json.JSONObject().put("text", userText.take(500)).put("mode", mode.name),
+            )
+        }
         // One source of truth: a turn is a continuation exactly when it carries the earlier text.
         continuationTurn = !continuationPrefix.isNullOrBlank()
         // A new turn supersedes a previous interruption: from here on the transcript is live
@@ -1576,6 +1586,10 @@ class ChatSession internal constructor(
                 // turn that died. Cancellation does not reach this line, which is the point.
                 appContext?.let { ctx ->
                     com.codespace.ide.store.ProjectStore.of(ctx).remove(checkpointKey())
+                    // 2026-12-22 (owner): the turn is over, so PostInvocation and Stop fire here -
+                    // the one place a completed turn always reaches.
+                    com.codespace.ide.agent.Hooks.turn(ctx, com.codespace.ide.agent.Hooks.POST_INVOCATION)
+                    com.codespace.ide.agent.Hooks.turn(ctx, com.codespace.ide.agent.Hooks.STOP)
                 }
                 // PROJECT SEVEN 7.4 (with PROJECT SIX 6.1): if the request had to leave turns behind, or
                 // could not fit, say so once. Silent history loss is the thing this line exists to stop.

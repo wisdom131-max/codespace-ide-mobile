@@ -35,6 +35,9 @@ class ToolRegistryTest {
         // 2026-12-18: listing configured MCP servers reads state and changes nothing, so Ask may
         // do it. Installing and removing are writes and stay in EDIT and AGENT.
         "mcp_list_servers",
+        // 2026-12-22 (owner): reading what a command printed changes nothing, so Ask may do it.
+        // Typing into a running command is a write and stays in EDIT and AGENT.
+        "command_output",
         // 2026-12-21 (owner): reading the plugin catalogue changes nothing, so Ask may browse it.
         // Installing a plugin is a write and stays in EDIT and AGENT, the same split as above.
         "list_available_plugins_to_install",
@@ -107,10 +110,11 @@ class ToolRegistryTest {
         // G42 (2026-12-21): send_input, close_agent and resume_agent, so 158.
         // 2026-12-21 (owner): generate_image, list_available_plugins_to_install and
         // request_plugin_install, so 161.
-        assertEquals("every registered tool is listed exactly once", 161, ToolRegistry.names().size)
+        // 2026-12-22: 163 - command_output and command_input joined the registry.
+        assertEquals("every registered tool is listed exactly once", 163, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 161, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 163, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -278,6 +282,8 @@ class ToolRegistryTest {
             // optional only: the report works with no arguments at all
             "tool_health" to (emptyList<String>() to listOf("limit")),
             "mcp_read_resource" to (emptyList<String>() to listOf("server", "uri")),
+            "command_output" to (emptyList<String>() to listOf("run_id")),
+            "command_input" to (listOf("run_id", "chars") to emptyList<String>()),
             "update_identity" to (listOf("section", "content") to emptyList<String>()),
             "delegate" to (listOf("steps") to emptyList<String>()),
             "stop_subagents" to (emptyList<String>() to listOf("reason")),

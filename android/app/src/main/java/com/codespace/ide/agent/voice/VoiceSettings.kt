@@ -23,6 +23,28 @@ object VoiceSettings {
         val features: Set<String> = emptySet(),
     )
 
+    /**
+     * 2026-12-22 (owner): "offline, online, phone voice". Three sources, named for what they are
+     * rather than for a vendor, because the choice is about where the sound comes from:
+     *
+     * - PHONE: the engine installed on the device, whatever it is. This was the only path before.
+     * - OFFLINE: a model the owner downloaded into filesDir/voice-models, spoken by the sherpa-onnx
+     *   engine already bundled for recognition. No network, no vendor, works in a tunnel.
+     * - ONLINE: the same device engine restricted to its NETWORK voices, which is the cloud voice
+     *   most phones ship. The owner's own provider voice is a separate piece of work and is not
+     *   claimed here.
+     */
+    enum class Source(val id: String, val label: String) {
+        PHONE("phone", "This phone's voice"),
+        OFFLINE("offline", "Offline model"),
+        ONLINE("online", "Online voice"),
+        ;
+
+        companion object {
+            fun of(id: String?): Source = entries.firstOrNull { it.id == id } ?: PHONE
+        }
+    }
+
     data class Prefs(
         val spokenReplies: Boolean = false,
         val welcomeEnabled: Boolean = true,
@@ -30,6 +52,10 @@ object VoiceSettings {
         val pitch: Float = DEFAULT_PITCH,
         val rate: Float = DEFAULT_RATE,
         val localOnly: Boolean = true,
+        /** Which of the three sources speaks. PHONE keeps the old behaviour exactly. */
+        val source: Source = Source.PHONE,
+        /** The downloaded model id used when [source] is OFFLINE; blank means the first usable one. */
+        val offlineModelId: String = "",
     )
 
     sealed class Choice {

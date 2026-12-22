@@ -817,6 +817,27 @@ internal object ToolRegistry {
                 "\"path\":{\"type\":\"string\"}}}",
             modes = WRITE_MODES,
         ),
+        // 2026-12-22 (owner): Codex's exec_command + write_stdin. exec_command is our run_command,
+        // which already hands back a run id when a command goes quiet; these two are the half that
+        // was missing, so the output is never lost and a waiting prompt can be answered.
+        ToolSpec(
+            name = "command_output",
+            displayName = "Reading a command",
+            description = "Read everything a command has printed so far, whether it is still " +
+                "running, and its exit code once it has finished. Use the run id run_command " +
+                "printed, or leave it out for the most recent run.",
+            schema = OBJ + ",\"properties\":{\"run_id\":{\"type\":\"integer\"}}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
+            name = "command_input",
+            displayName = "Typing into a command",
+            description = "Type characters into a command that is still running, for a prompt " +
+                "that is waiting for an answer. Never starts a new command and never stops one.",
+            schema = OBJ + ",\"required\":[\"run_id\",\"chars\"],\"properties\":{" +
+                "\"run_id\":{\"type\":\"integer\"},\"chars\":{\"type\":\"string\"}}}",
+            modes = WRITE_MODES,
+        ),
         ToolSpec(
             name = "list_available_plugins_to_install",
             displayName = "Listing plugins",

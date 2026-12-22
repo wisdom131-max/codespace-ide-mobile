@@ -2069,7 +2069,11 @@ exit 0
             maxLines = 2000, logTag = "pkg-install", onProcess = onProcess)
         return when {
             r.launchError != null -> "Error: ${r.launchError}"
-            r.timedOut -> "Timed out after ${timeoutSeconds}s"
+            // 2026-12-22 (owner, terminal parity): Codex never throws away what a command already
+            // printed. This legacy path said "Timed out" and dropped it, which is what made a
+            // failing build look like a silent hang.
+            r.timedOut -> "Timed out after ${timeoutSeconds}s" +
+                if (r.stdout.isBlank()) "" else "\n" + r.stdout.trim()
             r.exitCode == 0 -> r.stdout.trim().ifBlank { "(done)" }
             else -> "Exit code ${r.exitCode}\n${r.stdout.trim()}"
         }

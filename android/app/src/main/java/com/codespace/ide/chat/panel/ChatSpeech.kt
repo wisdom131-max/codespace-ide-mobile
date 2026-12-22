@@ -65,6 +65,15 @@ internal class Speaker {
     private var tts: TextToSpeech? = null
     private var onState: (SpeechState) -> Unit = {}
 
+    /**
+     * 2026-12-22 (owner): "offline, online, phone voice". The speaker used to have exactly one way
+     * to talk - the device engine - so the choice in settings had nowhere to go. These two are the
+     * door: the panel sets the context and the source, and [speak] picks the path.
+     */
+    var appContext: android.content.Context? = null
+    var source: () -> com.codespace.ide.agent.voice.VoiceSettings.Source =
+        { com.codespace.ide.agent.voice.VoiceSettings.Source.PHONE }
+
     /** Sentences waiting to be spoken, each with the emotion it was classified as. */
     private val pending = ArrayDeque<EmotionProsody.Line>()
     private var speakingId: String? = null
@@ -100,6 +109,51 @@ internal class Speaker {
     }
 
     fun speak(text: String) {
+        // OFFLINE speaks from a downloaded model through the sherpa engine, which has no sentences
+        // and no pitch setting, so it takes the text whole and reports what happened. Everything
+        // below is the device engine, unchanged.
+        val ctx = appContext
+        if (ctx != null && source() == com.codespace.ide.agent.voice.VoiceSettings.Source.OFFLINE) {
+            val body = SpeechText.spoken(text)
+            if (body == null) {
+                state = SpeechState.Idle
+                onState(state)
+                return
+            }
+            val store = com.codespace.ide.agent.voice.VoiceSettingsStore(ctx)
+            val wanted = store.offlineModelId
+            val model = com.codespace.ide.agent.voice.OfflineVoice.find(ctx, wanted)
+                ?: com.codespace.ide.agent.voice.OfflineVoice.list(ctx).firstOrNull { it.usable }
+            if (model == null) {
+                val any = com.codespace.ide.agent.voice.OfflineVoice.list(ctx)
+                state = SpeechState.Unavailable(
+                    if (any.isEmpty())
+                        "No offline voice model is installed. Put one in " +
+                            com.codespace.ide.agent.voice.OfflineVoice.root(ctx).absolutePath +
+                            " (a folder with model.onnx and tokens.txt)."
+                    else
+                        "The offline models found are not usable: " +
+                            any.joinToString(", ") { it.id + " is missing " + it.missing },
+                )
+                onState(state)
+                return
+            }
+            state = SpeechState.Speaking
+            onState(state)
+            Thread {
+                val result = com.codespace.ide.agent.voice.OfflineVoice.speak(ctx, model, body)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    state = when (result) {
+                        is com.codespace.ide.agent.voice.OfflineVoice.Result.Spoken -> SpeechState.Idle
+                        is com.codespace.ide.agent.voice.OfflineVoice.Result.Failed ->
+                            SpeechState.Unavailable("The offline voice " + model.id + ": " + result.reason)
+                    }
+                    onState(state)
+                    if (result is com.codespace.ide.agent.voice.OfflineVoice.Result.Spoken) onFinished?.invoke()
+                }
+            }.start()
+            return
+        }
         val engine = tts
         val body = SpeechText.spoken(text)
         if (engine == null || body == null) {
@@ -188,6 +242,13 @@ internal class Speaker {
 internal fun rememberSpeaker(onState: (SpeechState) -> Unit = {}): Speaker {
     val context = LocalContext.current
     val speaker = remember { Speaker() }
+    // 2026-12-22 (owner): the two things the offline path needs. The source is read on every reply
+    // rather than once, so changing it in settings takes effect on the next sentence instead of
+    // after a restart.
+    speaker.appContext = context
+    speaker.source = {
+        com.codespace.ide.agent.voice.VoiceSettingsStore(context).source
+    }
     DisposableEffect(speaker) {
         speaker.observe(onState)
         var engine: TextToSpeech? = null

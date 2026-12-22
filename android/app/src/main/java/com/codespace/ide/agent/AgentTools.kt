@@ -259,6 +259,8 @@ You can use multiple tools in sequence. When done, give a final summary.
         // 2026-12-21 (owner): the picture tool and the two marketplace tools.
         "generate_image", "list_available_plugins_to_install", "request_plugin_install", "list_subagents", "interrupt_subagent",
         "send_input", "close_agent", "resume_agent",
+        // 2026-12-22 (owner): Codex's write_stdin pair over a run_command handle.
+        "command_output", "command_input",
         "terminal_selection", "vncode_askQuestions", "vncode_get_confirmation",
         "vncode_get_confirmation_with_options",
         "replace_string_in_file", "get_errors", "create_directory", "get_changed_files",
@@ -360,12 +362,21 @@ You can use multiple tools in sequence. When done, give a final summary.
         ledger.plan(actionId, name, "", needsApproval)
         if (needsApproval) ledger.approve(actionId)
         ledger.begin(actionId)
+        // 2026-12-22 (owner): "Fix the hooks". PreToolUse runs at the one door every tool call goes
+        // through, BEFORE the body, and can refuse it; PostToolUse sees the result after. Placed
+        // here rather than inside each arm so a new tool cannot forget to honour a hook.
+        com.codespace.ide.agent.Hooks.refusal(context, name, args)?.let { refusal ->
+            ledger.fail(actionId, detail = "hook refused")
+            return@trace refusal
+        }
         val produced = try {
             executeToolInner(name, args, context, callId)
         } catch (t: Throwable) {
             ledger.fail(actionId, detail = t.javaClass.simpleName)
             throw t
         }
+        // PostToolUse: observation only, and its own failure can never replace the tool's answer.
+        runCatching { com.codespace.ide.agent.Hooks.afterTool(context, name, args, produced) }
         // The ledger records the verdict, never the output: a failure detail is a fixed phrase so
         // no tool result, path or credential can leak into a persisted action record.
         if (com.codespace.ide.agent.runtime.RuntimeBridge.failureText(produced)) {
@@ -654,6 +665,10 @@ You can use multiple tools in sequence. When done, give a final summary.
         }
         val produced: String = try {
             when (name) {
+                // 2026-12-22 (owner): Codex's write_stdin pair - read what a run printed, and type
+                // into one that is still running - so a handed-back command is not a dead end.
+                "command_output" -> commandOutput(args)
+                "command_input" -> commandInput(args)
                 "run_command" -> runCommand(args.getString("command"), args.optString("workdir").ifBlank { null }, context)
                 // 2026-10-31: the stub is gone. `plan` now stages a real plan in the same
                 // board manage_todo_list writes, so an approved plan is a visible checklist
@@ -1215,6 +1230,51 @@ You can use multiple tools in sequence. When done, give a final summary.
     // Runs INSIDE the Ubuntu proot rootfs (git, npm, apt, etc. only exist there — the bare
     // host ProcessBuilder this used to call never had those binaries on PATH). workdir, if
     // given, must be a guest-side path (e.g. "/root/myproject"), not a host Android path.
+    /**
+     * Codex's write_stdin, read half. Everything a run printed, plus whether it is still going and
+     * the exit code once it is known - the three facts a model needs to decide what to do next.
+     */
+    private fun commandOutput(args: org.json.JSONObject): String {
+        val asked = args.optLong("run_id", 0L)
+        val runId = if (asked > 0L) asked else
+            com.codespace.ide.agent.BackgroundCommands.liveRuns().firstOrNull()
+                ?: com.codespace.ide.agent.AgentTerminalFeed.runs.lastOrNull()?.id
+                ?: return "No command has run in this session yet."
+        val live = com.codespace.ide.agent.BackgroundCommands.isRunning(runId)
+        val feed = com.codespace.ide.agent.AgentTerminalFeed.runs.lastOrNull { it.id == runId }
+        val state = when {
+            live -> "still running"
+            feed == null -> "not known to this session"
+            feed.status == com.codespace.ide.agent.AgentTerminalFeed.Status.DONE -> "finished"
+            feed.status == com.codespace.ide.agent.AgentTerminalFeed.Status.FAILED ->
+                "finished with exit code " + (feed.exitCode?.toString() ?: "unknown")
+            feed.status == com.codespace.ide.agent.AgentTerminalFeed.Status.CANCELLED -> "stopped"
+            else -> "no longer running"
+        }
+        val body = com.codespace.ide.agent.BackgroundCommands.output(runId)
+            .ifBlank { feed?.output.orEmpty() }
+        if (body.isBlank()) return "Run " + runId + " is " + state + " and printed nothing."
+        return "Run " + runId + " is " + state + ".\n" + body.trim().takeLast(12_000)
+    }
+
+    /** Codex's write_stdin, write half: type into a command that is still running. */
+    private fun commandInput(args: org.json.JSONObject): String {
+        val runId = args.optLong("run_id", 0L)
+        val chars = args.optString("chars")
+        if (runId <= 0L) {
+            return "Refused: command_input needs the run_id of a command that is still running. " +
+                "run_command prints it when it hands a command back."
+        }
+        if (chars.isEmpty()) return "Refused: command_input needs the characters to type."
+        val ok = com.codespace.ide.agent.BackgroundCommands.input(runId, chars)
+        return if (ok) {
+            "Typed " + chars.length + " characters into run " + runId +
+                ". It is still running; read it with command_output."
+        } else {
+            "Refused: run " + runId + " is not accepting input (it has finished, or it has no stdin)."
+        }
+    }
+
     private suspend fun runCommand(command: String, workdir: String?, context: Context): String {
         // T3 (2026-12-19, Wave 3): run it in the terminal the owner can see.
         //

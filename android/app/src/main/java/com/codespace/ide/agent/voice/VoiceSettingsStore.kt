@@ -23,6 +23,8 @@ class VoiceSettingsStore(context: Context) {
         pitch = VoiceSettings.clampPitch(prefs.getFloat(KEY_PITCH, VoiceSettings.DEFAULT_PITCH)),
         rate = VoiceSettings.clampRate(prefs.getFloat(KEY_RATE, VoiceSettings.DEFAULT_RATE)),
         localOnly = prefs.getBoolean(KEY_LOCAL_ONLY, true),
+        source = VoiceSettings.Source.of(prefs.getString(KEY_SOURCE, VoiceSettings.Source.PHONE.id)),
+        offlineModelId = prefs.getString(KEY_OFFLINE_MODEL, "").orEmpty(),
     )
 
     fun saveVoice(prefs: VoiceSettings.Prefs) {
@@ -32,8 +34,19 @@ class VoiceSettingsStore(context: Context) {
             .putFloat(KEY_PITCH, VoiceSettings.clampPitch(prefs.pitch))
             .putFloat(KEY_RATE, VoiceSettings.clampRate(prefs.rate))
             .putBoolean(KEY_LOCAL_ONLY, prefs.localOnly)
+            .putString(KEY_SOURCE, prefs.source.id)
+            .putString(KEY_OFFLINE_MODEL, prefs.offlineModelId)
             .apply()
     }
+
+    /** The chosen source, and the model it uses when that source is OFFLINE. */
+    var source: VoiceSettings.Source
+        get() = VoiceSettings.Source.of(prefs.getString(KEY_SOURCE, VoiceSettings.Source.PHONE.id))
+        set(value) = prefs.edit().putString(KEY_SOURCE, value.id).apply()
+
+    var offlineModelId: String
+        get() = prefs.getString(KEY_OFFLINE_MODEL, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_OFFLINE_MODEL, value).apply()
 
     var spokenReplies: Boolean
         get() = prefs.getBoolean(KEY_SPOKEN, false)
@@ -79,6 +92,9 @@ class VoiceSettingsStore(context: Context) {
         private const val KEY_PITCH = "pitch"
         private const val KEY_RATE = "rate"
         private const val KEY_LOCAL_ONLY = "local_only"
+        // 2026-12-22 (owner): the three-way source choice and the offline model it points at.
+        private const val KEY_SOURCE = "voice_source"
+        private const val KEY_OFFLINE_MODEL = "voice_offline_model"
         private const val KEY_MIC = "mic_enabled"
         private const val KEY_PROVIDER = "provider_id"
         private const val KEY_CLOUD_STT = "cloud_recognition_allowed"
