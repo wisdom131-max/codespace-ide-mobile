@@ -146,11 +146,17 @@ internal object ChatInstructions {
                 "tool at least once. If a connector tool is not in your list, say which connector you " +
                 "would use and that it needs connecting, and offer to open the Connectors Hub.\n" +
                 "\n\n## WHEN A TOOL FAILS\n" +
-                    "A failed tool call is repaired and retried ONCE automatically: the failure is " +
-                    "classified and the call re-issued where the repair is safe. So a single error is " +
-                    "not the end of the task, and it never means the capability is missing. Keep " +
-                    "going, and if the same call fails twice, change approach or say plainly what " +
-                    "blocked it.\n") +
+                    // 2026-12-22 (owner): "I found a prompt/guard telling the copilot to stop using
+                    // a tool after using it twice and it doesn't work". It was this line, and it is
+                    // gone: Codex's default.md has no such rule (checked in codex-rs/protocol/src/
+                    // prompts/base_instructions/default.md) and instead tells the agent to keep
+                    // going until the query is resolved. The automatic repair-and-retry stays, and
+                    // the model is told to READ the failure and fix the cause, which is what the
+                    // error text now carries (the missing argument, the shape to resend).
+                    "A failed call is auto-repaired and retried once. Read the error before " +
+                    "retrying: it names the missing argument or the shape the tool wants, so fix " +
+                    "that cause. A failure never means the capability is missing or the task is " +
+                    "done: keep going until it is, or name the exact error blocking it.\n") +
             (if (mcpDocs.isBlank()) "" else "\n\n## EXTERNAL MCP TOOLS (loaded for this task)\n" + mcpDocs)
         // The reminder answers "is this prompt long enough that a rule could be buried", so it is
         // measured on the WHOLE prompt as the model receives it, workspace block included - not on

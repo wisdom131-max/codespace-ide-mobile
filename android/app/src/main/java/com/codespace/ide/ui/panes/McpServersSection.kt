@@ -717,16 +717,29 @@ private fun PluginMarketplaceBlock(onInstalled: (String) -> Unit) {
                     onClick = {
                         busyId = e.plugin.id
                         scope.launch {
-                            val err = withContext(Dispatchers.IO) {
-                                McpClientManager.addServerChecked(
+                            val (err, present) = withContext(Dispatchers.IO) {
+                                val e1 = McpClientManager.addServerChecked(
                                     context, e.plugin.id, e.plugin.command, emptyMap(), emptyMap(),
                                 )
+                                // 2026-12-22 (owner): "I installed the rest package from there and it
+                                // didn't automatically add to mcp". The add goes through the same
+                                // path as Add, so the only way to tell a silent no-op from a real
+                                // install is to READ BACK the stored config and say which it was.
+                                val present = McpClientManager.loadConfig(context).any {
+                                    it.name == e.plugin.id || it.command == e.plugin.command
+                                }
+                                e1 to present
                             }
                             busyId = ""
                             load()
                             onInstalled(
-                                if (err == null) "Installed " + e.plugin.name
-                                else "Could not install " + e.plugin.name + ": " + err
+                                when {
+                                    err != null -> "Could not install " + e.plugin.name + ": " + err
+                                    !present -> "Install of " + e.plugin.name +
+                                        " did not stick: it is not in the MCP server list. Nothing was added."
+                                    else -> "Installed " + e.plugin.name +
+                                        " - it is in the MCP server list now."
+                                }
                             )
                         }
                     },

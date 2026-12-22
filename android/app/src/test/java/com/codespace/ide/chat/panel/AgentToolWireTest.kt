@@ -217,4 +217,23 @@ class AgentToolWireTest {
         assertEquals("first real line", one)
         assertTrue(AgentToolWire.firstLine("x".repeat(400)).length <= 120)
     }
+
+    // 2026-12-22 (owner): the declaration written as markup was leaking into the answer and the
+    // turn never got its "done". Both shapes must be the same statement, and neither may be read.
+    @Test
+    fun aMarkupCompletionDeclarationCountsAndIsNotShown() {
+        val reply = "The tests pass now. <task complete>"
+        val d = AgentToolWire.decide(ChatMode.AGENT, reply, 1)
+        assertTrue("it is still a plain answer", d is ToolDecision.Answer)
+        assertTrue(
+            "the marker is not read as prose",
+            !(d as ToolDecision.Answer).text.contains("task complete"),
+        )
+    }
+
+    @Test
+    fun aBareMarkerAloneIsNotAnEmptyReply() {
+        val d = AgentToolWire.decide(ChatMode.AGENT, "<task_complete/>", 1)
+        assertTrue("not treated as silence", d !is ToolDecision.Empty)
+    }
 }

@@ -81,6 +81,19 @@ internal object AgentToolWire {
     const val DONE_TOOL: String = "task_complete"
 
     /**
+     * 2026-12-22 (owner): "tool arguments leaking into the chat twice, the second time at the end
+     * of its reply was <task complete>". The declaration is a TOOL, and a model that writes it as
+     * markup - with a space, without a body, with no protocol wrapper - produced a call the parser
+     * could not see: the marker stayed in the visible answer, and the turn never got its "done".
+     * Every shape below is the same statement, so it is recognised as the declaration AND stripped
+     * from what the owner reads.
+     */
+    private val DONE_MARKER = Regex(
+        """</?task[ _-]?complete\s*/?>|\[task[ _-]?complete\]""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
      * PROJECT EIGHT 8.11 (catalog 13): tools that only ASK about the world and never change it.
      *
      * A batch made up entirely of these is waiting, not working. Raising the step cap from 6 to 25
@@ -172,13 +185,13 @@ internal object AgentToolWire {
      * never be read as prose, and never turned into an execution.
      */
     private val PROTOCOL_FRAGMENT = Regex(
-        """</?(tool_call|tool|function|parameter)[^>]*>""",
+        """</?(tool_call|tool|function|parameter|task[ _-]?complete)[^>]*>""",
         RegexOption.IGNORE_CASE,
     )
 
     /** The first opening tag of either dialect: `<tool_call>`, `<tool>`, `<function=`, `<parameter=`. */
     private val PROTOCOL_OPENER = Regex(
-        """<(tool_call|tool|function|parameter)[^>]*>""",
+        """<(tool_call|tool|function|parameter|task[ _-]?complete)[^>]*>""",
         RegexOption.IGNORE_CASE,
     )
     private val NAME_REGEX = Regex(""""name"\s*:\s*"([A-Za-z0-9_]+)"""")
@@ -454,7 +467,7 @@ internal object AgentToolWire {
         // not stop those calls running, so only the declaration is removed and the rest proceed.
         // A declaration that was actually parsed (not masked, not an echo) is remembered before it
         // is removed, so "finished" can be judged against the turn's own evidence below.
-        val declaredDone = calls.any { it.name == DONE_TOOL }
+        val declaredDone = calls.any { it.name == DONE_TOOL } || DONE_MARKER.containsMatchIn(reply)
         calls.removeAll { it.name == DONE_TOOL }
         if (calls.isEmpty()) {
             if (declaredDone && lastToolFailed) {
