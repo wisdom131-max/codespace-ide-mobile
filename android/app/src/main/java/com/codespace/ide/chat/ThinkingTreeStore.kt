@@ -111,30 +111,7 @@ object ThinkingTreeStore {
          * is additive: a tree written before this reads back as "tool", which is what it was.
          */
         val type: String = TYPE_TOOL,
-        /**
-         * G38 (2026-12-21, owner: "the main idea is for me to be able to see in the thinking tree
-         * what the copilot is doing like it's steps"). The model's OWN reasoning for this step, when
-         * the provider sends it, bounded and redacted like every other field here.
-         *
-         * Antigravity keeps exactly this and labels the block "Thinking for Ns"; before this the tree
-         * could only say what the copilot DID, never what it was reasoning about. Additive: a tree
-         * written before this reads back with no thinking and renders exactly as it did.
-         */
-        val thinking: String = "",
-        /**
-         * The phase the copilot was in: THINKING while it reasons, RUNNING while a tool runs, DONE
-         * when the step closed. Antigravity's own enum is EMPTY / GENERIC_WORKING / THINKING /
-         * WAITING / RUNNING / ANALYZING_VIDEO; these three are the ones this app can be in.
-         */
-        val phase: String = "",
-        /** How long the step took, when it was measured. 0 = not measured, and nothing is shown. */
-        val durationMs: Long = 0L,
     )
-
-    /** G38: the three phases a step can be in, named once so the tree and the writer agree. */
-    const val PHASE_THINKING = "THINKING"
-    const val PHASE_RUNNING = "RUNNING"
-    const val PHASE_DONE = "DONE"
 
     /** T4: the two kinds of step the tree distinguishes. */
     const val TYPE_TOOL = "tool"
@@ -202,6 +179,21 @@ object ThinkingTreeStore {
         return removed
     }
 
+    /**
+     * OWNER REPORT (2026-12-22): "when I send the Fresh message the thinking tree stuff from the past
+     * session I left crosses and starts with the new session".
+     *
+     * Clearing a conversation emptied the rows and the engine's history but left this conversation's
+     * tree file on disk, and the panel renders the stored steps for the ACTIVE conversation - so the
+     * abandoned turn's steps came back at the top of the empty chat. A clear is a clean slate, so the
+     * tree goes with it. Scoped to one conversation: another session's tree is untouched.
+     */
+    fun wipe(context: Context, projectId: String, conversationId: String): Boolean {
+        if (!identified(projectId, conversationId)) return false
+        val f = fileFor(rootOf(context), projectId, conversationId)
+        return !f.exists() || f.delete()
+    }
+
     fun load(context: Context, projectId: String, conversationId: String): List<Step> =
         loadFrom(rootOf(context), projectId, conversationId)
 
@@ -244,9 +236,6 @@ object ThinkingTreeStore {
                     atMs = o.optLong("atMs", 0L),
                     interrupted = interrupted,
                     type = o.optString("type", TYPE_TOOL).ifBlank { TYPE_TOOL },
-                    thinking = o.optString("thinking", ""),
-                    phase = o.optString("phase", ""),
-                    durationMs = o.optLong("durationMs", 0L),
                 ),
             )
         }
@@ -321,9 +310,6 @@ object ThinkingTreeStore {
             o.put("atMs", s.atMs)
             if (s.interrupted) o.put("interrupted", true)
             if (s.type != TYPE_TOOL) o.put("type", s.type)
-            if (s.thinking.isNotBlank()) o.put("thinking", s.thinking)
-            if (s.phase.isNotBlank()) o.put("phase", s.phase)
-            if (s.durationMs > 0L) o.put("durationMs", s.durationMs)
             arr.put(o)
         }
         val file = fileFor(root, projectId, conversationId)

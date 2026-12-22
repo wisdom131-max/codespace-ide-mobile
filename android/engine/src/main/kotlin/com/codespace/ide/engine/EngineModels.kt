@@ -162,19 +162,6 @@ data class EngineConfig(
 sealed class EngineEvent {
     /** One streamed text delta. */
     data class Delta(val text: String) : EngineEvent()
-
-    /**
-     * G38 (2026-12-21, owner: "the main idea is for me to be able to see in the thinking tree what
-     * the copilot is doing like it's steps"). The model's OWN reasoning, when the provider sends it.
-     *
-     * All three adapters already knew this text existed and threw it away on purpose - AnthropicAdapter
-     * line 17 says "thinking_delta events are NOT visible content", GeminiAdapter line 9 says parts
-     * with "thought":true are skipped. Antigravity keeps exactly this text and shows it in the step
-     * stream with a duration ("Thinking for Ns"), so discarding it was the difference between a tree
-     * that shows what the copilot DID and one that shows what it was THINKING. It is never appended
-     * to the reply: this is a separate channel, so no reply text changes.
-     */
-    data class ReasoningDelta(val text: String) : EngineEvent()
     /** Send finished normally. totalChars is the streamed length. */
     data class Completed(
         val totalChars: Int,

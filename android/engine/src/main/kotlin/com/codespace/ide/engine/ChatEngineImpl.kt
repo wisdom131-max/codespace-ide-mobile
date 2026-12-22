@@ -456,8 +456,6 @@ class ChatEngineImpl(
                     // END REASON: recorded BEFORE the delta check, because the chunk that carries
                     // "finish_reason":"length" often carries no text at all.
                     adapter.endReason(data)?.let { endReason = it }
-                    // G38: reasoning rides its own event and never joins the reply builder.
-                    adapter.extractReasoning(data)?.let { emit(EngineEvent.ReasoningDelta(it)) }
                     val delta = adapter.extractDelta(data)
                     if (normaliser != null) {
                         for (ev in normaliser.feed(data)) {
@@ -516,7 +514,6 @@ class ChatEngineImpl(
                 }
                 for (data in parser.finish()) {
                     adapter.endReason(data)?.let { endReason = it }
-                    adapter.extractReasoning(data)?.let { emit(EngineEvent.ReasoningDelta(it)) }
                     val delta = adapter.extractDelta(data)
                     if (delta != null) {
                         builder.append(delta)

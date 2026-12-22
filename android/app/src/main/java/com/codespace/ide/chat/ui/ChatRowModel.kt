@@ -143,11 +143,4 @@ data class TreeStep(
     /** 2026-12-07 (owner): what the step ran, and what came back. Already bounded and redacted. */
     val command: String = "",
     val output: String = "",
-    /**
-     * G38 (2026-12-21, owner): the model's own reasoning for this step, and the phase and duration
-     * that go with it. Defaults keep every existing producer and every stored tree valid.
-     */
-    val thinking: String = "",
-    val phase: String = "",
-    val durationMs: Long = 0L,
 )

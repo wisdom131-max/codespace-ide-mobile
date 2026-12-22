@@ -144,29 +144,6 @@ class GeminiAdapter : ProviderAdapter {
         return if (sb.isEmpty()) null else sb.toString()
     }
 
-    /**
-     * G38: the parts the line above skips. Gemini marks a thinking part with "thought":true, and the
-     * text was being parsed only to be discarded; it is returned here instead, on its own channel.
-     */
-    override fun extractReasoning(data: String): String? {
-        if (data.length < 2 || data[0] != '{') return null
-        if (!data.contains("\"thought\":true")) return null
-        val key = "\"text\":\""
-        val sb = StringBuilder()
-        var i = 0
-        while (true) {
-            val t = data.indexOf(key, i)
-            if (t < 0) break
-            val partStart = data.lastIndexOf('{', t)
-            val partEnd = data.indexOf('}', t)
-            val thought = partStart >= 0 && partEnd > t &&
-                data.substring(partStart, partEnd).contains("\"thought\":true")
-            if (thought) sb.append(decodeJsonStringValue(data, t + key.length))
-            i = t + key.length
-        }
-        return if (sb.isEmpty()) null else sb.toString()
-    }
-
     override fun isDoneSentinel(data: String): Boolean = false
 
     internal fun roleJson(role: ChatRole): String =

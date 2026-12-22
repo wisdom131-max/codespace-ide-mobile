@@ -190,20 +190,6 @@ class AnthropicAdapter : ProviderAdapter {
         return decodeJsonStringValue(data, i + key.length)
     }
 
-    /**
-     * G38: Anthropic sends extended thinking as its own block type,
-     * {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"..."}}. The header
-     * comment above says these are "NOT visible content" and that is still true of the reply - they
-     * are now visible as the model's thinking, which is a different thing.
-     */
-    override fun extractReasoning(data: String): String? {
-        if (data.length < 2 || data[0] != '{') return null
-        val key = "\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\""
-        val i = data.indexOf(key)
-        if (i < 0) return null
-        return decodeJsonStringValue(data, i + key.length)
-    }
-
     /** No [DONE] sentinel; the server closes after message_stop. */
     override fun isDoneSentinel(data: String): Boolean = false
 
