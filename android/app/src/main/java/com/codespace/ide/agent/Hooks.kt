@@ -57,6 +57,23 @@ object Hooks {
 
     fun file(context: Context): File = File(context.filesDir, "hooks.json")
 
+    /**
+     * 2026-12-22 (owner): "the hooks file sits in the app's private folder so I cannot create it".
+     * The project's own hooks.json is read as well, from the workspace root the app already tracks,
+     * so a hook lives beside the code it belongs to and is edited with the editor he already has.
+     * Both files are merged, the app's own first; a malformed file is skipped whole rather than
+     * half-read, because a hook is either understood or it is not.
+     */
+    fun projectFile(context: Context): File? {
+        val root = runCatching { com.codespace.ide.security.TrustState.activeProjectRoot(context) }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        return File(root, "hooks.json")
+    }
+
+    /** Every hook file this build reads, in order. */
+    fun files(context: Context): List<File> =
+        listOfNotNull(file(context).takeIf { it.isFile }, projectFile(context)?.takeIf { it.isFile })
+
     /** Parse the file's text. Unknown events and blank commands are dropped, never guessed at. */
     fun parse(json: String): List<Hook> {
         val arr = runCatching { JSONObject(json).optJSONArray("hooks") }.getOrNull() ?: return emptyList()
@@ -85,10 +102,10 @@ object Hooks {
     }
 
     /** Every hook configured for this event that matches [toolName]. A blank matcher matches all. */
-    fun forEvent(context: Context, event: String, toolName: String? = null): List<Hook> {
-        val text = runCatching { file(context).readText() }.getOrNull() ?: return emptyList()
-        return parse(text).filter { it.event == event && matches(it.matcher, toolName) }
-    }
+    fun forEvent(context: Context, event: String, toolName: String? = null): List<Hook> =
+        files(context)
+            .flatMap { f -> runCatching { parse(f.readText()) }.getOrDefault(emptyList()) }
+            .filter { it.event == event && matches(it.matcher, toolName) }
 
     /**
      * Antigravity matches a tool by name or by regular expression. A matcher that is not a valid

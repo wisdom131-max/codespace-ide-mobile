@@ -1580,6 +1580,14 @@ class ChatSession internal constructor(
                     model = cfg.modelId,
                     pictureModel = selection.value.imageModelId,
                 )
+                // 2026-12-22 (owner): the online voice reads the same live provider the turn uses,
+                // plus the audio model he set in the picker. Registered per send for the same reason
+                // the picture bridge is: a provider switch must never be served from a stale copy.
+                com.codespace.ide.agent.voice.SpeechBridge.configure(
+                    baseUrl = cfg.baseUrl,
+                    apiKey = cfg.apiKey,
+                    model = selection.value.audioModelId,
+                )
                 engine.send(userText, attachments, cfg).collect { ev -> onEvent(ev, cfg, slotName, userText, attachments, confirmOverBudget, gen) }
                 // A turn that ran to completion has no position to resume, so the checkpoint is
                 // cleared. That leaves exactly one kind of checkpoint on disk: one written by a

@@ -565,7 +565,7 @@ private fun buildAllSettingsRows(): List<SettingsRow> = buildList {
     // 2026-12-22 (owner): "in the agent part a place to select which audio stuff to use ... so
     // offline, online, phone voice". One row, in the agent category, that names the three sources.
     add(SettingsRow("voice_source", SettingsCategory.AI_AGENT, "Voice for spoken replies",
-        "This phone's voice, an offline downloaded model, or an online voice",
+        "This phone's voice, an offline downloaded model, or your provider's speech model",
         RowType.VOICE_SOURCE_CHOICE))
 
     add(SettingsRow("gemini_image_model", SettingsCategory.AI_AGENT, "Gemini Image Model",
@@ -1582,6 +1582,16 @@ private fun VoiceSourceRow(accent: Color, textPri: Color, textSec: Color, divide
                 Spacer(Modifier.width(8.dp))
                 Text(src.label, color = textPri, fontSize = 12.sp)
             }
+        }
+        // 2026-12-22: the online option needs the audio slot filled, so it says so here instead of
+        // failing silently on the next spoken reply.
+        if (chosen == com.codespace.ide.agent.voice.VoiceSettings.Source.ONLINE) {
+            Text(
+                "Speaks with the audio model set in the model picker (Audio model). " +
+                    "Needs a provider that serves speech.",
+                color = textSec,
+                fontSize = 10.sp,
+            )
         }
         if (chosen == com.codespace.ide.agent.voice.VoiceSettings.Source.OFFLINE) {
             Text(

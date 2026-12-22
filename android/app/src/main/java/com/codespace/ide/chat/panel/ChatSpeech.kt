@@ -154,6 +154,41 @@ internal class Speaker {
             }.start()
             return
         }
+        // 2026-12-22 (owner): ONLINE is the provider's own speech model now, not the phone engine's
+        // cloud voices. It is the same shape as the picture tool: the chat layer registers the live
+        // provider and the audio model he set, and this branch posts the text and plays the answer.
+        if (ctx != null && source() == com.codespace.ide.agent.voice.VoiceSettings.Source.ONLINE) {
+            val body = SpeechText.spoken(text)
+            if (body == null) {
+                state = SpeechState.Idle
+                onState(state)
+                return
+            }
+            com.codespace.ide.agent.voice.SpeechBridge.refusal()?.let { why ->
+                state = SpeechState.Unavailable(why)
+                onState(state)
+                return
+            }
+            state = SpeechState.Speaking
+            onState(state)
+            Thread {
+                val result = kotlinx.coroutines.runBlocking {
+                    com.codespace.ide.agent.voice.SpeechBridge.speak(body)
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    when (result) {
+                        is com.codespace.ide.agent.voice.SpeechBridge.Result.Ok -> {
+                            playFile(ctx, result.bytes, result.ext)
+                        }
+                        is com.codespace.ide.agent.voice.SpeechBridge.Result.Failed -> {
+                            state = SpeechState.Unavailable(result.reason)
+                            onState(state)
+                        }
+                    }
+                }
+            }.start()
+            return
+        }
         val engine = tts
         val body = SpeechText.spoken(text)
         if (engine == null || body == null) {
@@ -172,6 +207,52 @@ internal class Speaker {
         state = SpeechState.Speaking
         onState(state)
         speakNext(engine)
+    }
+
+    /**
+     * 2026-12-22: play bytes the provider returned. One player at a time, replaced on a new reply,
+     * and a failure is reported as Unavailable with the reason instead of silence.
+     */
+    private var player: android.media.MediaPlayer? = null
+
+    private fun playFile(context: android.content.Context, bytes: ByteArray, ext: String) {
+        val file = try {
+            com.codespace.ide.agent.voice.SpeechBridge.tempFile(context, ext)
+                .also { it.writeBytes(bytes) }
+        } catch (t: Throwable) {
+            state = SpeechState.Unavailable("The speech audio could not be saved: " + (t.message ?: "write failed"))
+            onState(state)
+            return
+        }
+        runCatching {
+            player?.release()
+            player = android.media.MediaPlayer().apply {
+                setDataSource(file.absolutePath)
+                setOnCompletionListener {
+                    it.release()
+                    if (player === it) player = null
+                    file.delete()
+                    speakingId = null
+                    state = SpeechState.Idle
+                    onState(state)
+                    onFinished?.invoke()
+                }
+                setOnErrorListener { mp, _, _ ->
+                    mp.release()
+                    if (player === mp) player = null
+                    file.delete()
+                    state = SpeechState.Unavailable("The speech audio could not be played on this device.")
+                    onState(state)
+                    true
+                }
+                prepare()
+                start()
+            }
+        }.onFailure { t ->
+            file.delete()
+            state = SpeechState.Unavailable("The speech audio could not be played: " + (t.message ?: "player error"))
+            onState(state)
+        }
     }
 
     /** Speak the next sentence at ITS own pitch and rate. */
@@ -207,6 +288,8 @@ internal class Speaker {
     }
 
     fun stop() {
+        runCatching { player?.release() }
+        player = null
         pending.clear()
         speakingId = null
         tts?.stop()

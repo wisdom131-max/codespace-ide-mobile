@@ -37,7 +37,7 @@ object VoiceSettings {
     enum class Source(val id: String, val label: String) {
         PHONE("phone", "This phone's voice"),
         OFFLINE("offline", "Offline model"),
-        ONLINE("online", "Online voice"),
+        ONLINE("online", "Provider voice (online)"),
         ;
 
         companion object {
