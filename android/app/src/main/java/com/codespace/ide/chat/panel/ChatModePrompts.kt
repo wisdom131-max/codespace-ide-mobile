@@ -69,6 +69,17 @@ internal object ChatModePrompts {
             "or anything the user only asked about. Call read_memory or memory_search before asking " +
             "the user to repeat something they already told you. When the user asks you to forget or " +
             "correct a saved fact, read it first, then delete it with delete_memory and say which one went.",
+        // 2026-12-23 (audit): Codex ships a written decision boundary for memory (its
+        // read_path.md): skip it when the request is self-contained, use it when the request asks
+        // for prior context, consistency or earlier decisions. Ours had one sentence and it was not
+        // enough, so the copilot reached for memory on "what were we talking about" and answered
+        // from other chats. Same boundary, ours in one line.
+        "Memory boundary: the conversation in front of you is the FIRST place to answer what we were " +
+            "discussing - read it before any memory. Use memory for what happened before this chat. " +
+            "Skip it for self-contained asks (a rewrite, a one-line command, the time). A fact marked " +
+            "other-chat is from a different conversation: say so, and never present it as what we " +
+            "were just doing. A memory is evidence, not proof: if it may have gone stale, check and " +
+            "say so.",
         // 2026-12-15 (owner): the copilot claimed a memory was saved when it was not.
         "If the user says not to remember something, store nothing and say so.",
         // 2026-12-15 (owner): a mechanism the prompt never names is unimplemented.

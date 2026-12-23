@@ -229,15 +229,37 @@ object AgentMemory {
                 " saved memor" + (if (total == 1) "y belongs" else "ies belong") + " elsewhere."
         }
         val sb = StringBuilder("Saved memories (" + visible.size + "):\n")
+        val nowMs = System.currentTimeMillis()
         for (f in visible) {
             val label = f.legacyKey ?: f.id
-            val prov = f.provenanceLine()
+            val prov = f.provenanceLine(nowMs)
             sb.append("  ").append(label).append(": ").append(f.content.take(200))
-            if (prov.isNotBlank()) sb.append("  [").append(prov).append(']')
+            // 2026-12-23 (audit): every line now says WHERE it came from and WHEN. Two faults were
+            // behind his report: the age was computed with a zero clock, which switched it off, and
+            // the source chat was never printed, so a memory from another session read exactly like
+            // something said in this one.
+            val source = sourceClause(f, sessionId)
+            val bits = listOf(prov, source).filter { it.isNotBlank() }
+            if (bits.isNotEmpty()) sb.append("  [").append(bits.joinToString("; ")).append(']')
             sb.append('\n')
         }
         if (scope == MemoryScope.CURRENT_SESSION) sb.append("Scope: this session only.")
         return sb.toString().trim()
+    }
+
+    /**
+     * 2026-12-23 (audit): "make recalled memories state when they came from another session".
+     *
+     * A fact knows the conversation that produced it. That is turned into a plain phrase here, and
+     * a fact with no recorded conversation says so rather than claiming this chat.
+     */
+    fun sourceClause(f: com.codespace.ide.agent.facts.Fact, sessionId: String): String {
+        val from = f.sourceConversationId
+        return when {
+            from.isNullOrBlank() -> "source not recorded"
+            sessionId.isNotBlank() && from == sessionId -> "this chat"
+            else -> "from another chat (" + from.take(8) + ")"
+        }
     }
 
     fun delete(

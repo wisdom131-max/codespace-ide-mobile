@@ -375,7 +375,12 @@ object FactRetrieval {
      * The block as it enters the prompt. Every line carries its own provenance, so the model can
      * say "you told me" versus "I inferred", and an unresolved conflict is visible AS a conflict.
      */
-    fun block(facts: List<Fact>, maxChars: Int = MAX_PROMPT_CHARS, nowMs: Long = 0L): String {
+    fun block(
+        facts: List<Fact>,
+        maxChars: Int = MAX_PROMPT_CHARS,
+        nowMs: Long = 0L,
+        sessionId: String = "",
+    ): String {
         if (facts.isEmpty() || maxChars <= 0) return ""
         val header = HEADER
         // The header counts against the budget: a block that says "here is what I remember" and then
@@ -385,7 +390,14 @@ object FactRetrieval {
         for (f in facts) {
             val scope = if (f.scope == FactScope.PROJECT) "project" else "user"
             val prov = f.provenanceLine(nowMs)
-            val prefix = "- [" + scope + "/" + f.category.id + "] "
+            // 2026-12-23 (audit): a fact from another chat says so on its own line, because the
+            // copilot was answering "what were we talking about" out of memories from elsewhere.
+            val origin = when {
+                f.sourceConversationId.isNullOrBlank() -> ""
+                sessionId.isNotBlank() && f.sourceConversationId == sessionId -> ""
+                else -> "/other-chat"
+            }
+            val prefix = "- [" + scope + "/" + f.category.id + origin + "] "
             val suffix = if (prov.isBlank()) "" else " (" + prov + ")"
             val room = maxChars - used - prefix.length - suffix.length - 1
             if (room < 24) break
@@ -403,8 +415,19 @@ object FactRetrieval {
     }
 
     /** Prompt block for a whole store, with the character budget applied. */
-    fun blockFor(context: android.content.Context, projectId: String?, request: String, maxChars: Int): String {
-        val facts = FactsStore.load(context)
+    fun blockFor(
+        context: android.content.Context,
+        projectId: String?,
+        request: String,
+        maxChars: Int,
+        sessionId: String = "",
+    ): String {
+        // 2026-12-23 (audit): the TOOL path filtered by session ownership and this path did not, so
+        // a fact scoped to another chat could enter the prompt through the block alone. Same rule
+        // as AgentMemory.sessionAllows: a blank owner is global, anything else needs its own chat.
+        val facts = FactsStore.load(context).filter {
+            it.sessionOwner.isBlank() || (sessionId.isNotBlank() && it.sessionOwner == sessionId)
+        }
         // One question vector per prompt, never one per fact. Null when the model is not installed,
         // which leaves retrieval exactly as it was.
         val queryVector = runCatching {
@@ -424,7 +447,7 @@ object FactRetrieval {
         )
         if (picked.isEmpty()) return ""
         FactsStore.markUsed(context, picked.map { it.id })
-        return block(picked, maxChars, System.currentTimeMillis())
+        return block(picked, maxChars, System.currentTimeMillis(), sessionId)
     }
 
     /** A short, honest summary for the Facts screen header. */
@@ -437,5 +460,30 @@ object FactRetrieval {
         sb.append(", ").append(mine).append(if (mine == 1) " project fact" else " project facts")
         if (conflicts > 0) sb.append(", ").append(conflicts).append(" in conflict")
         return sb.toString()
+    }
+
+    /**
+     * 2026-12-23 (audit): Codex learns which memories were USED from the citations in the reply, and
+     * consolidation keeps the ones that earn their place. We marked every injected fact as used,
+     * which made the signal meaningless. This is our shape of the same idea without changing what
+     * the owner sees: after a turn, a fact counts as used when the reply shares two meaningful words
+     * with it. A heuristic, said plainly, not Codex's citation protocol.
+     */
+    fun markUsedByReply(
+        context: android.content.Context,
+        projectId: String?,
+        replyText: String,
+        now: Long = System.currentTimeMillis(),
+    ): Int {
+        if (replyText.isBlank()) return 0
+        val replyTokens = FactText.tokenSet(replyText)
+        if (replyTokens.isEmpty()) return 0
+        val hits = FactsStore.load(context).filter { f ->
+            f.belongsTo(projectId) && f.isRetrievable() &&
+                FactText.tokenSet(f.content).count { it in replyTokens } >= 2
+        }
+        if (hits.isEmpty()) return 0
+        runCatching { FactsStore.markUsed(context, hits.map { it.id }, now) }
+        return hits.size
     }
 }

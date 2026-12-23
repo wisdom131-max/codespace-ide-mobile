@@ -17,7 +17,15 @@ object MemorySummary {
     /** One compact paragraph, or null when there is nothing worth a record. */
     fun compose(goal: String, outcome: String, tools: List<String>, blockers: List<String>): String? {
         val g = oneLine(goal)
-        val o = oneLine(outcome)
+        // 2026-12-23 (audit, his recording): the turn that asked "how many mcps" produced no reply
+        // at all, so no summary was written and the next turn had nothing to recall but a marker.
+        // Codex records interrupted work in its rollout summary; an unanswered request is now a
+        // record of its own rather than silence.
+        // ...but only for a turn with substance: a two-word "ok" with no tools is not a record.
+        val substantive = g.length >= MIN_CHARS || tools.isNotEmpty()
+        val o = oneLine(outcome).ifEmpty {
+            if (substantive) "No answer was produced for this request." else ""
+        }
         if (g.isEmpty() && o.isEmpty()) return null
         val bits = ArrayList<String>(4)
         if (g.isNotEmpty()) bits.add("Worked on: " + g)

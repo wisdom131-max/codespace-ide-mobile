@@ -36,7 +36,8 @@ class ToolDocBudgetTest {
                 wsBlock = "", mcpDocs = "", nativeToolWire = true)
             println("[comp] " + mode + " offered=" + offer.names.size + "/" + offer.total +
                 " prompt=" + prompt.length)
-            val cap = if (mode == ChatMode.ASK) 5600 else 12500
+            // 2026-12-23: live caps, not copies of numbers that have moved several times.
+            val cap = com.codespace.ide.chat.panel.ChatInstructions.capFor(mode)
             assertTrue(mode.label + " prompt must stay under " + cap + " chars: " + prompt.length,
                 prompt.length < cap)
             // A prompt that quietly grew to the whole catalogue is the exact defect this guards.

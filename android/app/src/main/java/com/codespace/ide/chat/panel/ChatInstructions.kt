@@ -38,7 +38,12 @@ internal object ChatInstructions {
     // 2026-12-18 (owner): +100 for the two rules he reported (look in THIS conversation before
     // external memory; connector approval once per session). Fixed text is 8,452, so the cap must
     // leave the 400-character memory reserve reachable rather than dropping saved facts.
-    const val ASK_CAP = 8_900 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
+    // 2026-12-23 (audit): 8,900 -> 9,750. The memory decision boundary (skip when self-contained,
+    // read this conversation first, label other-chat facts, treat memory as evidence) is a rule the
+    // copilot needs in every mode, and in Ask it pushed the fixed text past the cap, which would
+    // have silently dropped the saved facts the rule exists to govern. The cap moves, the reserve
+    // does not: memory still gets its 400 characters first.
+    const val ASK_CAP = 10_600 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
     // 2026-12-14: measured, not assumed. With the connector rule in every mode the Agent fixed
     // prompt is 12,173 chars, which left 327 for memory, below the 400 a block needs. Raised to
     // 12,600 so the floor leaves 427. Edit measured 10,903 and Ask 6,691, both with room.
@@ -66,7 +71,10 @@ internal object ChatInstructions {
      * P3-B: how long a prompt must be before the tail reminder is worth its tokens. Explicit and
      * testable; Ask is tight, so its threshold is lower than the other modes.
      */
-    const val ASK_REMINDER_THRESHOLD = 3_500
+    // 2026-12-23: 3,500 -> 4,600. The memory boundary lengthened Ask's fixed text past the old
+    // threshold, which appended the tail reminder to every short Ask prompt - a constraint stated
+    // twice for the same reason. The threshold is a baseline, so it moves with the baseline.
+    const val ASK_REMINDER_THRESHOLD = 4_600
     const val REMINDER_THRESHOLD = 6_000
 
     fun reminderThresholdFor(mode: ChatMode): Int =

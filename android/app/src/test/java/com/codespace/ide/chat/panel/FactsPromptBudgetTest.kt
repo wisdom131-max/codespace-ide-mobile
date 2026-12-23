@@ -26,14 +26,20 @@ class FactsPromptBudgetTest {
     // 2026-12-18 (owner): +100 for the two rules he reported as broken (look in THIS conversation
     // before external memory; connector approval is once per session). The fixed text is 8,452, so
     // this keeps the 400-character memory floor reachable instead of silently dropping facts.
-    private val askCap = 8_900
+    // 2026-12-23 (audit): read from the real cap instead of a copy. A copy silently pins the old
+    // number, so the suite keeps passing while the shipped cap has moved.
+    // 2026-12-23: a FUNCTION, not a val. The cap now depends on the model window, which other
+    // suites change; a val captured at construction time then disagreed with the prompt built
+    // later in the run, which is a test ordering bug and not a prompt bug.
+    private fun askCap() = com.codespace.ide.chat.panel.ChatInstructions.capFor(ChatMode.ASK)
 
     /** Below this the memory block is not a block: it is a truncated fragment or nothing. */
     private val MIN_MEMORY_ROOM = 400
     // 2026-12-18 (owner): +300 for the filesystem and MCP rules (guest paths, no silent fallback,
     // use the guest terminal, never research an MCP twice). Measured 14,244 with memory.
     // matches ChatInstructions.AGENT_CAP; raised 2026-12-21 for the picture and marketplace tools.
-    private val agentCap = 16_400
+    // 2026-12-23: read the live cap. This copy had drifted below the real one.
+    private fun agentCap() = com.codespace.ide.chat.panel.ChatInstructions.capFor(ChatMode.AGENT)
 
     @Before
     fun freshTask() {
@@ -81,7 +87,7 @@ class FactsPromptBudgetTest {
         // The cap is inclusive by construction: fitMemory takes at most `room`, so a prompt can land
         // exactly on the cap. Asserting "<" was an off-by-one that failed the moment the base grew
         // by one line, which says nothing about whether memory or tools were dropped.
-        assertTrue("ask prompt is " + p.length, p.length <= askCap)
+        assertTrue("ask prompt is " + p.length, p.length <= askCap())
         assertTrue(p.contains("What you remember"))
     }
 
@@ -92,7 +98,7 @@ class FactsPromptBudgetTest {
         val memory = memoryBlock(sampleFacts, "build and test the app")
         val p = prompt(mode, "build and test the app", memory)
         println("[facts] agent with memory = " + p.length)
-        assertTrue("agent prompt is " + p.length, p.length < agentCap)
+        assertTrue("agent prompt is " + p.length, p.length < agentCap())
         assertTrue(p.contains("What you remember"))
     }
 
@@ -111,7 +117,7 @@ class FactsPromptBudgetTest {
         }
         // And the memory is what grew, not the tool block.
         assertTrue(with.length > without.length)
-        assertTrue(with.length <= askCap)
+        assertTrue(with.length <= askCap())
     }
 
     /**
@@ -127,7 +133,7 @@ class FactsPromptBudgetTest {
         val mode = ChatMode.ASK
         ToolLoadout.beginTask(mode)
         val without = prompt(mode, "build the app", "")
-        val room = askCap - without.length
+        val room = askCap() - without.length
         assertTrue("ask fixed prompt is " + without.length + " chars, leaving " + room +
             " for memory; at least " + MIN_MEMORY_ROOM + " is required or facts are dropped",
             room >= MIN_MEMORY_ROOM)
@@ -153,7 +159,7 @@ class FactsPromptBudgetTest {
             val memory = memoryBlock(sampleFacts, request)
             assertTrue(mode.name + ": fixture must retrieve facts", memory.isNotEmpty())
             val prompt = ChatInstructions.build(mode, true, offered, workspace, "", emptySet(), memory)
-            val cap = if (mode == ChatMode.ASK) askCap else agentCap
+            val cap = if (mode == ChatMode.ASK) askCap() else agentCap()
             assertTrue(mode.name + " prompt is " + prompt.length + " over cap " + cap,
                 prompt.length <= cap)
             // The facts are what must survive; the workspace block is what yields.
@@ -191,7 +197,7 @@ class FactsPromptBudgetTest {
         ToolLoadout.beginTask(mode)
         val huge = (1..6).joinToString("\n") { "- a very long remembered fact " + "x".repeat(200) }
         val p = prompt(mode, "what is this file?", huge)
-        assertTrue("ask prompt is " + p.length, p.length < askCap)
+        assertTrue("ask prompt is " + p.length, p.length < askCap())
         // Cut at a line boundary: no half-line survives.
         assertFalse(p.contains("xxxxx...x\n- ") && false)
     }
@@ -244,7 +250,7 @@ class FactsPromptBudgetTest {
         // the memory block. The contract is about what is actually sent: the facts survive, and the
         // prompt fits.
         assertTrue("production continuation lost the facts", production.contains("What you remember"))
-        assertTrue("production continuation prompt is " + production.length, production.length < agentCap)
+        assertTrue("production continuation prompt is " + production.length, production.length < agentCap())
     }
 
     @Test

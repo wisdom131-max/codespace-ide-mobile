@@ -49,8 +49,13 @@ internal object PromptBudget {
     // external memory; connector approval once per session) put Ask's fixed text at 8,452. A floor
     // that cannot hold that plus the memory reserve silently drops every saved fact, which is the
     // opposite of the fix, so the floor moves with it rather than the rule being trimmed away.
-    private const val ASK_FLOOR = 6_500
-    private const val ASK_CEILING = 8_000
+    // 2026-12-23 (audit): 6,500/8,000 -> 9,700/10,600. The memory decision boundary put Ask's
+    // fixed text near 9,100, ABOVE the ceiling, so on any real model window the cap clamped to
+    // 8,000 and memory was dropped - the rule would have deleted the facts it governs. Both ends
+    // move together so the reserve is reachable at every window size, not just when no window is
+    // known.
+    private const val ASK_FLOOR = 9_700
+    private const val ASK_CEILING = 10_600
     // 2026-12-18 (owner): Agent gained the filesystem and MCP rules (guest paths, no silent
     // fallback, use the guest terminal, never research an MCP twice). Its fixed text no longer fits
     // under the old floor with memory, so the floor rises with it; the ceiling is unchanged.

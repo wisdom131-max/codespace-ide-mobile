@@ -2400,6 +2400,13 @@ class ChatSession internal constructor(
                     tools = taskSteps.toList(),
                     blockers = blockers,
                 )
+                // 2026-12-23 (audit): usage is recorded from the reply that used a fact, not from
+                // the fact merely being injected. Injection alone made "usefulness" meaningless.
+                com.codespace.ide.agent.facts.FactRetrieval.markUsedByReply(
+                    context = ctx,
+                    projectId = root,
+                    replyText = outcome,
+                )
             }
             if (written) {
                 // OWNER REQUEST (2026-12-03): the checkpoint is visible inside this turn's tree, so
@@ -2878,6 +2885,8 @@ class ChatSession internal constructor(
                 projectId = projectId,
                 request = request,
                 maxChars = com.codespace.ide.agent.facts.FactRetrieval.MAX_PROMPT_CHARS,
+                // 2026-12-23 (audit): the block is scoped to this chat like the tools already were.
+                sessionId = com.codespace.ide.agent.MemoryScopeState.activeSessionId,
             )
         } catch (_: Throwable) {
             ""

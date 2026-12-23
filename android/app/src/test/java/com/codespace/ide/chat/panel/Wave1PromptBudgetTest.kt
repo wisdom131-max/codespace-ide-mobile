@@ -17,7 +17,9 @@ import org.junit.Test
 class Wave1PromptBudgetTest {
 
     private val groupA = listOf("json_query", "csv_parse", "base64_codec")
-    private val askCap = 5600 // PromptBudget.ASK_FLOOR
+    // 2026-12-23: read the cap the app actually uses. A hardcoded copy of a number that has moved
+    // three times since is a test that passes for the wrong reason.
+    private val askCap = com.codespace.ide.chat.panel.ChatInstructions.capFor(ChatMode.ASK)
     private val agentCap = 12500
 
     @Before

@@ -127,6 +127,10 @@ object MemoryTools {
                 category = category,
                 source = FactSource.EXPLICIT_USER,
                 citation = citation,
+                // 2026-12-23 (audit): the copilot's own save passed no conversation, so every fact
+                // it wrote had no source chat and no date - which is why a later "do you remember"
+                // listed memories from sessions it could not name. The id is recorded now.
+                conversationId = sessionId.ifBlank { null },
                 sessionOwner = owner,
                 provenance = provenance,
             )) {
@@ -154,6 +158,7 @@ object MemoryTools {
             sessionId = sessionId,
             category = category,
             citation = citation,
+            conversationId = sessionId.ifBlank { null },
                     topic = args.optString("topic"),
                     kind = com.codespace.ide.agent.facts.FactKind.parse(args.optString("kind")),
                 )
