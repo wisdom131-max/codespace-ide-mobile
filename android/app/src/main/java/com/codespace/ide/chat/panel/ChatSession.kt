@@ -641,6 +641,9 @@ class ChatSession internal constructor(
         )
     }
 
+    /** Skills already injected this turn by folder contact, so none is injected twice. */
+    private val skillsInjectedThisTurn = HashSet<String>()
+
     private fun persistTranscript() {
         if (disposed) return
         val sink = transcripts ?: return
@@ -728,12 +731,9 @@ class ChatSession internal constructor(
      * never logged; the chip shows name + size only.
      */
     fun addPending(name: String, mimeType: String, base64: String, sizeBytes: Long, text: String? = null) {
-        if (sizeBytes > PanelAttachment.MAX_BYTES) {
-            appendRow(ChatRowModel.InfoNote(
-                "Attachment refused: '" + name + "' is over the 10 MB cap (" +
-                    (sizeBytes / (1024L * 1024L)) + " MB). The on-device payload budget would reject it anyway."))
-            return
-        }
+        // 2026-12-23 (owner): "I don't want any limitations so close the gaps." There is no size
+        // refusal any more: a file too big for one request is handed over as a path like any other
+        // binary, so it is still usable instead of being turned away.
         // Android's resolver returns null for plenty of ordinary files (.md, .kt, .json from
         // some providers), so a blank type is not an unreadable file - it is an unanswered
         // question. The name answers it, and it is already what the chip shows the user.
@@ -778,12 +778,14 @@ class ChatSession internal constructor(
             com.codespace.ide.agent.AttachmentPolicy.Route.REFERENCE -> {
                 // The bytes go to disk so a tool can act on them, and the model is told where.
                 val saved = saveAttachment(name, base64, mime)
-                val why = if (mime.startsWith("image/") || mime == "application/pdf") {
-                    sel.modelId + " (capability estimate) does not take this kind directly, so it " +
-                        "was saved for you to read or convert."
-                } else {
-                    "No provider takes this kind directly, so it was saved for you to read or unpack."
-                }
+                val why = com.codespace.ide.agent.AttachmentPolicy.referenceReason(
+                    mime = mime,
+                    sizeBytes = sizeBytes,
+                    maxBytes = PanelAttachment.MAX_BYTES,
+                    modelId = sel.modelId,
+                    takesImages = cap?.supportsImages,
+                    takesPdf = cap?.supportsPdf,
+                )
                 val note = com.codespace.ide.agent.AttachmentPolicy.referenceText(
                     name = name,
                     mime = mime,
@@ -794,7 +796,6 @@ class ChatSession internal constructor(
                 pendingAttachments.value = pendingAttachments.value +
                     PanelAttachment(name, mime, "", sizeBytes, note)
             }
-            com.codespace.ide.agent.AttachmentPolicy.Route.TOO_BIG,
             com.codespace.ide.agent.AttachmentPolicy.Route.CREDENTIAL -> Unit // refused above
         }
     }
@@ -1016,6 +1017,7 @@ class ChatSession internal constructor(
         taskSteps.clear()
         turnFiles.clear()
         repeatCounts.clear()
+        skillsInjectedThisTurn.clear()
         evidence = com.codespace.ide.engine.EvidenceLedger()
         currentGoal = userText
         // PROJECT EIGHT 8.59 (catalog 48 wiring): SemanticCacheKey existed and nothing used it.
@@ -3873,6 +3875,29 @@ class ChatSession internal constructor(
                     output = out,
                 )
                 answered[idx] = out
+                // 2026-12-23 (owner): Codex's SECOND path to a skill. When the work touches a
+                // skill's own folder, that skill's instructions join the turn with no decision by
+                // the model. Injected once per skill per turn, so a long turn cannot repeat it.
+                runCatching {
+                    val ctx = appContext
+                    if (ctx != null) {
+                        val root = com.codespace.ide.security.TrustState.activeProjectRoot(ctx)
+                        val known = (com.codespace.ide.data.SkillStore.list(ctx, root)
+                            as? com.codespace.ide.data.SkillStore.ListResult.Ok)?.skills.orEmpty()
+                        val fresh = com.codespace.ide.agent.SkillInvocation.detect(
+                            call.name, call.argumentsJson, known, skillsInjectedThisTurn,
+                        )
+                        for (skill in fresh) {
+                            skillsInjectedThisTurn.add(skill.slug)
+                            results.append(com.codespace.ide.agent.SkillInvocation.injection(skill))
+                            results.append("\n\n")
+                            appendRow(ChatRowModel.InfoNote(
+                                "Using the skill '" + skill.name + "' because you are working in its folder.",
+                                ChatRowModel.NoticeKind.WORK_STEP,
+                            ))
+                        }
+                    }
+                }
                 // Guard (c): a tool result joins the echo corpus for the REST of this turn.
                 turnContext.add(out)
                 results.append(AgentToolWire.resultMessage(call, out))

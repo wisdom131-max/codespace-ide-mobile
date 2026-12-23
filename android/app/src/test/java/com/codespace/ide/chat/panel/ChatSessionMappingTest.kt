@@ -218,12 +218,15 @@ class PanelAttachmentStagingTest {
     }
 
     @Test
-    fun oversizedRefusedWithHonestNote() {
+    fun oversizedBecomesAPathInsteadOfARefusal() {
+        // 2026-12-23 (owner): "I don't want any limitations so close the gaps." This test used to
+        // pin a refusal at 11 MB. The file now stages as a path handover, so it stays usable.
         val s = sessionWith(CaptureTransport())
         s.addPending("big.png", "image/png", "aGVsbG8=", 11L * 1024 * 1024)
-        assertTrue(s.pending.value.isEmpty())
-        val note = s.ui.value.rows.filterIsInstance<ChatRowModel.InfoNote>().lastOrNull()
-        assertTrue(note != null && note.text.contains("10 MB"))
+        assertEquals(1, s.pending.value.size)
+        val note = s.pending.value.single().text
+        assertTrue("the note names the file", note?.contains("big.png") == true)
+        assertTrue("and why it is a path", note?.contains("larger than one request") == true)
     }
 
     @Test

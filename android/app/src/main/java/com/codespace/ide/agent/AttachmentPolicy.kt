@@ -14,12 +14,15 @@ package com.codespace.ide.agent
  *               read, convert or unpack it with its own tools (run_command, image_ocr,
  *               image_convert, video_frames) and install whatever a conversion needs.
  *
- * Two guards stay, and neither is about file type: the payload cap (a provider rejects a huge
- * request) and the credential-file refusal (a key must never leave the device).
+ * 2026-12-23 later (owner): "I don't want any limitations so close the gaps." The size cap is no
+ * longer a refusal either. A file bigger than one request can carry is handed over as a path, which
+ * is the same route a binary already takes, so nothing is turned away for its size. The one guard
+ * left is the credential-file refusal, and it is not a cap on what he can attach: it stops a private
+ * key from being sent to a third-party provider.
  */
 internal object AttachmentPolicy {
 
-    enum class Route { TEXT, BINARY, REFERENCE, TOO_BIG, CREDENTIAL }
+    enum class Route { TEXT, BINARY, REFERENCE, CREDENTIAL }
 
     fun isTextKind(mime: String, hasText: Boolean): Boolean =
         hasText || mime.startsWith("text/") ||
@@ -41,12 +44,27 @@ internal object AttachmentPolicy {
         takesImages: Boolean?,
         takesPdf: Boolean?,
     ): Route = when {
-        sizeBytes > maxBytes -> Route.TOO_BIG
         credential -> Route.CREDENTIAL
+        // Too large for one request: same answer as a binary, hand over the path. A cap that
+        // refuses is a limit of ours, and he ordered limits gone.
+        sizeBytes > maxBytes -> Route.REFERENCE
         isTextKind(mime, hasText) -> Route.TEXT
         mime.startsWith("image/") -> if (takesImages == false) Route.REFERENCE else Route.BINARY
         mime == "application/pdf" -> if (takesPdf == false) Route.REFERENCE else Route.BINARY
         else -> Route.REFERENCE
+    }
+
+    /** Why a file travels as a path instead of a payload, in the model's words. */
+    fun referenceReason(mime: String, sizeBytes: Long, maxBytes: Long, modelId: String, takesImages: Boolean?, takesPdf: Boolean?): String = when {
+        sizeBytes > maxBytes -> "It is larger than one request can carry, so it was saved for you to " +
+            "read in pieces with your own tools."
+        mime.startsWith("image/") && takesImages == false ->
+            modelId + " (capability estimate) does not take images directly, so it was saved for " +
+                "you to read or convert."
+        mime == "application/pdf" && takesPdf == false ->
+            modelId + " (capability estimate) does not take PDF directly, so it was saved for you " +
+                "to read or convert."
+        else -> "No provider takes this kind directly, so it was saved for you to read or unpack."
     }
 
     /** What the model reads when a file arrives as a path instead of as a payload. */

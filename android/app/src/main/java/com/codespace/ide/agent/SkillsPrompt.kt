@@ -21,8 +21,13 @@ import com.codespace.ide.data.SkillStore
  */
 internal object SkillsPrompt {
 
-    /** Codex fits names first, then spends what is left on descriptions. Same order here. */
-    private const val MAX_CHARS = 900
+    /**
+     * Codex fits names first and spends what is left on descriptions. Same order here, with the one
+     * difference the owner ordered on 2026-12-23: a skill NEVER disappears from the list. When the
+     * budget runs out the row keeps its name and loses only the description, so the model can still
+     * reach a skill it was not told about and read it with read_skill.
+     */
+    private const val MAX_CHARS = 4_000
 
     fun block(context: Context, projectRoot: String?): String {
         val listed = when (val r = SkillStore.list(context, projectRoot)) {
@@ -32,8 +37,10 @@ internal object SkillsPrompt {
         if (listed.isEmpty()) return ""
         val rows = StringBuilder()
         for (s in listed) {
-            val line = "- " + s.name + ": " + s.description.replace('\n', ' ').trim()
-            if (rows.length + line.length + 1 > MAX_CHARS) break
+            val withDescription = "- " + s.name + ": " + s.description.replace('\n', ' ').trim()
+            val nameOnly = "- " + s.name
+            val line = if (rows.length + withDescription.length + 1 <= MAX_CHARS) withDescription
+            else nameOnly
             if (rows.isNotEmpty()) rows.append('\n')
             rows.append(line)
         }

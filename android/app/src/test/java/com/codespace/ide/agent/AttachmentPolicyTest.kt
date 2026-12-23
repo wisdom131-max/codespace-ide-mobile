@@ -57,7 +57,15 @@ class AttachmentPolicyTest {
 
     @Test
     fun theTwoGuardsThatRemainAreNotAboutType() {
-        assertEquals(AttachmentPolicy.Route.TOO_BIG, route("application/gzip", size = 11L * 1024 * 1024))
+        // 2026-12-23 (owner): "I don't want any limitations". A file too big for one request is
+        // handed over as a path, never refused; only a credential file is still stopped.
+        assertEquals(AttachmentPolicy.Route.REFERENCE, route("application/gzip", size = 11L * 1024 * 1024))
+        assertEquals(AttachmentPolicy.Route.REFERENCE, route("image/png", size = 40L * 1024 * 1024))
+        assertTrue(
+            "and it says why it is a path",
+            AttachmentPolicy.referenceReason("image/png", 40L * 1024 * 1024, 10L * 1024 * 1024, "m", true, true)
+                .contains("larger than one request"),
+        )
         assertEquals(
             AttachmentPolicy.Route.CREDENTIAL,
             AttachmentPolicy.route("text/plain", 10, 1000, false, true, true, true),
