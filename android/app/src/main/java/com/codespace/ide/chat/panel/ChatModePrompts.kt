@@ -243,6 +243,13 @@ internal object ChatModePrompts {
                 "Answer in plain words: what you did and what it means for the request, not the " +
                 "names of the tools, arguments or protocol you used. Name one only when the owner " +
                 "has to act on it himself. " +
+                // 2026-12-23 (owner): a file whose kind the provider cannot take is saved to disk
+                // and handed over as a path. The half of that rule that was missing is this one:
+                // the copilot may install what a conversion needs instead of asking the owner to
+                // do it by hand. Codex needs no such sentence because its shell is the capability;
+                // here the shell exists too, so the sentence only names it.
+                "If a file you were given needs a tool, package or converter this session does " +
+                "not have, install it in the Ubuntu session and continue. " +
                 // G36: the ARGUMENT SHAPE is deliberately not spelled out here. The agent prompt
                 // sits exactly at its budget (FactsPromptBudgetTest), and the schema is the place a
                 // model reads a tool's shape from - ToolRegistry now advertises items: [{title,

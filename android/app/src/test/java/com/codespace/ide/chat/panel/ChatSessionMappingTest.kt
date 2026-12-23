@@ -229,13 +229,17 @@ class PanelAttachmentStagingTest {
     @Test
     fun wrongKindRefusedAndChipStages() {
         val s = sessionWith(CaptureTransport())
-        // WP9: text is a first-class attachment kind now; a genuinely
-        // unsupported binary kind (zip) is the refusal case.
+        // 2026-12-23 (owner): "For the file type I don't want any gate at all." A zip used to be
+        // the refusal case; it now stages as a text note carrying its on-disk path so the copilot
+        // can unpack it with its own tools. This reverses the WP9 expectation deliberately.
         s.addPending("bundle.zip", "application/zip", "UEsDBA==", 4L)
-        assertTrue(s.pending.value.isEmpty())
-        s.addPending("shot.png", "image/png", "aGVsbG8=", 5L)
         assertEquals(1, s.pending.value.size)
-        assertEquals("shot.png", s.pendingChips().single().name)
+        val zip = s.pending.value.single()
+        assertTrue("the note names the file", zip.text?.contains("bundle.zip") == true)
+        assertTrue("and says it may install what it needs", zip.text?.contains("install it") == true)
+        s.addPending("shot.png", "image/png", "aGVsbG8=", 5L)
+        assertEquals(2, s.pending.value.size)
+        assertEquals("shot.png", s.pendingChips().last().name)
     }
 
     @Test

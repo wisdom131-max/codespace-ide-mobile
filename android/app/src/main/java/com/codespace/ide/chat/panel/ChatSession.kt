@@ -751,31 +751,72 @@ class ChatSession internal constructor(
                 "Attachment refused: '" + name + "' looks like a credential file. Keys and secrets are never sent to a provider."))
             return
         }
-        val isTextKind = text != null || mime.startsWith("text/") ||
-            mime == "application/json" || mime == "application/xml" ||
-            mime == "application/yaml" || mime == "application/x-yaml"
-        if (!isTextKind && mime != "application/pdf" && !mime.startsWith("image/")) {
-            appendRow(ChatRowModel.InfoNote(
-                "Attachment refused: images, PDF and text files can be attached (got " +
-                    mime.ifBlank { "an unknown type" } + ")."))
-            return
-        }
-        // Capability gate applies to IMAGES/PDF only - every text model takes text.
-        if (!isTextKind) {
-            val sel = selection.value
-            val cap = resolveCapability(sel)
-            val unsupported = (mime.startsWith("image/") && cap != null && !cap.supportsImages) ||
-                (mime == "application/pdf" && cap != null && !cap.supportsPdf)
-            if (unsupported) {
-                appendRow(ChatRowModel.InfoNote(
-                    "Attachment refused: " + sel.modelId + " (capability estimate) does not take " +
-                        (if (mime == "application/pdf") "PDF" else "image") + " attachments."))
-                return
+        // 2026-12-23 (owner): "For the file type I don't want any gate at all." The type refusal
+        // and the capability refusal are both gone. The only question left is HOW the file travels:
+        // as text, as a binary part the selected model accepts, or as a path on disk it can read
+        // with its own tools. See AttachmentPolicy for the rule and the two guards that remain.
+        val sel = selection.value
+        val cap = resolveCapability(sel)
+        val route = com.codespace.ide.agent.AttachmentPolicy.route(
+            mime = mime,
+            sizeBytes = sizeBytes,
+            maxBytes = PanelAttachment.MAX_BYTES,
+            hasText = text != null,
+            credential = false,
+            takesImages = cap?.supportsImages,
+            takesPdf = cap?.supportsPdf,
+        )
+        when (route) {
+            com.codespace.ide.agent.AttachmentPolicy.Route.TEXT -> {
+                pendingAttachments.value = pendingAttachments.value +
+                    PanelAttachment(name, mime, "", sizeBytes, text ?: "")
             }
+            com.codespace.ide.agent.AttachmentPolicy.Route.BINARY -> {
+                pendingAttachments.value = pendingAttachments.value +
+                    PanelAttachment(name, mime, base64, sizeBytes, null)
+            }
+            com.codespace.ide.agent.AttachmentPolicy.Route.REFERENCE -> {
+                // The bytes go to disk so a tool can act on them, and the model is told where.
+                val saved = saveAttachment(name, base64, mime)
+                val why = if (mime.startsWith("image/") || mime == "application/pdf") {
+                    sel.modelId + " (capability estimate) does not take this kind directly, so it " +
+                        "was saved for you to read or convert."
+                } else {
+                    "No provider takes this kind directly, so it was saved for you to read or unpack."
+                }
+                val note = com.codespace.ide.agent.AttachmentPolicy.referenceText(
+                    name = name,
+                    mime = mime,
+                    sizeBytes = sizeBytes,
+                    path = saved ?: "(could not be written to disk)",
+                    why = why,
+                )
+                pendingAttachments.value = pendingAttachments.value +
+                    PanelAttachment(name, mime, "", sizeBytes, note)
+            }
+            com.codespace.ide.agent.AttachmentPolicy.Route.TOO_BIG,
+            com.codespace.ide.agent.AttachmentPolicy.Route.CREDENTIAL -> Unit // refused above
         }
-        val stagedText = if (isTextKind) (text ?: "") else null
-        pendingAttachments.value = pendingAttachments.value +
-            PanelAttachment(name, mime, if (stagedText != null) "" else base64, sizeBytes, stagedText)
+    }
+
+    /**
+     * Where a file that travels as a PATH lives: inside the project when one is open, because the
+     * Ubuntu session reaches project paths and can run tar, unzip, python and friends on it; the app
+     * files dir otherwise, which the session cannot reach but the model is told the path either way.
+     */
+    private fun saveAttachment(name: String, base64: String, mime: String): String? {
+        val ctx = appContext ?: return null
+        return runCatching {
+            val root = com.codespace.ide.security.TrustState.activeProjectRoot(ctx)
+            val dir = if (root != null) java.io.File(root, ".vncode/attachments")
+            else java.io.File(ctx.filesDir, "attachments")
+            if (!dir.exists() && !dir.mkdirs()) return null
+            val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment" }
+            val file = java.io.File(dir, safe)
+            val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+            file.writeBytes(bytes)
+            file.absolutePath
+        }.getOrNull()
     }
 
     /**
@@ -2794,6 +2835,14 @@ class ChatSession internal constructor(
                 appContext?.let {
                     com.codespace.ide.agent.facts.ExperienceStore.hint(
                         com.codespace.ide.agent.facts.FactsStore.memoryDir(it),
+                    )
+                } ?: "",
+                // 2026-12-23 (owner): the skill CATALOG, so a task that matches a skill's
+                // description uses it without anyone naming it. Empty when no skills exist.
+                appContext?.let {
+                    com.codespace.ide.agent.SkillsPrompt.block(
+                        it,
+                        com.codespace.ide.security.TrustState.activeProjectRoot(it),
                     )
                 } ?: "",
             ).filter { it.isNotBlank() }.joinToString("\n\n"),
