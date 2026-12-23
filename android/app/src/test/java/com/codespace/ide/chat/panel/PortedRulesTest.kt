@@ -57,8 +57,12 @@ class PortedRulesTest {
     @Test
     fun thePortedBlockStaysSmall() {
         // Every character is charged to every send. This is a tripwire, not a target.
+        // 2026-12-23: 1,000 -> 2,500. The owner ordered Codex's memory decision boundary and its
+        // citation protocol as rules in every mode; both live in this block. The real budget is the
+        // prompt cap (moved deliberately in the same change), and this stays a tripwire so a future
+        // rule cannot arrive by accident.
         assertTrue("ported rules grew to " + ChatModePrompts.PORTED_RULES.length,
-            ChatModePrompts.PORTED_RULES.length < 1_000)
+            ChatModePrompts.PORTED_RULES.length < 2_500)
     }
 
     /**

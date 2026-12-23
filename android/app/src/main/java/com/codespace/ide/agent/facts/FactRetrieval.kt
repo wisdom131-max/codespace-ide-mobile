@@ -461,29 +461,4 @@ object FactRetrieval {
         if (conflicts > 0) sb.append(", ").append(conflicts).append(" in conflict")
         return sb.toString()
     }
-
-    /**
-     * 2026-12-23 (audit): Codex learns which memories were USED from the citations in the reply, and
-     * consolidation keeps the ones that earn their place. We marked every injected fact as used,
-     * which made the signal meaningless. This is our shape of the same idea without changing what
-     * the owner sees: after a turn, a fact counts as used when the reply shares two meaningful words
-     * with it. A heuristic, said plainly, not Codex's citation protocol.
-     */
-    fun markUsedByReply(
-        context: android.content.Context,
-        projectId: String?,
-        replyText: String,
-        now: Long = System.currentTimeMillis(),
-    ): Int {
-        if (replyText.isBlank()) return 0
-        val replyTokens = FactText.tokenSet(replyText)
-        if (replyTokens.isEmpty()) return 0
-        val hits = FactsStore.load(context).filter { f ->
-            f.belongsTo(projectId) && f.isRetrievable() &&
-                FactText.tokenSet(f.content).count { it in replyTokens } >= 2
-        }
-        if (hits.isEmpty()) return 0
-        runCatching { FactsStore.markUsed(context, hits.map { it.id }, now) }
-        return hits.size
-    }
 }

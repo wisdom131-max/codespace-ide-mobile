@@ -35,6 +35,14 @@ internal object ChatModePrompts {
         "Never ask the user to repeat something already said. Look in THIS conversation first; only " +
             "then use recall_context or search_conversation, and say when a fact came from " +
             "another session.",
+        // 2026-12-23 (owner: "Build it fully"): Codex's citation protocol, verbatim in shape. The
+        // block is what makes "which memory earned its place" measurable; the app strips it before
+        // the owner sees the reply, so it must be last and outside any code fence.
+        "Memory citations: when an answer uses a saved memory, end the reply with exactly one " +
+            "<oai-mem-citation> block as the very last content - <citation_entries> with one " +
+            "memory/<id>|note=[what it gave you] line per memory used, then <conversation_ids> with " +
+            "the source chat ids. Never inside a code fence, never in a commit message, and leave it " +
+            "out entirely when no memory was used. The app removes the block before the user reads it.",
         // 2026-12-15 (owner): the copilot claimed a memory was saved when it was not. The specific
         // half lives here with the general half, so the prompt states it once instead of twice.
         "Never claim a result a tool did not confirm: say what the tool returned. " +

@@ -59,8 +59,10 @@ internal object PromptBudget {
     // 2026-12-18 (owner): Agent gained the filesystem and MCP rules (guest paths, no silent
     // fallback, use the guest terminal, never research an MCP twice). Its fixed text no longer fits
     // under the old floor with memory, so the floor rises with it; the ceiling is unchanged.
-    private const val AGENT_FLOOR = 15_000
-    private const val AGENT_CEILING = 24_000
+    // 2026-12-23: the Agent floor rises with the citation rule so the reserve is reachable at
+    // every window size; the ceiling still has room above the new fixed text.
+    private const val AGENT_FLOOR = 16_500
+    private const val AGENT_CEILING = 26_000
     /** Characters per token, the same rough ratio the context panel already uses. */
     private const val CHARS_PER_TOKEN = 4
 

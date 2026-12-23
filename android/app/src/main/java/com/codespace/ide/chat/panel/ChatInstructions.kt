@@ -62,7 +62,10 @@ internal object ChatInstructions {
     // Agent prompt must carry to be usable. Without it the fixed text squeezed the 600-character
     // memory reserve out again and the saved facts were silently dropped, which
     // FactsPromptBudgetTest caught - the same failure this constant was raised for in December.
-    const val AGENT_CAP = 16_400
+    // 2026-12-23: 16,400 -> 17,600. The memory citation protocol is a rule in every mode and put
+    // the Agent prompt at 16,466, past the cap; the reserve is reachable again with the cap moved
+    // rather than the rule trimmed.
+    const val AGENT_CAP = 17_600
 
     fun capFor(mode: ChatMode): Int =
         PromptBudget.capFor(mode, if (mode == ChatMode.ASK) ASK_CAP else AGENT_CAP)

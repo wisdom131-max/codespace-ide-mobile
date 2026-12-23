@@ -228,6 +228,10 @@ object AgentMemory {
             else "No memories are visible in this scope (" + scope.label + "). " + total +
                 " saved memor" + (if (total == 1) "y belongs" else "ies belong") + " elsewhere."
         }
+        // 2026-12-23: Codex has TWO usage signals, not one - the citation block and the fact that a
+        // memory file was read at all (memories/read/src/usage.rs classifies the read commands).
+        // Reading a memory here is the same signal, so it counts.
+        runCatching { FactsStore.markUsedIn(d, visible.map { it.id }) }
         val sb = StringBuilder("Saved memories (" + visible.size + "):\n")
         val nowMs = System.currentTimeMillis()
         for (f in visible) {

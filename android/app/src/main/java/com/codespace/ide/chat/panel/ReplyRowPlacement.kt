@@ -32,7 +32,10 @@ internal object ReplyRowPlacement {
      * The rows after [text] arrived for [replyId]. A matching row is updated where it sits, so the
      * reply keeps one row and one place in the transcript.
      */
-    fun extend(rows: List<ChatRowModel>, text: String, replyId: String): List<ChatRowModel> {
+    fun extend(rows: List<ChatRowModel>, raw: String, replyId: String): List<ChatRowModel> {
+        // 2026-12-23: a citation block (or half of one) is hidden while the answer streams, so the
+        // tag never appears on screen even for a frame. The reply itself is unchanged.
+        val text = com.codespace.ide.agent.facts.MemoryCitation.display(raw)
         val at = indexOf(rows, replyId)
         if (at >= 0) {
             return rows.toMutableList().also {

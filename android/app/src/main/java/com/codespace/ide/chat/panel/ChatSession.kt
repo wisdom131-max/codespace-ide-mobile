@@ -2400,13 +2400,8 @@ class ChatSession internal constructor(
                     tools = taskSteps.toList(),
                     blockers = blockers,
                 )
-                // 2026-12-23 (audit): usage is recorded from the reply that used a fact, not from
-                // the fact merely being injected. Injection alone made "usefulness" meaningless.
-                com.codespace.ide.agent.facts.FactRetrieval.markUsedByReply(
-                    context = ctx,
-                    projectId = root,
-                    replyText = outcome,
-                )
+                // Usage now comes from the citation block the reply carries (see the answer path),
+                // which is Codex's protocol. The word-overlap heuristic is deleted.
             }
             if (written) {
                 // OWNER REQUEST (2026-12-03): the checkpoint is visible inside this turn's tree, so
@@ -3257,14 +3252,28 @@ class ChatSession internal constructor(
                     restoreDeliveryOnce()
                     if (!delivery.mayAppendAnswer(eventExecId, deliverySession)) return
                 }
-                val shown = when (decision) {
-                    is ToolDecision.Answer -> decision.text
-                    is ToolDecision.Refused -> decision.visibleText
-                    is ToolDecision.Run -> decision.visibleText
-                    is ToolDecision.Empty -> decision.visibleText
-                    is ToolDecision.WrapUp -> decision.visibleText
-                    is ToolDecision.Incomplete -> decision.visibleText
+                // 2026-12-23 (owner: "Build it fully"): Codex's citation block is stripped from
+                // the reply before it becomes a row, and the ids it names are the usage signal -
+                // the same protocol Codex parses, adapted to records instead of files.
+                val citation = com.codespace.ide.agent.facts.MemoryCitation.parse(
+                    when (decision) {
+                        is ToolDecision.Answer -> decision.text
+                        is ToolDecision.Refused -> decision.visibleText
+                        is ToolDecision.WrapUp -> decision.visibleText
+                        is ToolDecision.Incomplete -> decision.visibleText
+                        else -> ""
+                    }
+                )
+                // A row is not worth a memory write when the context is gone; the ids are recorded
+                // only where they can be, never assumed.
+                appContext?.let { c ->
+                    if (citation.factIds.isNotEmpty()) {
+                        runCatching {
+                            com.codespace.ide.agent.facts.FactsStore.markUsed(c, citation.factIds)
+                        }
+                    }
                 }
+                val shown = citation.text
                 // PROGRESS when the turn is about to run tools: that narration is part of the
                 // task's work, so it belongs INSIDE the tree. An answer stays a turn-level row.
                 val kind = if (decision is ToolDecision.Run) ChatRowModel.StreamKind.PROGRESS
