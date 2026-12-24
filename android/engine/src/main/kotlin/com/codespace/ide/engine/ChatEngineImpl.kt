@@ -42,6 +42,17 @@ class ChatEngineImpl(
 
     private val state = SessionState(sessionId)
 
+    /**
+     * 2026-12-24: the model-call compaction sampler, injected by the panel because the panel owns the
+     * provider credentials and the per-send registration. Null keeps the mechanical ledger alone, so
+     * a JVM test or a build with no provider is byte-identical to before.
+     */
+    @Volatile
+    var handoffSampler: (suspend (String) -> String?)? = null
+
+    /** sessionId to (newest dropped id it covers, the handoff text). Memory-only, per engine. */
+    private val handoffBySession = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+
 
     /** PROJECT SIX 6.2: labelled retention of the turns that left the window. */
     private val summaryLedger = SummaryLedger()
@@ -277,6 +288,24 @@ class ChatEngineImpl(
             )
         }
         val dropped = eligible.filter { m -> fit.messages.none { it.id == m.id } }
+        // 2026-12-24 (owner: "implement the remaining 14 rows"). Codex compacts with a MODEL call
+        // that writes a handoff summary (templates/compact/prompt.md), while ours only listed who
+        // said what. When a sampler is supplied, the dropped turns are handed to it once, and its
+        // answer rides at the head of the request beside the mechanical ledger. Failure is silent
+        // and falls back to the ledger: a summariser must never break a send.
+        if (dropped.isNotEmpty() && handoffSampler != null) {
+            val newest = dropped.last().id
+            val covered = handoffBySession[sessionId]
+            if (covered == null || covered.first != newest) {
+                val transcript = Compaction.transcript(
+                    dropped.map { Triple(it.id, it.role.name, it.text) },
+                )
+                val text = Compaction.normalise(
+                    runCatching { handoffSampler?.invoke(transcript) }.getOrNull(),
+                )
+                if (text.isNotEmpty()) handoffBySession[sessionId] = newest to text
+            }
+        }
         if (dropped.isNotEmpty() && !summaryLedger.alreadyCovered(dropped)) {
             val built = Summariser.summarise(dropped, exchanges())
             summaryLedger.absorb(built)
@@ -288,7 +317,11 @@ class ChatEngineImpl(
         // A summary may never eat the request it rides in: it is capped at a quarter of the budget the
         // endpoint allows, so the newest turn and a slice of recent history always have room.
         val summaryCap = (budgetChars / 4).coerceIn(0, ConversationSummary.MAX_RENDER_CHARS)
-        val summaryText = if (summaryCap < 200) "" else summaryLedger.render(summaryCap)
+        val mechanical = if (summaryCap < 200) "" else summaryLedger.render(summaryCap)
+        val handoff = handoffBySession[sessionId]?.second.orEmpty()
+        val summaryText = if (handoff.isEmpty()) mechanical
+            else if (mechanical.isEmpty()) handoff
+            else handoff + "\n\n" + mechanical
         // PROJECT SIX 6.3C: when the question matches an older turn that is no longer in the window,
         // quote that turn back verbatim inside its own eighth of the budget. Reading, not re-running:
         // the retrieved text is a ChatMessage excerpt and there is no executor on this path.

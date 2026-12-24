@@ -1698,6 +1698,18 @@ class ChatSession internal constructor(
                     )
                     if (result.ok) result.text else null
                 }
+                // 2026-12-24: the compaction sampler. The engine hands it the turns that are about
+                // to leave the window and pins its answer at the head of the request, so a long chat
+                // keeps a handoff summary instead of only a list of who said what. Registered here
+                // because this is where the live provider, key and model are known.
+                appContext?.let { c ->
+                    engine.handoffSampler = { transcript ->
+                        com.codespace.ide.agent.McpSampling.complete?.invoke(
+                            com.codespace.ide.agent.CodexPrompts.compactPrompt(c), transcript,
+                            selection.value.modelId,
+                        )
+                    }
+                }
                 // 2026-12-21 (owner): picture generation runs on the owner's own provider,
                 // the same way sampling does. Registered per send so an endpoint edit or a
                 // provider switch is picked up, and the picture model he set wins over the
