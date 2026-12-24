@@ -20,7 +20,10 @@ class Wave1PromptBudgetTest {
     // 2026-12-23: read the cap the app actually uses. A hardcoded copy of a number that has moved
     // three times since is a test that passes for the wrong reason.
     private val askCap = com.codespace.ide.chat.panel.ChatInstructions.capFor(ChatMode.ASK)
-    private val agentCap = 12500
+    // 2026-12-24: was a hardcoded 12,500, a number that stopped being true when the prompt grew.
+    // It reads the live cap now, so this test measures the prompt against the budget that is
+    // actually enforced instead of a dead constant.
+    private fun agentCap() = ChatInstructions.capFor(ChatMode.AGENT)
 
     @Before
     fun freshTask() {
@@ -107,7 +110,7 @@ class Wave1PromptBudgetTest {
         val p = ChatInstructions.build(mode, true, plan.names, "", "")
         val prod = productionPrompt(mode, plan.names)
         println("[wave1] agent + all three = " + prod.length + " (text protocol " + p.length + ")")
-        assertTrue("agent prompt is " + prod.length, prod.length < agentCap)
+        assertTrue("agent prompt is " + prod.length, prod.length < agentCap())
         groupA.forEach { assertEquals(it + " must appear exactly once", 1, definitionsOf(p, it)) }
     }
 
@@ -120,7 +123,7 @@ class Wave1PromptBudgetTest {
         val p = ChatInstructions.build(mode, true, plan.names, "", "")
         val prod = productionPrompt(mode, plan.names)
         println("[wave1] edit + all three = " + prod.length + " (text protocol " + p.length + ")")
-        assertTrue("edit prompt is " + prod.length, prod.length < agentCap)
+        assertTrue("edit prompt is " + prod.length, prod.length < agentCap())
     }
 
     @Test
@@ -141,7 +144,7 @@ class Wave1PromptBudgetTest {
         val second = ChatInstructions.build(mode, true, plan.names, "", "")
         assertEquals("the next continuation must carry it exactly once", 1, definitionsOf(second, "json_query"))
         val prodSecond = productionPrompt(mode, plan.names)
-        assertTrue("and the prompt must still fit: " + prodSecond.length, prodSecond.length < agentCap)
+        assertTrue("and the prompt must still fit: " + prodSecond.length, prodSecond.length < agentCap())
         assertTrue("the added definition must be the delta", second.length > first.length)
     }
 
@@ -170,7 +173,7 @@ class Wave1PromptBudgetTest {
         val p = ChatInstructions.build(mode, true, plan.names, "", "")
         val prod = productionPrompt(mode, plan.names)
         println("[wave1] all-named + loaded = " + prod.length + " (text protocol " + p.length + ")")
-        assertTrue("prompt with all three loaded is " + prod.length, prod.length < agentCap)
+        assertTrue("prompt with all three loaded is " + prod.length, prod.length < agentCap())
         groupA.forEach { assertEquals(it + " exactly once", 1, definitionsOf(p, it)) }
     }
 

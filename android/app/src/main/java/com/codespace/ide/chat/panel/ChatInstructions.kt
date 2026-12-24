@@ -43,7 +43,9 @@ internal object ChatInstructions {
     // copilot needs in every mode, and in Ask it pushed the fixed text past the cap, which would
     // have silently dropped the saved facts the rule exists to govern. The cap moves, the reserve
     // does not: memory still gets its 400 characters first.
-    const val ASK_CAP = 10_600 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
+    // 2026-12-24: 10,600 -> 12,400. Codex's final-answer rules are now in Ask verbatim, so the
+    // fixed text grew and the cap moves with it rather than the rule being trimmed.
+    const val ASK_CAP = 12_400 // see PromptBudget.ASK_FLOOR: the floor must leave room for memory
     // 2026-12-14: measured, not assumed. With the connector rule in every mode the Agent fixed
     // prompt is 12,173 chars, which left 327 for memory, below the 400 a block needs. Raised to
     // 12,600 so the floor leaves 427. Edit measured 10,903 and Ask 6,691, both with room.
@@ -65,7 +67,10 @@ internal object ChatInstructions {
     // 2026-12-23: 16,400 -> 17,600. The memory citation protocol is a rule in every mode and put
     // the Agent prompt at 16,466, past the cap; the reserve is reachable again with the cap moved
     // rather than the rule trimmed.
-    const val AGENT_CAP = 17_600
+    // 2026-12-24: 17,600 -> 25,400. Codex's task, preamble, planning, coding, validation, shell
+    // and final-answer sections are now in Edit and Agent verbatim; measured Agent text is about
+    // 23,200, so the cap and the memory reserve both fit.
+    const val AGENT_CAP = 25_400
 
     fun capFor(mode: ChatMode): Int =
         PromptBudget.capFor(mode, if (mode == ChatMode.ASK) ASK_CAP else AGENT_CAP)
@@ -77,8 +82,12 @@ internal object ChatInstructions {
     // 2026-12-23: 3,500 -> 4,600. The memory boundary lengthened Ask's fixed text past the old
     // threshold, which appended the tail reminder to every short Ask prompt - a constraint stated
     // twice for the same reason. The threshold is a baseline, so it moves with the baseline.
-    const val ASK_REMINDER_THRESHOLD = 4_600
-    const val REMINDER_THRESHOLD = 6_000
+    // 2026-12-24: the absolute 4,600/6,000 were written when the fixed prompts were 5k. Codex's
+    // sections took Ask to 10,651 and Agent to 23,065, so the tail reminder fired on every prompt
+    // and the "short prompt carries the constraint once" rule became meaningless. The threshold now
+    // means what it always meant: repeat the constraint when the prompt has grown past its own cap.
+    const val ASK_REMINDER_THRESHOLD = ASK_CAP
+    const val REMINDER_THRESHOLD = AGENT_CAP
 
     fun reminderThresholdFor(mode: ChatMode): Int =
         if (mode == ChatMode.ASK) ASK_REMINDER_THRESHOLD else REMINDER_THRESHOLD

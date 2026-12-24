@@ -54,15 +54,18 @@ internal object PromptBudget {
     // 8,000 and memory was dropped - the rule would have deleted the facts it governs. Both ends
     // move together so the reserve is reachable at every window size, not just when no window is
     // known.
-    private const val ASK_FLOOR = 9_700
-    private const val ASK_CEILING = 10_600
+    // 2026-12-24: 9,700/10,600 -> 11,400/12,600, and the Agent pair 16,500/26,000 ->
+    // 23,600/34,000. Codex's own sections were added verbatim on the owner's order, so the floors
+    // and ceilings move together again: a floor below the fixed text silently deletes memory.
+    private const val ASK_FLOOR = 11_400
+    private const val ASK_CEILING = 12_600
     // 2026-12-18 (owner): Agent gained the filesystem and MCP rules (guest paths, no silent
     // fallback, use the guest terminal, never research an MCP twice). Its fixed text no longer fits
     // under the old floor with memory, so the floor rises with it; the ceiling is unchanged.
     // 2026-12-23: the Agent floor rises with the citation rule so the reserve is reachable at
     // every window size; the ceiling still has room above the new fixed text.
-    private const val AGENT_FLOOR = 16_500
-    private const val AGENT_CEILING = 26_000
+    private const val AGENT_FLOOR = 23_600
+    private const val AGENT_CEILING = 34_000
     /** Characters per token, the same rough ratio the context panel already uses. */
     private const val CHARS_PER_TOKEN = 4
 
