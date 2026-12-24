@@ -24,9 +24,35 @@ object StuckDetector {
 
     private val recent = ArrayDeque<String>()
 
+    /** One entry per call-and-outcome, so a different result is never counted as a loop. */
+    private val outcomes = ArrayDeque<String>()
+
     @Synchronized
     fun reset() {
         recent.clear()
+        outcomes.clear()
+    }
+
+    /**
+     * 2026-12-24 (owner: "complete the 19 rows"). The guard Codex does not have, keyed on what
+     * actually happened. Returns the result unchanged unless the same call produced the same
+     * outcome [LIMIT] times running, in which case the advice is APPENDED: the model keeps its real
+     * output and is told, once, that repeating it will keep producing it.
+     */
+    @Synchronized
+    fun withAdvice(tool: String, target: String, outcome: String): String {
+        if (tool.isBlank()) return outcome
+        val signature = tool.trim().lowercase() + "|" + target.trim().lowercase() +
+            "|" + outcome.trim().take(600).hashCode()
+        outcomes.addLast(signature)
+        while (outcomes.size > 8) outcomes.removeFirst()
+        if (outcomes.size < LIMIT) return outcome
+        if (outcomes.toList().takeLast(LIMIT).any { it != signature }) return outcome
+        outcomes.clear()
+        val what = if (target.isBlank()) tool else "$tool on \"$target\""
+        return outcome + "\n\nSTOP - $what has now returned the same thing $LIMIT times in a row.\n" +
+            "Repeating it will keep returning this. Change the ARGUMENT, run the one thing that " +
+            "would explain it, or say what blocked you in one line and stop.\n"
     }
 
     /**

@@ -354,6 +354,7 @@ You can use multiple tools in sequence. When done, give a final summary.
     ): String = com.codespace.ide.agent.CopilotDiag.trace(name) {
         // 2026-12-24: the violation ledger needs a directory and this is the one place with one.
         com.codespace.ide.agent.guards.ViolationLedger.attach(context.filesDir)
+        com.codespace.ide.agent.guards.ExecPolicy.attach(context.filesDir)
         // PROJECT 4: one six-state record per action, written by the authoritative gate itself.
         // Reaching this line means the gate has already authorized the call, so an action that
         // requires approval is recorded APPROVED here and nowhere else - no permissive setting can
@@ -632,16 +633,19 @@ You can use multiple tools in sequence. When done, give a final summary.
         }
         val out = executeToolBodyRaw(name, args, context)
         StuckDetector.noteError(name, out)?.let { return it }
-        return out
+        // 2026-12-24: the repeat guard is keyed on the OUTCOME, not just the call. The same call
+        // that returns something different is progress, not a loop. The call still runs; the
+        // advice is appended so the model sees its real result and the warning together.
+        return StuckDetector.withAdvice(name, RequestAnchor.target(args), out)
     }
 
     private suspend fun executeToolBodyRaw(name: String, args: JSONObject, context: Context): String {
         // OWNER REPORT (2026-11-24): keep a short list of what this turn has done, so the model
         // knows what is next instead of re-deriving it from a long transcript.
         RequestAnchor.note(name, args)
-        // OWNER REQUEST (2026-11-25): the repeated action detector. Third identical call in a
-        // row is refused with advice instead of being run again.
-        StuckDetector.check(name, RequestAnchor.target(args))?.let { return it }
+        // 2026-12-24: the pre-call block is gone. Blocking the third identical call refused a
+        // legitimate retry whose earlier attempts had failed for different reasons; the outcome
+        // keyed guard in executeToolBody decides after the call has actually produced a result.
         // PHASE 5b: one containment gate for every file write, before the dispatch below can
         // reach a tool that would honour an outside path. No project open means there is no
         // boundary to enforce, and the trust gate already governs the run.

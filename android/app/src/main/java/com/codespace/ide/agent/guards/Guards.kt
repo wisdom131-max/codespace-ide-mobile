@@ -45,6 +45,16 @@ internal object Guards {
                 ViolationLedger.record(name, "command-audit", command)
                 return it
             }
+            // 2026-12-24: the owner's policy file can forbid a command outright, ahead of the card.
+            ExecPolicy.decide(command)?.let { (decision, why) ->
+                if (decision == ExecPolicy.Decision.FORBIDDEN) {
+                    ViolationLedger.record(name, "exec-policy", command)
+                    val reason = if (why.isBlank()) "" else " Reason: $why."
+                    return "Refused by policy: this session forbids commands starting with " +
+                        "\"" + ExecPolicy.tokens(command).take(3).joinToString(" ") + "\"." + reason +
+                        " Reach the same result another way, or ask the owner to change the policy."
+                }
+            }
         }
         return null
     }
@@ -61,6 +71,13 @@ internal object Guards {
     }
 
     /** The warning that belongs on the approval card, or empty. Never blocks on its own. */
-    internal fun warning(name: String, command: String? = null): String =
-        if (isCommandTool(name) && !command.isNullOrBlank()) CommandAudit.warning(command) else ""
+    internal fun warning(name: String, command: String? = null): String {
+        if (!isCommandTool(name) || command.isNullOrBlank()) return ""
+        val audit = CommandAudit.warning(command)
+        // A "prompt" rule does not block; it explains itself on the card so the owner decides.
+        val policy = ExecPolicy.decide(command)?.let { (decision, why) ->
+            if (decision == ExecPolicy.Decision.PROMPT) why else null
+        }
+        return listOf(audit, policy ?: "").filter { it.isNotBlank() }.joinToString(" ")
+    }
 }
