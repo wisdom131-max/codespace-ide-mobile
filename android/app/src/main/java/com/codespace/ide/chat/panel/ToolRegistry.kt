@@ -568,6 +568,32 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "list_mcp_resources",
+            displayName = "Listing connector resources",
+            description = "The resources an MCP server offers (files, records, documents). Empty " +
+                "server lists every configured one. Reading one is a separate tool.",
+            schema = OBJ + ",\"properties\":{\"server\":{\"type\":\"string\"}}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
+            name = "sleep",
+            displayName = "Waiting",
+            description = "Pause before the next step, for a build, a server or a rate limit. Ends " +
+                "early if the owner sends a new message. Capped at 5 minutes per call.",
+            schema = OBJ + ",\"properties\":{\"milliseconds\":{\"type\":\"integer\"}," +
+                "\"reason\":{\"type\":\"string\"}},\"required\":[\"milliseconds\"]}",
+            modes = EXEC_MODES,
+        ),
+        ToolSpec(
+            name = "wait_for_environment",
+            displayName = "Waiting for the runtime",
+            description = "Wait until the Ubuntu session has the runtime a command needs (node, " +
+                "python, java) instead of running a command that fails because it is not there yet.",
+            schema = OBJ + ",\"properties\":{\"runtime\":{\"type\":\"string\"}," +
+                "\"timeout_ms\":{\"type\":\"integer\"}},\"required\":[\"runtime\"]}",
+            modes = EXEC_MODES,
+        ),
+        ToolSpec(
             name = "terminal_last_command",
             displayName = "Reading the last command",
             description = "The last command the agent ran and how it ended.",

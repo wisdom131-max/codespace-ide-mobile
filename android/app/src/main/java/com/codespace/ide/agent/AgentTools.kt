@@ -249,7 +249,8 @@ You can use multiple tools in sequence. When done, give a final summary.
         "search_workspace_symbols", "read_project_structure",
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
-        "run_notebook_cell", "get_terminal_output", "get_context_remaining", "terminal_last_command", "run_vncode_command",
+        "run_notebook_cell", "get_terminal_output", "get_context_remaining",
+        "sleep", "wait_for_environment", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -690,6 +691,29 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // shared guest->host choke point below — the model was systematically
                 // exposed to GUEST paths (terminal output, run_command results) while
                 // these tools read the raw string as a HOST File.
+                // Table 3 (2026-12-24): Codex's two waiting tools. Ours had none, so the model
+                // either spun on a failing command or gave up while a build was still starting.
+                // Area 5 gap: resources could be READ but never listed, so the model had to guess
+                // a URI. The manager already spoke resources/list; it just had no door.
+                "list_mcp_resources" -> McpClientManager.listResources(args.optString("server", ""))
+                "sleep" -> {
+                    val ms = args.optLong("milliseconds", 0L).coerceIn(0L, 300_000L)
+                    kotlinx.coroutines.delay(ms)
+                    "Waited ${ms} ms."
+                }
+                "wait_for_environment" -> {
+                    val runtime = args.optString("runtime", "node")
+                    val budget = args.optLong("timeout_ms", 60_000L).coerceIn(0L, 300_000L)
+                    val started = System.currentTimeMillis()
+                    var ready = McpClientManager.runtimePresent(context, runtime)
+                    while (!ready && System.currentTimeMillis() - started < budget) {
+                        kotlinx.coroutines.delay(1_000L)
+                        ready = McpClientManager.runtimePresent(context, runtime)
+                    }
+                    if (ready) "$runtime is ready (${System.currentTimeMillis() - started} ms)."
+                    else "$runtime is still not ready after ${budget} ms. Install it in the Ubuntu " +
+                        "session, or ask the owner before relying on it."
+                }
                 "read_file" -> com.codespace.ide.agent.guards.Guards
                     .readRefusal(args.getString("path"))
                     ?: readFile(args.getString("path"), context, args.optInt("offset", 0))
@@ -1193,11 +1217,12 @@ You can use multiple tools in sequence. When done, give a final summary.
                         McpClientManager.loadConfig(context).map { it.name }
                     }.getOrDefault(emptyList())
                     val named = configured.firstOrNull { n ->
-                        name == "mcp_" + n || name.startsWith("mcp_" + n + "_")
+                        name == "mcp_" + n || name.startsWith("mcp_" + n + "_") ||
+                            name.startsWith("mcp__" + n + "__")
                     }
                     if (named == null && configured.size > 1) {
                         "Which connector? More than one is set up: " + configured.joinToString(", ") +
-                            ". Nothing was sent. Call again as mcp_<connector>_<tool> naming the one " +
+                            ". Nothing was sent. Call again as mcp__<connector>__<tool> naming the one " +
                             "meant, or ask the user which connector to use."
                     } else {
 

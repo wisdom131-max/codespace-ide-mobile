@@ -17,8 +17,13 @@ import org.json.JSONObject
  */
 internal object McpCatalog {
 
-    /** The cache key shape this app has always used: mcp_<server>_<tool>. */
-    fun key(server: String, tool: String): String = "mcp_${server}_$tool"
+    /**
+     * 2026-12-24 (owner, twice: "a tool that's supposed to have _"): Codex exposes MCP tools as
+     * mcp__<server>__<tool>, ours were mcp_<server>_<tool>, so the same server produced two
+     * different names on the two agents. Codex's shape wins; McpLifecycle.resolve still accepts the
+     * old one so a cached or hand-written name keeps working.
+     */
+    fun key(server: String, tool: String): String = "mcp__${server}__$tool"
 
     fun encode(tools: Collection<McpClientManager.ExternalTool>): String {
         val arr = JSONArray()

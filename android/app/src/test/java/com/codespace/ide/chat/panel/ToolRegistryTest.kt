@@ -111,10 +111,10 @@ class ToolRegistryTest {
         // 2026-12-21 (owner): generate_image, list_available_plugins_to_install and
         // request_plugin_install, so 161.
         // 2026-12-23: 164 - install_skills_from joined the registry (Codex's SKILL.md walk).
-        assertEquals("every registered tool is listed exactly once", 164, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 167, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 164, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 167, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -160,6 +160,8 @@ class ToolRegistryTest {
         // neither tool sits in a core set.
         assertEquals(
             readOnlyWave + setOf(
+                // 2026-12-24: listing a connector's resources is a read, so Ask reaches it.
+                "list_mcp_resources",
                 "save_memory", "delete_memory", "set_personality",
                 "save_experience", "recall_experience",
             ),
@@ -333,6 +335,10 @@ class ToolRegistryTest {
             "get_terminal_output" to (emptyList<String>() to listOf("runs")),
             // G40: takes nothing; it reports what the meter already measured.
             "get_context_remaining" to (emptyList<String>() to emptyList<String>()),
+            // 2026-12-24, batch two: the waiting tools and resource listing.
+            "sleep" to (listOf("milliseconds") to emptyList<String>()),
+            "wait_for_environment" to (listOf("runtime") to emptyList<String>()),
+            "list_mcp_resources" to (emptyList<String>() to emptyList<String>()),
             // G42: Codex's delegation trio. send_input reads the step and the message; the other
             // two read only the step. The id aliases the executor also accepts are not declared,
             // because the schema is what a model should use, not a list of fallbacks.

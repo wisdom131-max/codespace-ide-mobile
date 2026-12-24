@@ -109,6 +109,20 @@ internal object McpLifecycle {
      */
     fun resolve(fullName: String, servers: List<String>, cachedServer: String? = null): Route? {
         if (!fullName.startsWith(PREFIX)) return null
+        // 2026-12-24: Codex's shape mcp__<server>__<tool> is what we now emit; the legacy
+        // mcp_<server>_<tool> is still resolved so nothing written against the old shape breaks.
+        if (fullName.startsWith("${PREFIX}_")) {
+            val rest = fullName.removePrefix("${PREFIX}_")
+            fun split(server: String): Route? {
+                val sep = "__"
+                return if (rest.startsWith("$server$sep")) {
+                    Route(server, rest.removePrefix("$server$sep"))
+                } else null
+            }
+            if (cachedServer != null && cachedServer.isNotBlank()) split(cachedServer)?.let { return it }
+            for (server in servers.sortedByDescending { it.length }) split(server)?.let { return it }
+            return null
+        }
         val body = fullName.removePrefix(PREFIX)
         if (cachedServer != null && cachedServer.isNotBlank() && body.startsWith("${cachedServer}_")) {
             return Route(cachedServer, body.removePrefix("${cachedServer}_"))

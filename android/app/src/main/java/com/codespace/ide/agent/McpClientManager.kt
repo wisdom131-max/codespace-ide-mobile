@@ -147,7 +147,7 @@ object McpClientManager {
     private const val CHANNEL = "mcp"
 
     private val sessions = ConcurrentHashMap<String, McpTransport>()
-    private val toolsCache = ConcurrentHashMap<String, ExternalTool>() // "mcp_<server>_<tool>" -> tool
+    private val toolsCache = ConcurrentHashMap<String, ExternalTool>() // "mcp__<server>__<tool>" -> tool
     @Volatile private var discoveryStarted = false
 
     // ── Config (mcp_servers.json in filesDir) ───────────────────────────────
@@ -318,7 +318,7 @@ object McpClientManager {
      * not stay callable after the config change removed them.
      */
     private fun invalidateTools(name: String) {
-        val prefix = "mcp_${name}_"
+        val prefix = "mcp__${name}__"
         val it = toolsCache.entries.iterator()
         while (it.hasNext()) { if (it.next().key.startsWith(prefix)) it.remove() }
     }
@@ -715,7 +715,7 @@ object McpClientManager {
      */
     @Synchronized
     internal fun replaceToolsFor(server: String, tools: org.json.JSONArray) {
-        val prefix = "mcp_${server}_"
+        val prefix = "mcp__${server}__"
         toolsCache.keys.removeAll { it.startsWith(prefix) }
         for (i in 0 until tools.length()) {
             val t = runCatching { tools.getJSONObject(i) }.getOrNull() ?: continue
@@ -757,7 +757,7 @@ object McpClientManager {
             "tools/list", JSONObject(), startupTimeoutMs(cfg),
         ).optJSONObject("result") ?: return
         val tools = result.optJSONArray("tools") ?: return
-        val prefix = "mcp_${cfg.name}_"
+        val prefix = "mcp__${cfg.name}__"
         val cacheIter = toolsCache.entries.iterator()
         while (cacheIter.hasNext()) { if (cacheIter.next().key.startsWith(prefix)) cacheIter.remove() }
         for (i in 0 until tools.length()) {
@@ -880,7 +880,7 @@ object McpClientManager {
 
     fun stopServer(name: String) {
         sessions.remove(name)?.stop()
-        val prefix = "mcp_${name}_"
+        val prefix = "mcp__${name}__"
         val cacheIter = toolsCache.entries.iterator()
         while (cacheIter.hasNext()) { if (cacheIter.next().key.startsWith(prefix)) cacheIter.remove() }
         promptsCache.remove(name)
@@ -1307,7 +1307,7 @@ object McpClientManager {
                         val result = s.request("tools/list", JSONObject(), startupTimeoutMs(cfg))
                             .optJSONObject("result")?.optJSONArray("tools")
                         if (result != null) {
-                            val prefix = "mcp_${cfg.name}_"
+                            val prefix = "mcp__${cfg.name}__"
                             for (i in 0 until result.length()) {
                                 val t = result.getJSONObject(i)
                                 val toolName = t.getString("name")

@@ -115,7 +115,7 @@ class ToolDocBudgetTest {
         // separately, so a request sees the same set of tools as before.
         // 2026-12-21 (owner): raised from 31,600 to 32,400 for generate_image and Codex's two
         // marketplace tools. The test printed 32,086. The PROMPT budget still passes separately.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 32600)
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 33600)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

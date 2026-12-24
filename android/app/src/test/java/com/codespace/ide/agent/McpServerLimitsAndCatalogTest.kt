@@ -126,7 +126,7 @@ class McpServerLimitsAndCatalogTest {
             McpCatalog.key("probe", "anything") to tool("probe", "anything"),
         )
         assertEquals(
-            listOf("mcp_probe_anything", "mcp_rea_search"),
+            listOf("mcp__probe__anything", "mcp__rea__search"),
             McpCatalog.visible(tools, listOf(allow, other)),
         )
     }
