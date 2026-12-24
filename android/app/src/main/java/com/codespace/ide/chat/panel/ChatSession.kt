@@ -1406,6 +1406,8 @@ class ChatSession internal constructor(
             mode, toolPlan.sendTools, wsBlock, offer.names, memoryAtSend,
             nativeToolWire = nativeDeclarations.isNotEmpty(),
             blocks = taskBlock(),
+            // 2026-12-24: the selected model's family rules, taken from Codex's own files.
+            modelFamily = com.codespace.ide.agent.ModelFamilyPrompts.forModel(appContext, sel.modelId),
         )
         val instructionParts = com.codespace.ide.chat.panel.PromptPrefix.split(mode, instruction)
         val cfg = EngineConfig(
@@ -2791,6 +2793,8 @@ class ChatSession internal constructor(
         request: String = requestAtSend,
         nativeToolWire: Boolean = false,
         blocks: String = "",
+        /** 2026-12-24: the selected model's family rules, passed to ChatInstructions.build. */
+        modelFamily: String = "",
     ): String {
         // 2026-11-11 (Wave 1 Group A budget fix): this used to append AgentToolWire.protocol(mode)
         // - which advertised the ENTIRE mode catalogue - and then the filtered block on top, so the
@@ -2886,6 +2890,7 @@ class ChatSession internal constructor(
                     com.codespace.ide.agent.facts.FactsStore.memoryDir(it),
                 )
             } ?: "",
+            modelFamily = modelFamily,
         )
         // PROJECT EIGHT 8.3 (catalog B1): the agent had no clock, so "what time is it", "today" and
         // "in an hour" were answered against the training cutoff. Appended here because every send

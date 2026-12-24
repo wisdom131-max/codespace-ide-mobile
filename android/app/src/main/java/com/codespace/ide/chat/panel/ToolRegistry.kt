@@ -576,6 +576,15 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "review_changes",
+            displayName = "Reviewing changes",
+            description = "Review the working diff against a fixed rubric and report findings with " +
+                "file and line. Pass a diff, or a scope: unstaged, staged or last.",
+            schema = OBJ + ",\"properties\":{\"scope\":{\"type\":\"string\"}," +
+                "\"diff\":{\"type\":\"string\"}}}",
+            modes = EXEC_MODES,
+        ),
+        ToolSpec(
             name = "wait_agent",
             displayName = "Waiting for helpers",
             description = "Block until the helpers you started have finished, or the budget runs " +

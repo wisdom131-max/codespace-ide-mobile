@@ -382,18 +382,26 @@ internal object ChatModePrompts {
         ChatMode.AGENT -> TASK + PREAMBLE + PLANNING + CODING + VALIDATION + SHELL + FINAL + rules(mode)
     }
 
+    /**
+     * 2026-12-24: the per-model family rules, appended when the selected model has a family file.
+     * Empty keeps the instruction byte-identical to before, which is what every existing prompt test
+     * asserts.
+     */
+    private fun familyBlock(familyDelta: String): String =
+        if (familyDelta.isBlank()) "" else "\n" + familyDelta.trim() + "\n"
+
     /** System instruction for [mode]. Ask is the default and stays the least directive. */
-    fun instruction(mode: ChatMode): String = when (mode) {
+    fun instruction(mode: ChatMode, familyDelta: String = ""): String = when (mode) {
         ChatMode.ASK ->
             "Answer questions about the open project. Be concise and concrete. " +
                 "Explain what you would change instead of changing it. " +
-                numbered(blocksFor(mode)) + constraints(mode)
+                numbered(blocksFor(mode)) + familyBlock(familyDelta) + constraints(mode)
 
         ChatMode.EDIT ->
             "You are editing this project. Make the smallest correct change that satisfies " +
                 "the request. Show edits as a diff-style block naming the file and the exact " +
                 "lines. Do not claim a file was modified: nothing is applied until the user " +
-                "accepts it. " + numbered(blocksFor(mode)) + EXAMPLES + constraints(mode)
+                "accepts it. " + numbered(blocksFor(mode)) + EXAMPLES + familyBlock(familyDelta) + constraints(mode)
 
         ChatMode.AGENT ->
             // I1 (2026-12-19, owner: "research converting A1 from a prompt into a mechanism").
@@ -405,7 +413,7 @@ internal object ChatModePrompts {
             // G32 (2026-12-21): Codex's own base instruction, in Codex's own words, because it is
             // the strongest single sentence they ship for this and it costs nothing:
             // protocol/src/prompts/base_instructions/default.md line 125.
-            numbered(blocksFor(mode)) +
+            numbered(blocksFor(mode)) + familyBlock(familyDelta) +
                 // 2026-12-24 (owner): the plain-words rule is DELETED. Codex's own criterion
                 // ("Showing user code and tool call details is allowed") says the opposite, and
                 // the owner asked for the limitation gone rather than explained.

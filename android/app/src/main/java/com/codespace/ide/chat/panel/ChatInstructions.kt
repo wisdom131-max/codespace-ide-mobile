@@ -128,6 +128,8 @@ internal object ChatInstructions {
         /** Plan/ledger/rules block. Empty = byte-identical to before. */
         blocks: String = "",
         persona: String = "",
+        /** 2026-12-24: the selected model's family rules. Empty = byte-identical to before. */
+        modelFamily: String = "",
     ): String {
         // 2026-12-14: a loaded tool is named and described here, and ChatSession now declares every
         // loaded name on the wire, so "described but not callable" cannot happen. Fixing it on the
@@ -136,7 +138,7 @@ internal object ChatInstructions {
         val total = ToolRegistry.exposedNames(mode).size
         // Everything that cannot be re-derived. The workspace block is appended below, after the
         // room for memory has been reserved.
-        val essentials = ChatModePrompts.instruction(mode) +
+        val essentials = ChatModePrompts.instruction(mode, modelFamily) +
             // OWNER REPORT (2026-11-24): where everything is, so orientation costs no search.
             (if (mode == ChatMode.ASK) "" else com.codespace.ide.agent.Orientation.block()) +
             // ...and what is actually being asked, pinned last in the block below.

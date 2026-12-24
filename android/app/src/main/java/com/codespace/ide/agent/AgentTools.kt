@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "wait_agent", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "review_changes", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -372,6 +372,14 @@ You can use multiple tools in sequence. When done, give a final summary.
         // 2026-12-22 (owner): "Fix the hooks". PreToolUse runs at the one door every tool call goes
         // through, BEFORE the body, and can refuse it; PostToolUse sees the result after. Placed
         // here rather than inside each arm so a new tool cannot forget to honour a hook.
+        // 2026-12-24: the MCP and output targets need a context and a spill directory. Set here,
+        // at the one place hooks are fired for a tool call.
+        com.codespace.ide.agent.Hooks.appContextForHooks = context
+        com.codespace.ide.agent.Hooks.hookOutputDir = java.io.File(
+            com.codespace.ide.security.TrustState.activeProjectRoot(context)
+                ?: context.filesDir.absolutePath,
+            ".vncode/hooks",
+        )
         com.codespace.ide.agent.Hooks.refusal(context, name, args)?.let { refusal ->
             ledger.fail(actionId, detail = "hook refused")
             return@trace refusal
@@ -714,6 +722,36 @@ You can use multiple tools in sequence. When done, give a final summary.
                     com.codespace.ide.agent.subagents.DelegationState.render() +
                         if (idle) "\n\nAll helpers have finished."
                         else "\n\nStill running after ${waited}s."
+                }
+                // 2026-12-24 (owner: "implement the remaining 12"). Codex's review rubric shipped
+                // as an asset with nothing reading it. This is its consumer: the diff and the
+                // rubric go to the model together, so the review is judged against Codex's own
+                // criteria instead of whatever the model feels like.
+                "review_changes" -> {
+                    val scope = args.optString("scope", "unstaged").trim().lowercase()
+                    val supplied = args.optString("diff", "").trim()
+                    val diff = if (supplied.isNotEmpty()) supplied else {
+                        // No nested `when` here on purpose: the execution-boundary scan reads the
+                        // dispatch arms from this block, and a second `when` of scope strings made
+                        // "staged" and "last" look like tools.
+                        val cmd = if (scope == "staged") "git diff --cached"
+                        else if (scope == "last") "git diff HEAD~1..HEAD"
+                        else "git diff"
+                        val root = com.codespace.ide.security.TrustState.activeProjectRoot(context)
+                        val r = com.codespace.ide.terminal.ProotInstaller.execTyped(
+                            context, cmd, workdir = root, timeoutSeconds = 30L,
+                            logToOutput = false, maxLines = 800, logTag = "review-changes")
+                        r.launchError ?: r.stdout
+                    }
+                    if (diff.isBlank()) {
+                        "Nothing to review: the $scope diff is empty. Say so instead of inventing " +
+                            "findings."
+                    } else {
+                        val rubric = com.codespace.ide.agent.CodexPrompts.reviewRubric(context)
+                        "Review these changes against the rubric below. Report only what the " +
+                            "rubric asks for, and name the file and line for each finding.\n\n" +
+                            rubric.trim() + "\n\n--- CHANGES ---\n" + diff.trim()
+                    }
                 }
                 "sleep" -> {
                     val ms = args.optLong("milliseconds", 0L).coerceIn(0L, 300_000L)

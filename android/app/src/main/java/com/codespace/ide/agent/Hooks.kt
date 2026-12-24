@@ -48,14 +48,34 @@ object Hooks {
         PRE_TOOL, POST_TOOL, PRE_INVOCATION, POST_INVOCATION, STOP, SESSION_START, USER_PROMPT_SUBMIT,
     )
 
+    const val TYPE_COMMAND = "command"
+    const val TYPE_MCP = "mcp"
+    const val TYPE_ENVIRONMENT = "environment"
+
+    /** A hook answer longer than this is written beside the project and pointed at, not inlined. */
+    const val SPILL_CHARS = 4_000
+
     const val MAX_TIMEOUT_MS = 30_000L
     const val DEFAULT_TIMEOUT_MS = 5_000L
 
+    /**
+     * 2026-12-24 (owner: "implement the remaining 12 and implement whatever is needed"). Codex's
+     * hooks are not only shell commands: a hook target can be an MCP tool call, an environment
+     * change, or a command whose output is too big to inline. Ours had the command target only.
+     *
+     * type = "command" (default) runs `command`; "mcp" calls `server`/`tool` with `args`;
+     * "environment" sets `env` for the hooks that run after it.
+     */
     data class Hook(
         val event: String,
         val matcher: String,
         val command: String,
         val timeoutMs: Long,
+        val type: String = TYPE_COMMAND,
+        val server: String = "",
+        val tool: String = "",
+        val args: String = "",
+        val env: Map<String, String> = emptyMap(),
     )
 
     data class Outcome(
@@ -95,8 +115,23 @@ object Hooks {
             val o = arr.optJSONObject(i) ?: continue
             val event = o.optString("event").trim()
             if (event !in EVENTS) continue
+            val type = o.optString("type", TYPE_COMMAND).trim().lowercase().ifBlank { TYPE_COMMAND }
             val command = o.optString("command").trim()
-            if (command.isEmpty()) continue
+            val server = o.optString("server").trim()
+            val tool = o.optString("tool").trim()
+            // Each target must carry what it needs, or it is dropped: a hook that cannot run is not
+            // silently turned into a hook that does nothing.
+            val usable = when (type) {
+                TYPE_COMMAND -> command.isNotEmpty()
+                TYPE_MCP -> server.isNotEmpty() && tool.isNotEmpty()
+                TYPE_ENVIRONMENT -> o.optJSONObject("env")?.let { it.length() > 0 } == true
+                else -> false
+            }
+            if (!usable) continue
+            val env = LinkedHashMap<String, String>()
+            o.optJSONObject("env")?.let { e ->
+                for (k in e.keys()) env[k] = e.optString(k)
+            }
             out.add(
                 Hook(
                     event = event,
@@ -104,6 +139,11 @@ object Hooks {
                     command = command,
                     timeoutMs = o.optLong("timeout_ms", DEFAULT_TIMEOUT_MS)
                         .coerceIn(200L, MAX_TIMEOUT_MS),
+                    type = type,
+                    server = server,
+                    tool = tool,
+                    args = o.optJSONObject("args")?.toString() ?: "",
+                    env = env,
                 ),
             )
         }
@@ -155,10 +195,48 @@ object Hooks {
 
     private const val FAIL_PREFIX = "HOOK_FAILED:"
 
-    private fun runOne(hook: Hook, payload: String): String {
+    private fun runOne(hook: Hook, payload: String): String = when (hook.type) {
+        TYPE_MCP -> runMcp(hook, payload)
+        TYPE_ENVIRONMENT -> {
+            hook.env.forEach { (k, v) -> HookEnv.put(k, v) }
+            ""
+        }
+        else -> runCommand(hook, payload)
+    }
+
+    /**
+     * An MCP target: the hook's answer is the tool's answer. The call is bounded by the hook's own
+     * timeout, and a failure is reported in the same HOOK_FAILED shape a command hook uses, so one
+     * refusal rule covers both.
+     */
+    private fun runMcp(hook: Hook, payload: String): String {
+        val name = "mcp__" + hook.server + "__" + hook.tool
+        val args = runCatching {
+            if (hook.args.isBlank()) org.json.JSONObject() else org.json.JSONObject(hook.args)
+        }.getOrElse { org.json.JSONObject() }
+        val ctx = appContextForHooks
+            ?: return FAIL_PREFIX + " mcp target has no context (this build cannot reach MCP)"
+        return runCatching {
+            kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeout(hook.timeoutMs) {
+                    com.codespace.ide.agent.McpClientManager.callTool(name, args, ctx)
+                }
+            }
+        }.getOrElse { t ->
+            FAIL_PREFIX + " mcp " + hook.server + "/" + hook.tool + " failed (" +
+                (t.message ?: "unknown") + ")"
+        }
+    }
+
+    /** The context the MCP bridge needs. Set at the one place hooks are fired from. */
+    @Volatile
+    var appContextForHooks: Context? = null
+
+    private fun runCommand(hook: Hook, payload: String): String {
         val proc = runCatching {
             ProcessBuilder("sh", "-c", hook.command)
                 .redirectErrorStream(true)
+                .also { pb -> pb.environment().putAll(HookEnv.snapshot()) }
                 .start()
         }.getOrElse { t ->
             return FAIL_PREFIX + " could not start (" + (t.message ?: "unknown") + ")"
@@ -183,14 +261,38 @@ object Hooks {
             readerThread.join(500)
             val code = proc.exitValue()
             val body = synchronized(text) { text.toString().trim() }
-            when {
+            // 2026-12-24: an output target. A hook that prints a build log used to pour all of it
+            // into the turn; past SPILL_CHARS it is written beside the project and pointed at, so
+            // the model can read the file if it needs to and the turn stays readable.
+            val answer = when {
                 code == 0 -> body
                 else -> FAIL_PREFIX + " exit " + code + (if (body.isBlank()) "" else ": " + body)
             }
+            spill(answer, hook)
         }.getOrElse { t ->
             FAIL_PREFIX + " " + (t.message ?: "unknown")
         }
     }
+
+    /** Test seam: run one hook the way fire() does, without a project or a process. */
+    internal fun fireForTest(hook: Hook, payload: String): String = runOne(hook, payload)
+
+    /** Writes a long hook answer to a file and returns a pointer; short answers pass through. */
+    private fun spill(answer: String, hook: Hook): String {
+        if (answer.length <= SPILL_CHARS) return answer
+        val dir = hookOutputDir ?: return answer
+        val f = java.io.File(dir, "hook-" + hook.event + "-" + System.currentTimeMillis() + ".log")
+        return runCatching {
+            dir.mkdirs()
+            f.writeText(answer)
+            "hook output spilled to " + f.absolutePath + " (" + answer.length + " chars); " +
+                "read it if you need the detail"
+        }.getOrElse { answer }
+    }
+
+    /** Where spilled hook output goes. Set beside [appContextForHooks] at the fire site. */
+    @Volatile
+    var hookOutputDir: java.io.File? = null
 
     /** The refusal a PreToolUse hook produces, or null when the call may proceed. */
     fun refusal(context: Context, toolName: String, arguments: JSONObject): String? {
