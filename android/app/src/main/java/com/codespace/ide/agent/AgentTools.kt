@@ -354,7 +354,10 @@ You can use multiple tools in sequence. When done, give a final summary.
     ): String = com.codespace.ide.agent.CopilotDiag.trace(name) {
         // 2026-12-24: the violation ledger needs a directory and this is the one place with one.
         com.codespace.ide.agent.guards.ViolationLedger.attach(context.filesDir)
-        com.codespace.ide.agent.guards.ExecPolicy.attach(context.filesDir)
+        com.codespace.ide.agent.guards.ExecPolicy.attach(
+            context.filesDir,
+            com.codespace.ide.security.TrustState.activeProjectRoot(context)?.let { java.io.File(it) },
+        )
         // PROJECT 4: one six-state record per action, written by the authoritative gate itself.
         // Reaching this line means the gate has already authorized the call, so an action that
         // requires approval is recorded APPROVED here and nowhere else - no permissive setting can
@@ -699,22 +702,18 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // either spun on a failing command or gave up while a build was still starting.
                 // Area 5 gap: resources could be READ but never listed, so the model had to guess
                 // a URI. The manager already spoke resources/list; it just had no door.
-                "list_mcp_resources" -> McpClientManager.listResources(args.optString("server", ""))
+                "list_mcp_resources" -> McpClientManager.resourcesJson(args.optString("server", ""))
                 // Table 3 (2026-12-24): Codex waits on its children with wait_agent instead of
                 // polling. Ours had the board and the interrupt but no wait, so the model spun.
                 "wait_agent" -> {
                     val budget = args.optLong("timeout_ms", 120_000L).coerceIn(0L, 300_000L)
                     val started = System.currentTimeMillis()
-                    while (System.currentTimeMillis() - started < budget &&
-                        com.codespace.ide.agent.subagents.DelegationState.running()
-                    ) {
-                        kotlinx.coroutines.delay(1_000L)
-                    }
+                    // 2026-12-24 (owner): suspends on the board's own signal, no one-second polling.
+                    val idle = com.codespace.ide.agent.subagents.DelegationState.awaitIdle(budget)
                     val waited = (System.currentTimeMillis() - started) / 1000L
                     com.codespace.ide.agent.subagents.DelegationState.render() +
-                        if (com.codespace.ide.agent.subagents.DelegationState.running())
-                            "\n\nStill running after ${waited}s."
-                        else "\n\nAll helpers have finished."
+                        if (idle) "\n\nAll helpers have finished."
+                        else "\n\nStill running after ${waited}s."
                 }
                 "sleep" -> {
                     val ms = args.optLong("milliseconds", 0L).coerceIn(0L, 300_000L)
@@ -725,14 +724,34 @@ You can use multiple tools in sequence. When done, give a final summary.
                     val runtime = args.optString("runtime", "node")
                     val budget = args.optLong("timeout_ms", 60_000L).coerceIn(0L, 300_000L)
                     val started = System.currentTimeMillis()
-                    var ready = McpClientManager.runtimePresent(context, runtime)
-                    while (!ready && System.currentTimeMillis() - started < budget) {
-                        kotlinx.coroutines.delay(1_000L)
-                        ready = McpClientManager.runtimePresent(context, runtime)
+                    // 2026-12-24 (owner: "checks the runtime by its presence, not by whether a
+                    // command inside it succeeds"): presence is only the cheap first test. The
+                    // runtime counts as ready when a real command inside it exits 0.
+                    val probe = when (runtime.trim().lowercase()) {
+                        "node", "nodejs" -> "node -e \"process.exit(0)\""
+                        "python", "python3" -> "python3 -c \"pass\""
+                        "java", "jdk" -> "java -version"
+                        else -> runtime.trim() + " --version"
                     }
-                    if (ready) "$runtime is ready (${System.currentTimeMillis() - started} ms)."
-                    else "$runtime is still not ready after ${budget} ms. Install it in the Ubuntu " +
-                        "session, or ask the owner before relying on it."
+                    var ok = false
+                    var detail = ""
+                    while (System.currentTimeMillis() - started < budget) {
+                        if (McpClientManager.runtimePresent(context, runtime)) {
+                            val r = com.codespace.ide.terminal.ProotInstaller.execTyped(
+                                context, probe, workdir = null, timeoutSeconds = 20L,
+                                logToOutput = false, maxLines = 40, logTag = "wait-for-environment")
+                            ok = r.launchError == null && !r.timedOut && (r.exitCode ?: 1) == 0
+                            detail = r.launchError ?: r.stdout
+                            if (ok) break
+                        }
+                        kotlinx.coroutines.delay(2_000L)
+                    }
+                    val ms = System.currentTimeMillis() - started
+                    if (ok) "$runtime ran `$probe` and exited 0 ($ms ms), so it is ready."
+                    else "$runtime is not usable after ${budget} ms: `$probe` did not exit 0" +
+                        (if (detail.isBlank()) "." else " (" + detail.trim().take(200) + ").") +
+                        " Install or repair it in the Ubuntu session, or ask the owner before " +
+                        "relying on it."
                 }
                 "read_file" -> com.codespace.ide.agent.guards.Guards
                     .readRefusal(args.getString("path"))

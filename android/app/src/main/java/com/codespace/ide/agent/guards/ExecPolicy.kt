@@ -34,13 +34,25 @@ internal object ExecPolicy {
 
     @Volatile private var policy: Policy? = null
     @Volatile private var loadedFrom: File? = null
+    @Volatile private var loadedProject: File? = null
 
     /** Idempotent per directory. Called at the single tool door, the only place with a Context. */
     @Synchronized
-    fun attach(filesDir: File) {
-        if (loadedFrom == filesDir) return
+    fun attach(filesDir: File, projectDir: File? = null) {
+        if (loadedFrom == filesDir && loadedProject == projectDir) return
         loadedFrom = filesDir
-        policy = runCatching { parse(File(filesDir, "managed_policy.json")) }.getOrNull()
+        loadedProject = projectDir
+        val managed = runCatching { parse(File(filesDir, "managed_policy.json")) }.getOrNull()
+        // 2026-12-24 (owner: "no globs, and reads one file"): a project can carry its own
+        // .vncode/policy.json. Managed rules come first and win ties, the way a managed
+        // requirement beats a local setting.
+        val local = projectDir?.let { runCatching { parse(File(it, ".vncode/policy.json")) }.getOrNull() }
+        policy = when {
+            managed == null && local == null -> null
+            managed == null -> local
+            local == null -> managed
+            else -> Policy(managed.rules + local.rules, managed.default)
+        }
     }
 
     /** Test seam and the only reader of the file shape. */
@@ -73,6 +85,25 @@ internal object ExecPolicy {
         else -> fallback
     }
 
+    /**
+     * A pattern token: `*` matches any run of characters, everything else is literal. Codex's
+     * execpolicy matches whole tokens; a glob is how it spells "any subcommand of this tool".
+     */
+    fun matches(pattern: String, word: String): Boolean {
+        if (pattern == word) return true
+        if ('*' !in pattern) return false
+        val rx = StringBuilder("^")
+        for (ch in pattern) {
+            when (ch) {
+                '*' -> rx.append(".*")
+                in "\\.[](){}+^$|?" -> rx.append('\\').append(ch)
+                else -> rx.append(ch)
+            }
+        }
+        rx.append('$')
+        return Regex(rx.toString()).matches(word)
+    }
+
     /** The words of a command, in order. Quoting is kept simple on purpose. */
     fun tokens(command: String): List<String> =
         command.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -86,7 +117,10 @@ internal object ExecPolicy {
         val words = tokens(command)
         if (words.isEmpty()) return null
         val match = policy.rules
-            .filter { rule -> rule.prefix.size <= words.size && words.take(rule.prefix.size) == rule.prefix }
+            .filter { rule ->
+                rule.prefix.size <= words.size &&
+                    rule.prefix.indices.all { i -> matches(rule.prefix[i], words[i]) }
+            }
             .maxByOrNull { it.prefix.size }
         if (match != null) {
             return if (match.decision == Decision.ALLOW) null else match.decision to match.justification

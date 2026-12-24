@@ -1,5 +1,7 @@
 package com.codespace.ide.agent.subagents
 
+import kotlinx.coroutines.flow.first
+
 /**
  * G25 (2026-12-21, owner: "for delegation I said subagents are allowed in my app ... compare ours
  * with codex and fill the gaps").
@@ -26,11 +28,13 @@ internal object DelegationState {
 
     /** Called by the executor after every pass, so the board a reader sees is the live one. */
     fun publish(next: DelegationScheduler.Board, now: Long = System.currentTimeMillis()) {
+        signal()
         if (board == null) startedAt = now
         board = next
     }
 
     fun clear() {
+        signal()
         board = null
         startedAt = 0L
     }
@@ -38,6 +42,24 @@ internal object DelegationState {
     fun current(): DelegationScheduler.Board? = board
 
     fun running(): Boolean = DelegationCancel.running
+
+    /** Bumped whenever the board changes, so a wait wakes on the change instead of polling. */
+    private val changed = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+    fun signal() { changed.value = System.currentTimeMillis() }
+
+    /**
+     * 2026-12-24 (owner: "wait_agent polls once a second rather than waking on an event"): the wait
+     * now suspends on the board's own signal. Returns true when the batch went idle, false when the
+     * budget ran out first.
+     */
+    suspend fun awaitIdle(timeoutMs: Long): Boolean {
+        if (!running()) return true
+        return kotlinx.coroutines.withTimeoutOrNull(timeoutMs.coerceAtLeast(0L)) {
+            changed.first { !running() }
+            true
+        } ?: false
+    }
 
     /** What the model sees. Empty is said plainly, never as a blank success. */
     fun render(now: Long = System.currentTimeMillis()): String {

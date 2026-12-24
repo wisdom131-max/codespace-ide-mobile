@@ -914,6 +914,29 @@ object McpClientManager {
         }
     }
 
+    /**
+     * 2026-12-24 (owner: "the resource lister returns the manager's text, not a structured list"):
+     * the tool now answers with JSON - server, uri, name, mimeType per row - so the model can read a
+     * field instead of parsing a sentence. The text form above stays for the hub's own display.
+     */
+    fun resourcesJson(server: String = ""): String {
+        val all = cachedResources().filter { server.isBlank() || it.server == server }
+        val arr = org.json.JSONArray()
+        all.forEach { r ->
+            arr.put(
+                org.json.JSONObject()
+                    .put("server", r.server)
+                    .put("uri", r.uri)
+                    .put("name", r.name)
+                    .put("mimeType", r.mimeType)
+            )
+        }
+        return org.json.JSONObject()
+            .put("count", all.size)
+            .put("resources", arr)
+            .toString()
+    }
+
     /** Cached resources from ALREADY-CONNECTED servers (empty until first chat spawns them). */
     fun cachedResources(): List<ExternalResource> =
         resourcesCache.values.flatten().sortedBy { it.server + "/" + it.name }
