@@ -34,13 +34,30 @@ internal object Guards {
     internal fun refusal(name: String, paths: List<String> = emptyList(), command: String? = null): String? {
         if (isWriteTool(name)) {
             for (path in paths) {
-                ProtectedPaths.refusal(path)?.let { return it }
+                ProtectedPaths.refusal(path)?.let {
+                    ViolationLedger.record(name, "protected-path", path)
+                    return it
+                }
             }
         }
         if (isCommandTool(name) && !command.isNullOrBlank()) {
-            CommandAudit.refusal(command)?.let { return it }
+            CommandAudit.refusal(command)?.let {
+                ViolationLedger.record(name, "command-audit", command)
+                return it
+            }
         }
         return null
+    }
+
+    /**
+     * 2026-12-24: the deny list used to stop EDITS only, so the copilot could still read a private
+     * key and put it in a reply. Reads of the same paths are refused now. Scoped to copilot tool
+     * calls: the app's own credential loads never pass through here.
+     */
+    internal fun readRefusal(path: String): String? {
+        val why = ProtectedPaths.refusal(path) ?: return null
+        ViolationLedger.record("read", "protected-path-read", path)
+        return why
     }
 
     /** The warning that belongs on the approval card, or empty. Never blocks on its own. */

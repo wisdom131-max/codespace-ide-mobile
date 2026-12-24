@@ -351,6 +351,8 @@ You can use multiple tools in sequence. When done, give a final summary.
         context: Context,
         callId: String? = null,
     ): String = com.codespace.ide.agent.CopilotDiag.trace(name) {
+        // 2026-12-24: the violation ledger needs a directory and this is the one place with one.
+        com.codespace.ide.agent.guards.ViolationLedger.attach(context.filesDir)
         // PROJECT 4: one six-state record per action, written by the authoritative gate itself.
         // Reaching this line means the gate has already authorized the call, so an action that
         // requires approval is recorded APPROVED here and nowhere else - no permissive setting can
@@ -688,7 +690,9 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // shared guest->host choke point below — the model was systematically
                 // exposed to GUEST paths (terminal output, run_command results) while
                 // these tools read the raw string as a HOST File.
-                "read_file" -> readFile(args.getString("path"), context, args.optInt("offset", 0))
+                "read_file" -> com.codespace.ide.agent.guards.Guards
+                    .readRefusal(args.getString("path"))
+                    ?: readFile(args.getString("path"), context, args.optInt("offset", 0))
                 "write_file" -> writeFile(args.getString("path"), args.getString("content"), context)
                 // PROJECT 2.4: a real Word document, with heading styles that survive a re-read.
                 "docx_create" -> docxCreate(

@@ -8,9 +8,13 @@ package com.codespace.ide.engine
  * The newest messages always survive; oldest are dropped first.
  */
 enum class HistoryMode(val keepMessages: Int, val maxChars: Int) {
-    COMPACT(6, 12_000),
-    BALANCED(12, 24_000),
-    FULL(24, 48_000);
+    // 2026-12-24 (owner: "close all the gaps"): 12 messages / 24,000 chars was about three
+    // exchanges, and it was the real cause of "it forgot what we were discussing". Codex keeps the
+    // whole rollout and compacts by token budget instead of by message count; until our compaction
+    // runner exists, the window has to be wide enough that a normal conversation never hits it.
+    COMPACT(12, 24_000),
+    BALANCED(40, 96_000),
+    FULL(80, 200_000);
 
     companion object {
         fun parse(name: String?): HistoryMode =

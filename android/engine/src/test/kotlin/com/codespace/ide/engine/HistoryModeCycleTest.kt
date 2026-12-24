@@ -40,8 +40,8 @@ class HistoryModeCycleTest {
     @Test
     fun theDescriptionNamesTheWindowRatherThanTheEnum() {
         assertTrue(HistoryMode.describe("COMPACT").startsWith("Compact"))
-        assertTrue(HistoryMode.describe("COMPACT").contains("6 messages"))
-        assertTrue(HistoryMode.describe("FULL").contains("24 messages"))
-        assertTrue(HistoryMode.describe("BALANCED").contains("12 messages"))
+        assertTrue(HistoryMode.describe("COMPACT").contains("12 messages"))
+        assertTrue(HistoryMode.describe("FULL").contains("80 messages"))
+        assertTrue(HistoryMode.describe("BALANCED").contains("40 messages"))
     }
 }

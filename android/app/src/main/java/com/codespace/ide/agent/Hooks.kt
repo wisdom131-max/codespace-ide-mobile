@@ -37,7 +37,16 @@ object Hooks {
     const val POST_INVOCATION = "PostInvocation"
     const val STOP = "Stop"
 
-    val EVENTS = listOf(PRE_TOOL, POST_TOOL, PRE_INVOCATION, POST_INVOCATION, STOP)
+    /**
+     * 2026-12-24: Codex fires five events and two of them are not ours: session_start and
+     * user_prompt_submit. A hook file written for Codex could not run here and ours could not run
+     * there. Both names are now accepted and fired, so one config works on both.
+     */
+    const val SESSION_START = "session_start"
+    const val USER_PROMPT_SUBMIT = "user_prompt_submit"
+    val EVENTS = listOf(
+        PRE_TOOL, POST_TOOL, PRE_INVOCATION, POST_INVOCATION, STOP, SESSION_START, USER_PROMPT_SUBMIT,
+    )
 
     const val MAX_TIMEOUT_MS = 30_000L
     const val DEFAULT_TIMEOUT_MS = 5_000L

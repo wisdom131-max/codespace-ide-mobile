@@ -1222,6 +1222,25 @@ class ChatSession internal constructor(
         continuationPrefix: String? = null,
     ) {
         if (ui.value.streaming || userText.isBlank()) return
+        // 2026-12-24: Codex's session_start and user_prompt_submit, fired here so a hook file
+        // written for either agent runs on both. session_start fires once per conversation.
+        appContext?.let { c ->
+            runCatching {
+                val fresh = ui.value.rows.none { it is com.codespace.ide.chat.ui.ChatRowModel.User }
+                if (fresh) {
+                    com.codespace.ide.agent.Hooks.fire(
+                        c,
+                        com.codespace.ide.agent.Hooks.SESSION_START,
+                        org.json.JSONObject().put("prompt", userText.take(500)),
+                    )
+                }
+                com.codespace.ide.agent.Hooks.fire(
+                    c,
+                    com.codespace.ide.agent.Hooks.USER_PROMPT_SUBMIT,
+                    org.json.JSONObject().put("prompt", userText.take(2_000)),
+                )
+            }
+        }
         // 2026-12-17: a fresh turn has NO verdict yet. Leaving the previous turn's finish here is
         // how a failure could be stored as "finished" or a finished turn as "failed". UNKNOWN is
         // also exactly what a process death leaves behind, which is the one case allowed to resume.
