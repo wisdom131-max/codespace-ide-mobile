@@ -32,6 +32,9 @@ class ToolRegistryTest {
         // G40: asking how much context is left changes nothing, so every mode may ask.
         "get_context_remaining",
         "mcp_read_resource",
+        // 2026-12-24: driving a real browser to read a page is read-only egress, the same class as
+        // web_fetch, so it sits in the read wave and every mode reaches it.
+        "browser",
         // 2026-12-18: listing configured MCP servers reads state and changes nothing, so Ask may
         // do it. Installing and removing are writes and stay in EDIT and AGENT.
         "mcp_list_servers",
@@ -111,10 +114,10 @@ class ToolRegistryTest {
         // 2026-12-21 (owner): generate_image, list_available_plugins_to_install and
         // request_plugin_install, so 161.
         // 2026-12-23: 164 - install_skills_from joined the registry (Codex's SKILL.md walk).
-        assertEquals("every registered tool is listed exactly once", 174, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 175, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 174, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 175, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -348,6 +351,7 @@ class ToolRegistryTest {
             "read_instruments" to (emptyList<String>() to listOf("name")),
             "worktree" to (listOf("action") to listOf("name")),
             "fork_thread" to (listOf("action") to listOf("upto", "title")),
+            "browser" to (listOf("action") to listOf("url", "size")),
             "list_connectors" to (emptyList<String>() to listOf("service")),
             "follow_up" to (listOf("action") to listOf("target", "outcome", "evidence", "stopping", "nextCheckAtMs", "lastKnownState", "active")),
             "wait_for_environment" to (listOf("runtime") to emptyList<String>()),

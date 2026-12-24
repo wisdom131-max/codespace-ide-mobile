@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "follow_up", "worktree", "fork_thread", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "follow_up", "worktree", "fork_thread", "browser", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -722,6 +722,50 @@ You can use multiple tools in sequence. When done, give a final summary.
                     com.codespace.ide.agent.subagents.DelegationState.render() +
                         if (idle) "\n\nAll helpers have finished."
                         else "\n\nStill running after ${waited}s."
+                }
+                // 2026-12-24 (board row: browser tools). web_fetch gets bytes; this gets the page
+                // AFTER its own JavaScript has run, or a picture of it.
+                "browser" -> {
+                    val action = args.optString("action", "open").trim().lowercase()
+                    val url = com.codespace.ide.agent.BrowserTool.usableUrl(args.optString("url"))
+                    if (action == "install") {
+                        runCommand(com.codespace.ide.agent.BrowserTool.INSTALL_COMMAND, null, context)
+                    } else if (url == null) {
+                        "A usable http(s) address is required."
+                    } else {
+                        val probe = runCommand(com.codespace.ide.agent.BrowserTool.probeCommand(), null, context)
+                        val binary = com.codespace.ide.agent.BrowserTool.pickBinary(probe)
+                        if (binary == null) {
+                            "No browser engine is installed in the Ubuntu session, so the page was not " +
+                                "read. Run browser with action install (or install chromium yourself) and " +
+                                "then try again: " + com.codespace.ide.agent.BrowserTool.INSTALL_COMMAND
+                        } else if (action == "screenshot") {
+                            val out = com.codespace.ide.agent.BrowserTool.screenshotPath(
+                                context.filesDir.absolutePath + "/browser", url,
+                            )
+                            java.io.File(out).parentFile?.mkdirs()
+                            val ran = runCommand(
+                                com.codespace.ide.agent.BrowserTool.command(
+                                    binary, url, screenshot = out, size = args.optString("size").ifBlank { "1280,900" },
+                                ),
+                                null, context,
+                            )
+                            if (java.io.File(out).isFile) {
+                                "Screenshot saved at " + out + ". Open it with view_image to see the page.\n" + ran.trim()
+                            } else {
+                                "The screenshot was not produced:\n" + ran.trim()
+                            }
+                        } else {
+                            val dom = runCommand(com.codespace.ide.agent.BrowserTool.command(binary, url), null, context)
+                            val text = com.codespace.ide.agent.BrowserTool.textFromHtml(dom)
+                            if (text.isBlank()) {
+                                "The browser ran but the page rendered no readable text: " + url +
+                                    ". It may need a click or a login, which this tool cannot do."
+                            } else {
+                                "Rendered text of " + url + ":\n" + text
+                            }
+                        }
+                    }
                 }
                 // 2026-12-24: Codex's thread fork and replay. The app could revert and truncate
                 // ONE conversation but never branch it, so trying another approach destroyed the

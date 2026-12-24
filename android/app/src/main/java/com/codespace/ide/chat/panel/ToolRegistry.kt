@@ -577,6 +577,17 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "browser",
+            displayName = "Opening a page in a real browser",
+            description = "Read a page after its own JavaScript has run, or take a screenshot of it, " +
+                "using headless Chromium in the Ubuntu session. web_fetch cannot do either. No live " +
+                "click session: each call is a fresh run.",
+            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\"}," +
+                "\"url\":{\"type\":\"string\"},\"size\":{\"type\":\"string\"}}," +
+                "\"required\":[\"action\"]}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
             name = "fork_thread",
             displayName = "Branching the chat",
             description = "Fork this chat at a message into a new conversation, or replay a message " +
