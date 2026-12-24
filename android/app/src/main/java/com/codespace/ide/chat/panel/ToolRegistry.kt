@@ -576,6 +576,14 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "wait_agent",
+            displayName = "Waiting for helpers",
+            description = "Block until the helpers you started have finished, or the budget runs " +
+                "out, then report their board. Use it instead of polling list_subagents.",
+            schema = OBJ + ",\"properties\":{\"timeout_ms\":{\"type\":\"integer\"}}}",
+            modes = EXEC_MODES,
+        ),
+        ToolSpec(
             name = "sleep",
             displayName = "Waiting",
             description = "Pause before the next step, for a build, a server or a rate limit. Ends " +

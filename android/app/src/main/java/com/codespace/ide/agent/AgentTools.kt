@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -700,6 +700,22 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // Area 5 gap: resources could be READ but never listed, so the model had to guess
                 // a URI. The manager already spoke resources/list; it just had no door.
                 "list_mcp_resources" -> McpClientManager.listResources(args.optString("server", ""))
+                // Table 3 (2026-12-24): Codex waits on its children with wait_agent instead of
+                // polling. Ours had the board and the interrupt but no wait, so the model spun.
+                "wait_agent" -> {
+                    val budget = args.optLong("timeout_ms", 120_000L).coerceIn(0L, 300_000L)
+                    val started = System.currentTimeMillis()
+                    while (System.currentTimeMillis() - started < budget &&
+                        com.codespace.ide.agent.subagents.DelegationState.running()
+                    ) {
+                        kotlinx.coroutines.delay(1_000L)
+                    }
+                    val waited = (System.currentTimeMillis() - started) / 1000L
+                    com.codespace.ide.agent.subagents.DelegationState.render() +
+                        if (com.codespace.ide.agent.subagents.DelegationState.running())
+                            "\n\nStill running after ${waited}s."
+                        else "\n\nAll helpers have finished."
+                }
                 "sleep" -> {
                     val ms = args.optLong("milliseconds", 0L).coerceIn(0L, 300_000L)
                     kotlinx.coroutines.delay(ms)
