@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "follow_up", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -722,6 +722,43 @@ You can use multiple tools in sequence. When done, give a final summary.
                     com.codespace.ide.agent.subagents.DelegationState.render() +
                         if (idle) "\n\nAll helpers have finished."
                         else "\n\nStill running after ${waited}s."
+                }
+                // 2026-12-24: the follow-up as state, so a long wait survives a restart.
+                "follow_up" -> {
+                    val action = args.optString("action", "read").trim().lowercase()
+                    val dir = context.filesDir
+                    val conversationId = com.codespace.ide.agent.MemoryScopeState.activeSessionId
+                    if (action == "clear") {
+                        com.codespace.ide.agent.FollowUpStore.clear(dir, conversationId)
+                        "Follow-up cleared."
+                    } else if (action == "set" || action == "update") {
+                        val existing = com.codespace.ide.agent.FollowUpStore.read(dir, conversationId)
+                        val target = args.optString("target").trim().ifBlank { existing?.target.orEmpty() }
+                        if (target.isBlank()) {
+                            "No follow-up was saved: a target is required."
+                        } else {
+                            val f = com.codespace.ide.agent.FollowUpStore.FollowUp(
+                                target = target,
+                                outcome = args.optString("outcome").trim().ifBlank { existing?.outcome.orEmpty() },
+                                evidence = args.optString("evidence").trim().ifBlank { existing?.evidence.orEmpty() },
+                                stopping = args.optString("stopping").trim().ifBlank { existing?.stopping.orEmpty() },
+                                nextCheckAtMs = args.optLong("nextCheckAtMs", existing?.nextCheckAtMs ?: 0L),
+                                lastKnownState = args.optString("lastKnownState").trim()
+                                    .ifBlank { existing?.lastKnownState.orEmpty() },
+                                active = args.optString("active", "true").trim().lowercase() != "false",
+                            )
+                            if (com.codespace.ide.agent.FollowUpStore.write(dir, conversationId, f)) {
+                                "Follow-up saved. It rides every turn until it is cleared."
+                            } else {
+                                "The follow-up could not be saved."
+                            }
+                        }
+                    } else {
+                        val f = com.codespace.ide.agent.FollowUpStore.read(dir, conversationId)
+                        if (f == null) "No follow-up is set for this conversation."
+                        else "Target: " + f.target + "\nOutcome: " + f.outcome + "\nStopping: " + f.stopping +
+                            "\nLast known state: " + f.lastKnownState + "\nActive: " + f.active
+                    }
                 }
                 // 2026-12-24: an instrument nobody can read is half a row. This is the door.
                 "read_instruments" -> {

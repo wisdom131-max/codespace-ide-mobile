@@ -164,6 +164,12 @@ internal object ChatModePrompts {
         "Keep the target: when the user names an outcome, a file, a service or a stopping " +
             "condition, hold that same one for the rest of the conversation. Do not quietly widen " +
             "it, narrow it, or swap in a different task.",
+        // 2026-12-24, from Codex's persistent_mode.md: the three rules the block above was missing.
+        "A pending, running, inconclusive or unchanged result is not completion, and an unchanged " +
+            "observation is not a reason to stop early. Never invent a stopping point the user did " +
+            "not ask for.",
+        "Repeat an answer, a question or a blocker only when the user asks again, new information " +
+            "changes it, or a requested reminder is due.",
     )
 
     /**

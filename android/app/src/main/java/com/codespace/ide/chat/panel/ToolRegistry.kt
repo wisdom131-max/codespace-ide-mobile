@@ -576,6 +576,20 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "follow_up",
+            displayName = "Waiting on something",
+            description = "Read, set, update or clear the follow-up this conversation is waiting on: " +
+                "its target, the outcome that ends it, the evidence needed, the stopping condition " +
+                "and the next check. It rides every turn until cleared.",
+            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\"}," +
+                "\"target\":{\"type\":\"string\"},\"outcome\":{\"type\":\"string\"}," +
+                "\"evidence\":{\"type\":\"string\"},\"stopping\":{\"type\":\"string\"}," +
+                "\"nextCheckAtMs\":{\"type\":\"number\"}," +
+                "\"lastKnownState\":{\"type\":\"string\"},\"active\":{\"type\":\"string\"}}," +
+                "\"required\":[\"action\"]}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
             name = "read_instruments",
             displayName = "Reading the app's own numbers",
             description = "Read the counters and timings this app records about its own work " +
