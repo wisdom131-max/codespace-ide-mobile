@@ -169,6 +169,15 @@ internal class TurnLifecycle(
         if (current.turnId != turnId) return null
         val completedAt = now()
         open = null
+        // 2026-12-24: Codex's own instrument name, so both sides can be read side by side. Recorded
+        // only when a turn actually ends, so the count is turns, not sends.
+        com.codespace.ide.diagnostics.Otel.counter(
+            "codex.conversation.turn.count",
+            mapOf("outcome" to if (error == null) "completed" else "failed"),
+        )
+        com.codespace.ide.diagnostics.Otel.histogram(
+            "vn.turn.duration_ms", (completedAt - current.startedAtMs).coerceAtLeast(0L).toDouble(),
+        )
         return TurnEvent.Completed(
             turnId = turnId,
             clientTurnId = current.clientTurnId,
@@ -187,6 +196,10 @@ internal class TurnLifecycle(
         if (current.turnId != turnId) return null
         val completedAt = now()
         open = null
+        com.codespace.ide.diagnostics.Otel.counter(
+            "codex.conversation.turn.count",
+            mapOf("outcome" to "aborted", "reason" to reason.name.lowercase()),
+        )
         return TurnEvent.Aborted(
             turnId = turnId,
             clientTurnId = current.clientTurnId,

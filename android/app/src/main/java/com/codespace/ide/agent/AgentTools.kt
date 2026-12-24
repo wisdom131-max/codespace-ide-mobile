@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -722,6 +722,12 @@ You can use multiple tools in sequence. When done, give a final summary.
                     com.codespace.ide.agent.subagents.DelegationState.render() +
                         if (idle) "\n\nAll helpers have finished."
                         else "\n\nStill running after ${waited}s."
+                }
+                // 2026-12-24: an instrument nobody can read is half a row. This is the door.
+                "read_instruments" -> {
+                    val name = args.optString("name").trim()
+                    if (name.isBlank()) com.codespace.ide.diagnostics.Otel.summary()
+                    else com.codespace.ide.diagnostics.Otel.breakdown(name)
                 }
                 // 2026-12-24: the goal tool. Codex keeps a user goal as state; this is where it is
                 // set, read and cleared. A blank objective is refused rather than treated as a clear,

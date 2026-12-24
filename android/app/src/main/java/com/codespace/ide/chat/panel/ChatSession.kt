@@ -1412,6 +1412,14 @@ class ChatSession internal constructor(
             modelFamily = com.codespace.ide.agent.ModelFamilyPrompts.forModel(appContext, sel.modelId),
         )
         val instructionParts = com.codespace.ide.chat.panel.PromptPrefix.split(mode, instruction)
+        // 2026-12-24: Codex's name for how much context rides a turn, measured at the one place the
+        // instruction is actually built. A number here is the difference between "the prompt grew"
+        // and "the prompt grew by 4,000 characters".
+        com.codespace.ide.diagnostics.Otel.histogram(
+            "codex.additional_context.value_bytes",
+            (instruction.length + instructionParts.second.length).toDouble(),
+            mapOf("mode" to mode.name.lowercase()),
+        )
         val cfg = EngineConfig(
             modelId = sel.modelId,
             // U4-d: the mode rides the provider's own system slot (see ChatModePrompts).
@@ -3064,6 +3072,9 @@ class ChatSession internal constructor(
     private fun recordTurnProfile(event: TurnEvent) {
         val ctx = appContext ?: return
         runCatching {
+            // 2026-12-24: the instrument file sink is attached here, where the profile sink already
+            // gets a Context, so the numbers survive a restart without a second app-start hook.
+            com.codespace.ide.diagnostics.Otel.attach(ctx.filesDir)
             TurnProfiles.of(event)?.let { profile ->
                 TurnProfiles.append(java.io.File(ctx.filesDir, TurnProfiles.FILE), profile)
             }

@@ -576,6 +576,14 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "read_instruments",
+            displayName = "Reading the app's own numbers",
+            description = "Read the counters and timings this app records about its own work " +
+                "(turns, approvals, context size). Pass a name to see per-tool or per-mode tallies.",
+            schema = OBJ + ",\"properties\":{\"name\":{\"type\":\"string\"}}}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
             name = "goal",
             displayName = "Working on a goal",
             description = "Read, set or clear the goal this conversation is working towards. " +

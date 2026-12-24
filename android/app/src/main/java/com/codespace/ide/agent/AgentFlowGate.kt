@@ -213,6 +213,10 @@ object AgentFlowGate {
         // 2026-12-06 (item 10): a card is durable state, not a dialog that dies with the process.
         // The record is written when the card is actually published (inside awaitDecision, so an
         // auto-approved call never touches the disk) and removed the moment it settles.
+        // 2026-12-24: Codex's name for "a human was asked", per tool.
+        com.codespace.ide.diagnostics.Otel.counter(
+            "codex.approval.requested", mapOf("tool" to toolName, "forced" to forced.toString()),
+        )
         return try {
             awaitDecision(
                 toolName = toolName,
