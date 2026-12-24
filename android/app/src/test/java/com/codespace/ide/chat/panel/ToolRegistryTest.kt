@@ -111,10 +111,10 @@ class ToolRegistryTest {
         // 2026-12-21 (owner): generate_image, list_available_plugins_to_install and
         // request_plugin_install, so 161.
         // 2026-12-23: 164 - install_skills_from joined the registry (Codex's SKILL.md walk).
-        assertEquals("every registered tool is listed exactly once", 172, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 173, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 172, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 173, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -346,6 +346,8 @@ class ToolRegistryTest {
             "review_changes" to (emptyList<String>() to emptyList<String>()),
             "goal" to (listOf("action") to listOf("objective", "status")),
             "read_instruments" to (emptyList<String>() to listOf("name")),
+            "worktree" to (listOf("action") to listOf("name")),
+            "list_connectors" to (emptyList<String>() to listOf("service")),
             "follow_up" to (listOf("action") to listOf("target", "outcome", "evidence", "stopping", "nextCheckAtMs", "lastKnownState", "active")),
             "wait_for_environment" to (listOf("runtime") to emptyList<String>()),
             "list_mcp_resources" to (emptyList<String>() to emptyList<String>()),

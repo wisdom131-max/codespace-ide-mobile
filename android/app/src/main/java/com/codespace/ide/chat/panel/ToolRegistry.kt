@@ -365,9 +365,10 @@ internal object ToolRegistry {
         ToolSpec(
             name = "list_connectors",
             displayName = "Listing connections",
-            description = "List the external services that are available or already connected. " +
-                "Read-only inventory; it never performs an external call.",
-            schema = OBJ + ",\"properties\":{}}",
+            description = "List the external services that are available or already connected, or " +
+                "pass a service name for its store listing: developer, website, privacy policy and " +
+                "category. Read-only inventory; it never performs an external call.",
+            schema = OBJ + ",\"properties\":{\"service\":{\"type\":\"string\"}}}",
             modes = READ_ALL,
         ),
 
@@ -574,6 +575,16 @@ internal object ToolRegistry {
                 "server lists every configured one. Reading one is a separate tool.",
             schema = OBJ + ",\"properties\":{\"server\":{\"type\":\"string\"}}}",
             modes = READ_ALL,
+        ),
+        ToolSpec(
+            name = "worktree",
+            displayName = "A separate checkout",
+            description = "Create, list or remove a git worktree so parallel work cannot collide: " +
+                "action create/remove needs a name, and the path it returns is the workdir to use " +
+                "for work that must not touch the main tree.",
+            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\"}," +
+                "\"name\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
+            modes = WRITE_MODES,
         ),
         ToolSpec(
             name = "follow_up",

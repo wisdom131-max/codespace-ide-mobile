@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "follow_up", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "follow_up", "worktree", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -722,6 +722,38 @@ You can use multiple tools in sequence. When done, give a final summary.
                     com.codespace.ide.agent.subagents.DelegationState.render() +
                         if (idle) "\n\nAll helpers have finished."
                         else "\n\nStill running after ${waited}s."
+                }
+                // 2026-12-24: Codex isolates parallel work in a git worktree. Ours ran every
+                // delegated task in the one project directory, so two agents writing the same file
+                // was a race the owner saw as "it undid my edit".
+                "worktree" -> {
+                    val action = args.optString("action", "list").trim().lowercase()
+                    val name = args.optString("name").trim()
+                    val root = com.codespace.ide.security.TrustState.activeProjectRoot(context).orEmpty()
+                    if (root.isBlank()) {
+                        "No project is open, so there is no repository to isolate."
+                    } else {
+                        val command = when {
+                            action == "create" && name.isNotBlank() ->
+                                com.codespace.ide.agent.WorktreeIsolation.createCommand(root, name)
+                            action == "remove" && name.isNotBlank() ->
+                                com.codespace.ide.agent.WorktreeIsolation.removeCommand(root, name)
+                            action == "create" || action == "remove" ->
+                                return "A worktree name is required."
+                            else -> com.codespace.ide.agent.WorktreeIsolation.listCommand(root)
+                        }
+                        val out = runCommand(command, root, context)
+                        if (com.codespace.ide.agent.WorktreeIsolation.looksRefused(out)) {
+                            "git refused the worktree command, so nothing changed:\n" + out.trim()
+                        } else if (action == "create") {
+                            "Worktree ready at " + com.codespace.ide.agent.WorktreeIsolation.pathFor(root, name) +
+                                " on branch " + com.codespace.ide.agent.WorktreeIsolation.branchFor(name) +
+                                ". Pass that path as workdir for work that must not touch the main tree.\n" +
+                                out.trim()
+                        } else {
+                            out.trim()
+                        }
+                    }
                 }
                 // 2026-12-24: the follow-up as state, so a long wait survives a restart.
                 "follow_up" -> {
@@ -1328,7 +1360,13 @@ You can use multiple tools in sequence. When done, give a final summary.
                     limit = args.optInt("limit", 20),
                     projectId = activeProjectId(context),
                 )
-                "list_connectors" -> AgentConnectorManager.listConnectors(context)
+                "list_connectors" -> {
+                    // 2026-12-24: a service name returns the store listing (developer, website,
+                    // privacy, category) so the copilot can answer "what am I giving access to".
+                    val service = args.optString("service").trim()
+                    if (service.isBlank()) AgentConnectorManager.listConnectors(context)
+                    else com.codespace.ide.agent.ConnectorListing.render(service)
+                }
                 "connect_service" -> AgentConnectorManager.connectService(args.getString("service"), args.optJSONArray("scopes"), context)
                 "use_connector" -> AgentConnectorManager.useConnector(args.getString("service"), args.getString("method"), args.getString("endpoint"), args.optString("body", "{}"), context)
                 "request_connector" -> AgentConnectorManager.requestConnectorCard(
