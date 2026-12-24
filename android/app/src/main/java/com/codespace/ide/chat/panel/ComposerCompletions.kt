@@ -38,6 +38,18 @@ internal object ComposerCompletions {
         ComposerCompletion("/tools", "List the tools this chat can call", command = "tools"),
         // 2026-12-06: revert the last finished turn. Two steps: the first shows the plan.
         ComposerCompletion("/revert", "Undo the last turn: put its files back and trim the chat", command = "revert"),
+        // 2026-12-24 (the slash door): the capabilities the copilot already owns, now reachable by
+        // name. The menu and the dispatcher read the same table, so what is offered here is exactly
+        // what runs.
+        ComposerCompletion("/help", "List every command", command = "help"),
+        ComposerCompletion("/fork", "Branch this chat into a new conversation", command = "fork"),
+        ComposerCompletion("/replay", "Re-run your last message", command = "replay"),
+        ComposerCompletion("/goal", "Show or set the goal for this chat", command = "goal"),
+        ComposerCompletion("/followup", "Show or clear the tracked follow-up", command = "followup"),
+        ComposerCompletion("/instruments", "Show the turn counters and timings", command = "instruments"),
+        ComposerCompletion("/memory", "Show what memory rides this turn", command = "memory"),
+        ComposerCompletion("/compact", "Show this chat's compaction summary", command = "compact"),
+        ComposerCompletion("/worktree", "List the worktrees cut for this project", command = "worktree"),
     )
 
     internal val participants = listOf(

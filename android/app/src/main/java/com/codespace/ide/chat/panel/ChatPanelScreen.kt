@@ -737,12 +737,19 @@ private fun ChatBody(
                                 .cachedToolNames(ctx),
                         )
                     )
+                    // 2026-12-24: every other menu row is a command the door already runs, so the
+                    // menu cannot offer something the app cannot carry out.
+                    else -> session.handleSlashCommand("/" + id)
                 }
             },
             onOpenModel = { showSelect = true },
             onTools = { showKeys = true },
             onSend = {
-                if (input.isNotBlank()) {
+                // 2026-12-24: a leading /command runs here, through machinery that already exists,
+                // instead of becoming a message to the model.
+                if (input.isNotBlank() && session.handleSlashCommand(input)) {
+                    input = ""
+                } else if (input.isNotBlank()) {
                     // Sending is an explicit request to see the answer, so this re-pins the
                     // view even when the user had scrolled up to read history.
                     follow.recordUserFollow(true)

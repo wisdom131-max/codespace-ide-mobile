@@ -2648,6 +2648,90 @@ class ChatSession internal constructor(
      * puts files back and removes conversation. Nothing is copied or deleted until the user says go,
      * which is the same gate the per-file restore in the timeline uses.
      */
+    /**
+     * 2026-12-24 (older gap: the slash-command door). Runs a leading `/command` through machinery
+     * that already exists and returns true when it was a command, so the caller never sends it to
+     * the model as prose. An unknown command says so instead of becoming a message.
+     */
+    fun handleSlashCommand(text: String): Boolean {
+        SlashCommands.unknown(text)?.let { word ->
+            note("There is no /" + word + " command. Type /help to see the ones that exist.")
+            return true
+        }
+        val parsed = SlashCommands.parse(text) ?: return false
+        when (parsed.id) {
+            "help" -> note(SlashCommands.help())
+            "clear" -> clearConversation()
+            "tools" -> note(
+                ToolCatalogue.describe(
+                    mode = com.codespace.ide.chat.panel.ChatMode.AGENT,
+                    mcpCached = com.codespace.ide.agent.McpClientManager.cachedToolNames(
+                        appContext ?: return true,
+                    ),
+                ),
+            )
+            "revert" -> handleRevertCommand(parsed.argument)
+            "fork" -> com.codespace.ide.agent.ThreadForkBridge.fork?.let { fork ->
+                val upto = parsed.argument.toIntOrNull()
+                scope.launch { note(fork(upto, null)) }
+            } ?: note("Forking is unavailable: no conversation is open.")
+            "replay" -> com.codespace.ide.agent.ThreadForkBridge.replay?.let { replay ->
+                note(replay(parsed.argument.toIntOrNull()))
+            } ?: note("Replay is unavailable: no conversation is open.")
+            "goal" -> {
+                val dir = appContext?.filesDir
+                if (parsed.argument.isBlank()) {
+                    val current = com.codespace.ide.agent.GoalContext.read(dir, conversationId)
+                    note(
+                        if (current == null) "No goal is set for this chat. Use /goal <what you want>."
+                        else com.codespace.ide.agent.GoalContext.render(current.first, current.second),
+                    )
+                } else {
+                    val ok = com.codespace.ide.agent.GoalContext.set(
+                        dir, conversationId, parsed.argument, "active",
+                    )
+                    note(if (ok) "Goal set: " + parsed.argument else "The goal could not be saved.")
+                }
+            }
+            "followup" -> {
+                val dir = appContext?.filesDir
+                if (parsed.argument.equals("clear", true) || parsed.argument.equals("off", true)) {
+                    val ok = com.codespace.ide.agent.FollowUpStore.clear(dir, conversationId)
+                    note(if (ok) "Follow-up cleared." else "There was no follow-up to clear.")
+                } else {
+                    val rendered = com.codespace.ide.agent.FollowUpStore.block(appContext, conversationId)
+                    note(
+                        if (rendered.isBlank()) "This chat is not tracking a follow-up."
+                        else rendered.trim(),
+                    )
+                }
+            }
+            "instruments" -> note(com.codespace.ide.diagnostics.Otel.summary())
+            "memory" -> note(
+                memoryAtSend.ifBlank { "No memory rode the last turn." },
+            )
+            "compact" -> {
+                val dir = appContext?.filesDir
+                val pinned = dir?.let { com.codespace.ide.agent.CompactionStore.load(it, conversationId) }
+                note(
+                    if (pinned == null) {
+                        "This chat has not been compacted yet. Compaction happens on its own when the " +
+                            "conversation outgrows the window."
+                    } else {
+                        "Compaction summary for this chat:\n" + pinned.summary.take(2_000)
+                    },
+                )
+            }
+            "worktree" -> note(
+                "Worktrees are cut inside the project, so this runs git where the project lives.\n" +
+                    com.codespace.ide.agent.WorktreeIsolation.listCommand(
+                        appContext?.let { com.codespace.ide.security.TrustState.activeProjectRoot(it) } ?: ".",
+                    ),
+            )
+        }
+        return true
+    }
+
     fun handleRevertCommand(argument: String = "") {
         when (argument.trim().lowercase()) {
             "go", "yes", "apply" -> { applyPendingRevert(); return }
