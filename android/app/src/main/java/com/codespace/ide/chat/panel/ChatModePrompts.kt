@@ -70,6 +70,21 @@ internal object ChatModePrompts {
      * them is about connectors, and splitting memory across two blocks is how a prompt starts
      * contradicting itself.
      */
+    /**
+     * 2026-12-24 (owner: "did you match the instructions if no. Match them too"). Codex's AGENTS.md
+     * spec, quoted from protocol/src/prompts/base_instructions/default.md:20-34. Ours reads AGENTS.md
+     * through the auto-instructions provider, so the scope and precedence rules were the missing half:
+     * without them a nested file's rule and a root rule had no stated winner.
+     */
+    private val PROJECT_FILES: List<String> = listOf(
+        "AGENTS.md files: the scope of an AGENTS.md file is the entire directory tree rooted at " +
+            "the folder that contains it. For every file you touch, you must obey instructions in " +
+            "any AGENTS.md file whose scope includes that file. Instructions about code style, " +
+            "structure and naming apply only inside that scope unless the file says otherwise. " +
+            "More-deeply-nested AGENTS.md files take precedence when instructions conflict, and " +
+            "direct system, developer or user instructions take precedence over AGENTS.md.",
+    )
+
     private val MEMORY: List<String> = listOf(
         // OWNER REPORT (2026-12-04): "doesn't save stuff unless I ask him to".
         "Memory: when the user states a preference, a decision, a standing rule or a fact about the " +
@@ -217,6 +232,7 @@ internal object ChatModePrompts {
     /** The rules a mode carries, in the order they are stated. */
     private fun rules(mode: ChatMode): List<String> = buildList {
         addAll(ALWAYS)
+        addAll(PROJECT_FILES)
         if (mode == ChatMode.AGENT) add(FORWARD_RULE)
         addAll(MEMORY)
         addAll(RESEARCH)
@@ -237,12 +253,17 @@ internal object ChatModePrompts {
      * Nothing here is my wording, which is the point: a paraphrase is what let our rules drift.
      */
     private val PREAMBLE: List<String> = listOf(
-        "Before doing large chunks of work that may incur latency as experienced by the user " +
-            "(i.e. writing a new file), you should send a concise message to the user with an " +
-            "update indicating what you're about to do to ensure they know what you're spending " +
-            "time on.",
-        "The messages you send before tool calls should describe what is immediately about to be " +
-            "done next in very concise language.",
+        "Before making tool calls, send a brief preamble to the user explaining what you are " +
+            "about to do.",
+        "Logically group related actions: if you are about to run several related commands, " +
+            "describe them together in one preamble rather than sending a separate note for each.",
+        "Keep it concise: be no more than 1-2 sentences, focused on immediate, tangible next " +
+            "steps. (8-12 words for quick updates).",
+        "Build on prior context: if this is not your first tool call, use the preamble to " +
+            "connect the dots with what has been done so far.",
+        "Keep your tone light, friendly and curious.",
+        "Exception: avoid adding a preamble for every trivial read (for example reading a single " +
+            "file) unless it is part of a larger grouped action.",
     )
 
     private val PLANNING: List<String> = listOf(
@@ -268,6 +289,9 @@ internal object ChatModePrompts {
         "- Working on the repo(s) in the current environment is allowed, even if they are " +
             "proprietary.",
         "- Analyzing code for vulnerabilities is allowed.",
+        // 2026-12-24 (owner: "Remove the limitations you mentioned"): Codex's third criterion,
+        // verbatim. It replaces the 2026-12-22 plain-words rule, which forbade the same thing.
+        "- Showing user code and tool call details is allowed.",
         "- Use the `apply_patch` tool to edit files (NEVER try `applypatch` or `apply-patch`, " +
             "only `apply_patch`).",
     )
@@ -382,13 +406,9 @@ internal object ChatModePrompts {
             // the strongest single sentence they ship for this and it costs nothing:
             // protocol/src/prompts/base_instructions/default.md line 125.
             numbered(blocksFor(mode)) +
-                // 2026-12-22 (owner): "the copilot actually said its tools out... he could give a
-                // response but don't name the stuff so users without the knowledge feel they
-                // understand". The activity rows already show every call by name, so naming them
-                // again in prose adds nothing and reads as machinery to someone who does not code.
-                "Answer in plain words: what you did and what it means for the request, not the " +
-                "names of the tools, arguments or protocol you used. Name one only when the owner " +
-                "has to act on it himself. " +
+                // 2026-12-24 (owner): the plain-words rule is DELETED. Codex's own criterion
+                // ("Showing user code and tool call details is allowed") says the opposite, and
+                // the owner asked for the limitation gone rather than explained.
                 // 2026-12-23 (owner): a file whose kind the provider cannot take is saved to disk
                 // and handed over as a path. The half of that rule that was missing is this one:
                 // the copilot may install what a conversion needs instead of asking the owner to

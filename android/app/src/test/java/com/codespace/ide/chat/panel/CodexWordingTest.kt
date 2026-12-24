@@ -112,9 +112,24 @@ class CodexWordingTest {
     }
 
     @Test
+    fun everyModeCarriesCodexAllowedCriteriaAndAgentsPrecedence() {
+        for (mode in ChatMode.values()) {
+            val text = ChatModePrompts.instruction(mode)
+            // The allowed criteria live in Codex's task block, which only Agent carries.
+            assertTrue(mode.name, text.contains("More-deeply-nested AGENTS.md files take precedence"))
+            assertTrue(mode.name, text.contains("direct system, developer or user instructions take precedence over AGENTS.md"))
+        }
+    }
+
+    @Test
+    fun agentCarriesCodexAllowedCriteriaVerbatim() {
+        assertTrue(agent.contains("Showing user code and tool call details is allowed."))
+    }
+
+    @Test
     fun editAndAgentCarryCodexPreambleRuleVerbatim() {
-        val rule = "send a concise message to the user with an update indicating what you're " +
-            "about to do"
+        val rule = "Before making tool calls, send a brief preamble to the user explaining what " +
+            "you are about to do."
         assertTrue("Edit", edit.contains(rule))
         assertTrue("Agent", agent.contains(rule))
     }
