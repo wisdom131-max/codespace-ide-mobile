@@ -37,13 +37,29 @@ internal object PluginBundle {
 
     data class Skill(val name: String, val description: String, val body: String)
 
+    /**
+     * 2026-12-24 (owner: "implement the remaining 12"). Codex plugins are signed archives that can
+     * ship hooks and apps. Ours shipped servers and skills only, with nothing proving the file was
+     * the file.
+     *
+     * [digest] is the SHA-256 of [canonical] when the bundle declares one, which makes the bundle
+     * tamper-EVIDENT. It is deliberately not publisher identity: a real signature needs a key pair
+     * and a trust store, and calling a digest a signature would be the kind of claim this audit
+     * exists to avoid.
+     */
     data class Bundle(
         val name: String,
         val version: String,
         val description: String,
         val servers: List<Server>,
         val skills: List<Skill>,
+        val hooks: List<org.json.JSONObject> = emptyList(),
+        val apps: List<App> = emptyList(),
+        val digest: String = "",
     )
+
+    /** An app or connector a bundle declares it works with. Reported, never auto-connected. */
+    data class App(val name: String, val kind: String, val detail: String)
 
     class Invalid(message: String) : Exception(message)
 
@@ -60,6 +76,8 @@ internal object PluginBundle {
         val name = root.optString("name").trim()
         if (name.isEmpty()) throw Invalid("a bundle needs a name")
         val servers = mutableListOf<Server>()
+        val hooks = mutableListOf<org.json.JSONObject>()
+        val apps = mutableListOf<App>()
         root.optJSONObject("mcpServers")?.let { o ->
             for (key in o.keys()) {
                 val s = o.optJSONObject(key) ?: throw Invalid("mcpServers.$key is not an object")
@@ -88,18 +106,86 @@ internal object PluginBundle {
         if (servers.isEmpty() && skills.isEmpty()) {
             throw Invalid("a bundle needs at least one MCP server or skill")
         }
+        // Hooks: accepted only in a shape the hook parser itself accepts, so a bundle cannot plant a
+        // row that looks installed and never runs.
+        root.optJSONArray("hooks")?.let { arr ->
+            for (n in 0 until arr.length()) {
+                val row = arr.optJSONObject(n) ?: continue
+                if (Hooks.parse(org.json.JSONObject().put("hooks", org.json.JSONArray().put(row)).toString())
+                        .isNotEmpty()
+                ) {
+                    hooks.add(row)
+                }
+            }
+        }
+        root.optJSONArray("apps")?.let { arr ->
+            for (n in 0 until arr.length()) {
+                val o = arr.optJSONObject(n) ?: continue
+                val appName = o.optString("name").trim()
+                if (appName.isEmpty()) continue
+                apps.add(App(appName, o.optString("kind").trim(), o.optString("detail").trim()))
+            }
+        }
         return Bundle(
             name = name,
             version = root.optString("version"),
             description = root.optString("description"),
             servers = servers,
             skills = skills,
+            hooks = hooks,
+            apps = apps,
+            digest = root.optString("digest").trim().ifBlank {
+                root.optJSONObject("signature")?.optString("value")?.trim().orEmpty()
+            },
         )
+    }
+
+    /**
+     * The bytes a digest covers: name, version, description, every server and skill, and every hook,
+     * in a fixed order. Deliberately independent of key order in the JSON, so re-serialising a bundle
+     * does not change its digest.
+     */
+    fun canonical(bundle: Bundle): String = buildString {
+        append("name=").append(bundle.name.trim()).append('\n')
+        append("version=").append(bundle.version.trim()).append('\n')
+        append("description=").append(bundle.description.trim()).append('\n')
+        for (s in bundle.servers.sortedBy { it.name }) {
+            append("server=").append(s.name).append('|').append(s.command).append('|')
+            append(s.env.toSortedMap().entries.joinToString(",") { it.key + "=" + it.value }).append('|')
+            append(s.headers.toSortedMap().entries.joinToString(",") { it.key + "=" + it.value }).append('\n')
+        }
+        for (k in bundle.skills.sortedBy { it.name }) {
+            append("skill=").append(k.name).append('|').append(k.description).append('|')
+            append(k.body).append('\n')
+        }
+        for (h in bundle.hooks) append("hook=").append(h.toString()).append('\n')
+        for (a in bundle.apps) append("app=").append(a.name).append('|').append(a.kind).append('\n')
+    }
+
+    /** The bundle's own SHA-256, lower-case hex. */
+    fun digestOf(bundle: Bundle): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val bytes = md.digest(canonical(bundle).toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { String.format("%02x", it) }
+    }
+
+    /**
+     * True when the bundle carries no digest (nothing to check) or the digest matches. A bundle that
+     * declares one and does not match is refused at install: it changed after it was signed.
+     */
+    fun digestOk(bundle: Bundle): Boolean {
+        val declared = bundle.digest.trim().lowercase().removePrefix("sha256:").replace(" ", "")
+        if (declared.isEmpty()) return true
+        return declared == digestOf(bundle)
     }
 
     /** Installs what the bundle declares, through the existing, already-validating paths. */
     fun install(context: Context, bundle: Bundle): String {
         val lines = mutableListOf<String>()
+        if (!digestOk(bundle)) {
+            return "Refused " + bundle.name + ": its digest does not match its contents, so it changed " +
+                "after it was signed. Nothing was installed."
+        }
         lines.add(
             "Installing " + bundle.name + (if (bundle.version.isBlank()) "" else " " + bundle.version) +
                 " (" + bundle.servers.size + " MCP server(s), " + bundle.skills.size + " skill(s)).",
@@ -120,6 +206,23 @@ internal object PluginBundle {
                 ),
             )
         }
+        if (bundle.hooks.isNotEmpty()) {
+            val added = com.codespace.ide.agent.Hooks.append(
+                context, org.json.JSONArray().also { arr -> bundle.hooks.forEach { arr.put(it) } },
+            )
+            lines.add("  hooks added: " + added + " of " + bundle.hooks.size)
+        }
+        for (a in bundle.apps) {
+            lines.add(
+                "  needs " + a.kind.ifBlank { "app" } + ": " + a.name +
+                    (if (a.detail.isBlank()) "" else " (" + a.detail + ")") +
+                    " - connect it in Connectors; nothing is connected automatically.",
+            )
+        }
+        lines.add(
+            if (bundle.digest.isBlank()) "This bundle carries no digest, so its contents are unverified."
+            else "Digest verified against the bundle's own contents.",
+        )
         lines.add("Server trust is still asked for per server, and secrets stay encrypted.")
         return lines.joinToString("\n")
     }

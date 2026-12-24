@@ -103,6 +103,36 @@ object Hooks {
     fun files(context: Context): List<File> =
         listOfNotNull(file(context).takeIf { it.isFile }, projectFile(context)?.takeIf { it.isFile })
 
+    /**
+     * 2026-12-24 (owner: "implement the remaining 12"). Codex plugins ship hooks; ours could not, so
+     * a bundle had nowhere to put them. Rows are merged into the project's hooks file and parsed
+     * back, so an unusable row is refused here rather than at fire time. Returns how many landed.
+     */
+    fun append(context: Context, rows: org.json.JSONArray): Int {
+        if (rows.length() == 0) return 0
+        val target = projectFile(context) ?: file(context)
+        val existing = runCatching {
+            if (target.isFile) org.json.JSONObject(target.readText()) else org.json.JSONObject()
+        }.getOrDefault(org.json.JSONObject())
+        val hooks = existing.optJSONArray("hooks") ?: org.json.JSONArray()
+        var added = 0
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            // Only a row the parser accepts is written: a bundle cannot plant a hook that looks
+            // installed and never runs.
+            if (parseArray(org.json.JSONArray().put(row)).isEmpty()) continue
+            hooks.put(row)
+            added++
+        }
+        if (added == 0) return 0
+        return runCatching {
+            target.parentFile?.mkdirs()
+            existing.put("hooks", hooks)
+            target.writeText(existing.toString())
+            added
+        }.getOrDefault(0)
+    }
+
     /** Parse the file's text. Unknown events and blank commands are dropped, never guessed at. */
     fun parse(json: String): List<Hook> {
         val arr = runCatching { JSONObject(json).optJSONArray("hooks") }.getOrNull() ?: return emptyList()
