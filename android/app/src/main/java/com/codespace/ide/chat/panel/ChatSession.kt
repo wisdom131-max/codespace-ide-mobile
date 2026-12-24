@@ -282,6 +282,10 @@ class ChatSession internal constructor(
         sinks = listOf(
             { event -> recordTurnEvent(event) },
             { event -> recordTurnProfile(event) },
+            // 2026-12-24: a queued replay starts HERE, when the turn genuinely closes. Polling for
+            // "not streaming" would be the same guess the turn sign used to make; the event is the
+            // fact, and it is already the one thing every turn emits exactly once.
+            { event -> if (event !is TurnEvent.Started) runQueuedReplay() },
         ),
     )
 
@@ -984,6 +988,48 @@ class ChatSession internal constructor(
 
     fun cancelEdit() {
         editing.value = null
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // 2026-12-24 (board row: thread fork and replay).
+    //
+    // A fork copies this conversation's messages up to a point into a NEW conversation and leaves
+    // this one exactly as it is. A replay re-runs a user message here, dropping everything after
+    // it, which is the same rule truncateFrom already enforces: a discarded branch is never sent
+    // to the model again.
+    // ---------------------------------------------------------------------------------------
+
+    /** A replay waiting for the running turn to close. Null when none is queued. */
+    private var queuedReplay: Int? = null
+
+    private fun requestReplay(upto: Int?): String {
+        val rows = ui.value.rows
+        val target = com.codespace.ide.chat.session.ThreadFork.replayTarget(rows.size, upto) { i ->
+            rows[i] is ChatRowModel.User
+        }
+        if (target < 0) return "There is no message to replay in this chat yet."
+        if (ui.value.streaming) {
+            queuedReplay = target
+            return "Replay queued: it runs as soon as this turn ends."
+        }
+        return replayNow(target)
+    }
+
+    private fun replayNow(index: Int): String {
+        val row = ui.value.rows.getOrNull(index) as? ChatRowModel.User
+            ?: return "That message cannot be replayed."
+        // send() consumes editing, truncates from the row and sends the same words again, so a
+        // replay uses the one path an edit-and-resend already proves.
+        editing.value = EditTarget(index, row.text)
+        send(row.text)
+        return "Replayed that message: everything after it was dropped."
+    }
+
+    /** Called by the turn event sink. One queued replay runs, once. */
+    private fun runQueuedReplay() {
+        val target = queuedReplay ?: return
+        queuedReplay = null
+        replayNow(target)
     }
 
     /**
@@ -1691,6 +1737,9 @@ class ChatSession internal constructor(
                 // Code's sampling service does. Registered per send because cfg carries the
                 // provider, base URL, key slot and model that are current RIGHT NOW, and a
                 // sampling request must use those rather than whatever was selected at startup.
+                // 2026-12-24: fork and replay act on the conversation that is open right now.
+                com.codespace.ide.agent.ThreadForkBridge.replay = { upto -> requestReplay(upto) }
+                com.codespace.ide.agent.ThreadForkBridge.activeProjectId = projectId
                 com.codespace.ide.agent.McpSampling.isChatTurn = { ui.value.streaming }
                 com.codespace.ide.agent.McpSampling.currentModel = { selection.value.modelId }
                 com.codespace.ide.agent.McpSampling.complete = { system, user, modelId ->
@@ -4311,6 +4360,58 @@ class ChatSessionManager internal constructor(
                 transcripts = store,
             )
         }
+
+    /**
+     * 2026-12-24 (board row: thread fork and replay). The fork half of the door, registered here
+     * because this is where the session index, the transcript store and the Context actually live.
+     * A fork copies messages into a NEW conversation and never touches the one it came from, so
+     * trying another approach no longer destroys the one you had.
+     */
+    init {
+        com.codespace.ide.agent.ThreadForkBridge.fork = { upto, title ->
+            val store = index
+            val sink = transcripts
+            val ctx = appContext
+            if (store == null || sink == null || ctx == null) {
+                "Forking is unavailable: session storage is not ready."
+            } else {
+                val project = com.codespace.ide.agent.ThreadForkBridge.activeProjectId
+                val current = if (project.isBlank()) "" else activeSessionId(project)
+                if (current.isBlank()) {
+                    "No conversation is open, so there is nothing to fork."
+                } else {
+                    val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        sink.load(project, current)
+                    }
+                    val copy = com.codespace.ide.chat.session.ThreadFork.messagesToCopy(loaded.messages, upto)
+                    if (copy.isEmpty()) {
+                        "This chat has no messages yet, so there is nothing to fork."
+                    } else {
+                        val name = com.codespace.ide.chat.session.ThreadFork.titleFor(title)
+                        when (val created = store.create(project, name)) {
+                            is com.codespace.ide.chat.session.SessionCreate.Failed -> created.reason
+                            is com.codespace.ide.chat.session.SessionCreate.Created -> {
+                                var failure: String? = null
+                                sink.save(project, created.meta.id, copy) { failure = it }
+                                if (failure != null) {
+                                    "The fork was created but its messages could not be saved: " + failure
+                                } else {
+                                    runCatching {
+                                        com.codespace.ide.chat.session.SessionLineage
+                                            .forProject(ctx, project)
+                                            .record(created.meta.id, current, name)
+                                    }
+                                    "Forked " + copy.size + " message(s) into a new chat called \"" +
+                                        name + "\". This chat is unchanged; the fork is in the session list."
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 
     /** Active session id per project, cached: the index is read once per project per process. */
     private val activeIds = HashMap<String, String>()

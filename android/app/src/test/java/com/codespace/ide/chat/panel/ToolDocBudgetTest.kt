@@ -117,7 +117,7 @@ class ToolDocBudgetTest {
         // marketplace tools. The test printed 32,086. The PROMPT budget still passes separately.
         // 2026-12-24: read_instruments and follow_up joined the registry; the cap moves with the
         // registry rather than the tool being cut to fit a number.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 34600)
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 35600)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

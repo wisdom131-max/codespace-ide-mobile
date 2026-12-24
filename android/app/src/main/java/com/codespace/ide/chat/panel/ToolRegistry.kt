@@ -577,6 +577,17 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "fork_thread",
+            displayName = "Branching the chat",
+            description = "Fork this chat at a message into a new conversation, or replay a message " +
+                "in place. A fork copies everything up to that point and leaves this chat alone; a " +
+                "replay re-runs the message and drops what came after it.",
+            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\"}," +
+                "\"upto\":{\"type\":\"number\"},\"title\":{\"type\":\"string\"}}," +
+                "\"required\":[\"action\"]}",
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
             name = "worktree",
             displayName = "A separate checkout",
             description = "Create, list or remove a git worktree so parallel work cannot collide: " +

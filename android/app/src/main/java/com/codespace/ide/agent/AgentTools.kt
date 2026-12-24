@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "follow_up", "worktree", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "follow_up", "worktree", "fork_thread", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -722,6 +722,21 @@ You can use multiple tools in sequence. When done, give a final summary.
                     com.codespace.ide.agent.subagents.DelegationState.render() +
                         if (idle) "\n\nAll helpers have finished."
                         else "\n\nStill running after ${waited}s."
+                }
+                // 2026-12-24: Codex's thread fork and replay. The app could revert and truncate
+                // ONE conversation but never branch it, so trying another approach destroyed the
+                // one you had.
+                "fork_thread" -> {
+                    val upto = if (args.has("upto")) args.optInt("upto", -1).takeIf { it >= 0 } else null
+                    if (args.optString("action", "fork").trim().lowercase() == "replay") {
+                        val replay = com.codespace.ide.agent.ThreadForkBridge.replay
+                            ?: return "Replay is unavailable: no conversation is open."
+                        replay(upto)
+                    } else {
+                        val fork = com.codespace.ide.agent.ThreadForkBridge.fork
+                            ?: return "Forking is unavailable: the session store is not ready."
+                        fork(upto, args.optString("title").trim().ifBlank { null })
+                    }
                 }
                 // 2026-12-24: Codex isolates parallel work in a git worktree. Ours ran every
                 // delegated task in the one project directory, so two agents writing the same file
