@@ -111,10 +111,10 @@ class ToolRegistryTest {
         // 2026-12-21 (owner): generate_image, list_available_plugins_to_install and
         // request_plugin_install, so 161.
         // 2026-12-23: 164 - install_skills_from joined the registry (Codex's SKILL.md walk).
-        assertEquals("every registered tool is listed exactly once", 169, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 170, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 169, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 170, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -162,6 +162,9 @@ class ToolRegistryTest {
             readOnlyWave + setOf(
                 // 2026-12-24: listing a connector's resources is a read, so Ask reaches it.
                 "list_mcp_resources",
+                // 2026-12-24: the goal is local state, like memory: reading, setting and clearing it
+                // executes nothing, so Ask reaches it.
+                "goal",
                 "save_memory", "delete_memory", "set_personality",
                 "save_experience", "recall_experience",
             ),
@@ -339,6 +342,7 @@ class ToolRegistryTest {
             "sleep" to (listOf("milliseconds") to emptyList<String>()),
             "wait_agent" to (emptyList<String>() to emptyList<String>()),
             "review_changes" to (emptyList<String>() to emptyList<String>()),
+            "goal" to (listOf("action") to listOf("objective", "status")),
             "wait_for_environment" to (listOf("runtime") to emptyList<String>()),
             "list_mcp_resources" to (emptyList<String>() to emptyList<String>()),
             // G42: Codex's delegation trio. send_input reads the step and the message; the other

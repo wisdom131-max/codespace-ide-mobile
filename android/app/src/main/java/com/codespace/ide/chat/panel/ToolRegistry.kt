@@ -576,6 +576,16 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "goal",
+            displayName = "Working on a goal",
+            description = "Read, set or clear the goal this conversation is working towards. " +
+                "It is carried into every later turn until cleared.",
+            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\"}," +
+                "\"objective\":{\"type\":\"string\"},\"status\":{\"type\":\"string\"}}," +
+                "\"required\":[\"action\"]}",
+            modes = READ_ALL,
+        ),
+        ToolSpec(
             name = "review_changes",
             displayName = "Reviewing changes",
             description = "Review the working diff against a fixed rubric and report findings with " +

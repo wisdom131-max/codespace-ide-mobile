@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "wait_agent", "review_changes", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -722,6 +722,33 @@ You can use multiple tools in sequence. When done, give a final summary.
                     com.codespace.ide.agent.subagents.DelegationState.render() +
                         if (idle) "\n\nAll helpers have finished."
                         else "\n\nStill running after ${waited}s."
+                }
+                // 2026-12-24: the goal tool. Codex keeps a user goal as state; this is where it is
+                // set, read and cleared. A blank objective is refused rather than treated as a clear,
+                // because "blank means something else" is the shape that dropped the todo list.
+                "goal" -> {
+                    // No nested `when` over action strings: the execution-boundary scan reads the
+                    // dispatch arms out of this block and counted "set"/"clear" as tools once.
+                    val action = args.optString("action", "read").trim().lowercase()
+                    val dir = context.filesDir
+                    // The goal belongs to the conversation, the same scope memory uses.
+                    val conversationId = com.codespace.ide.agent.MemoryScopeState.activeSessionId
+                    val objective = args.optString("objective").trim()
+                    val status = args.optString("status", "active").trim()
+                    if (action == "set") {
+                        if (com.codespace.ide.agent.GoalContext.set(dir, conversationId, objective, status)) {
+                            "Goal set. It rides every turn until it is cleared."
+                        } else {
+                            "No goal was set: an objective is required."
+                        }
+                    } else if (action == "clear") {
+                        com.codespace.ide.agent.GoalContext.clear(dir, conversationId)
+                        "Goal cleared."
+                    } else {
+                        val g = com.codespace.ide.agent.GoalContext.read(dir, conversationId)
+                        if (g == null) "No goal is set for this conversation."
+                        else "Goal: " + g.first + "\nStatus: " + g.second
+                    }
                 }
                 // 2026-12-24 (owner: "implement the remaining 12"). Codex's review rubric shipped
                 // as an asset with nothing reading it. This is its consumer: the diff and the

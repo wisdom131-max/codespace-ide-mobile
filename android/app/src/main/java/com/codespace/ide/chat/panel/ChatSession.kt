@@ -1405,7 +1405,9 @@ class ChatSession internal constructor(
         val instruction = buildInstruction(
             mode, toolPlan.sendTools, wsBlock, offer.names, memoryAtSend,
             nativeToolWire = nativeDeclarations.isNotEmpty(),
-            blocks = taskBlock(),
+            blocks = taskBlock() +
+                // 2026-12-24: the goal, as state that survives a long conversation.
+                com.codespace.ide.agent.GoalContext.block(appContext, conversationId),
             // 2026-12-24: the selected model's family rules, taken from Codex's own files.
             modelFamily = com.codespace.ide.agent.ModelFamilyPrompts.forModel(appContext, sel.modelId),
         )

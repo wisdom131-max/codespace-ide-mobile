@@ -177,13 +177,46 @@ object AgentFlowGate {
         // touching the persisted permission level - it dies with the process.
         val sessionScope = sessionKeyFor(toolName, argumentsJson, argsSummary)
         val sessionAllowed = !forced && isSessionKeyAllowed(sessionScope)
+        // 2026-12-24: the guardian judge, Codex's second-model decision, in front of the card.
+        // Only consulted when a card WOULD be shown, so an auto-approved call is never second-guessed
+        // and the media exemption above still wins. A verdict that cannot be read is ASK.
+        var guardianNote = ""
+        if (forced || !(autoApproved || sessionAllowed)) {
+            val mode = com.codespace.ide.agent.guards.GuardianJudge.mode(context.filesDir)
+            if (mode != com.codespace.ide.agent.guards.GuardianJudge.MODE_OFF) {
+                val decision = com.codespace.ide.agent.guards.GuardianJudge.judge(
+                    context = context,
+                    toolName = toolName,
+                    argsSummary = argsSummary,
+                    modelId = com.codespace.ide.agent.McpSampling.currentModel?.invoke().orEmpty(),
+                    sampler = com.codespace.ide.agent.McpSampling.complete,
+                )
+                if (mode == com.codespace.ide.agent.guards.GuardianJudge.MODE_ENFORCE) {
+                    when (decision.verdict) {
+                        com.codespace.ide.agent.guards.GuardianJudge.Verdict.ALLOW ->
+                            return ApprovalVerdict.APPROVED
+                        com.codespace.ide.agent.guards.GuardianJudge.Verdict.DENY -> {
+                            com.codespace.ide.agent.guards.ViolationLedger.record(
+                                toolName, "guardian-deny", decision.reason,
+                            )
+                            return ApprovalVerdict.REJECTED
+                        }
+                        else -> {}
+                    }
+                } else if (decision.reason.isNotBlank()) {
+                    guardianNote = decision.reason
+                }
+            }
+        }
+        val cardSummary = if (guardianNote.isBlank()) argsSummary
+            else argsSummary + "\nGuardian: " + guardianNote
         // 2026-12-06 (item 10): a card is durable state, not a dialog that dies with the process.
         // The record is written when the card is actually published (inside awaitDecision, so an
         // auto-approved call never touches the disk) and removed the moment it settles.
         return try {
             awaitDecision(
                 toolName = toolName,
-                argsSummary = argsSummary,
+                argsSummary = cardSummary,
                 autoApproved = autoApproved,
                 sessionAllowed = sessionAllowed,
                 onTrust = onTrust,
