@@ -1081,6 +1081,11 @@ class ChatSession internal constructor(
             return
         }
         inFlightKey = sendKey
+        // 2026-12-24: one utterance routed while a voice session is open. The opening rules ride the
+        // first one only, which is why this is counted rather than passed in.
+        if (com.codespace.ide.agent.realtime.RealtimePrompts.active) {
+            com.codespace.ide.agent.realtime.RealtimePrompts.noteUtterance()
+        }
         // PROJECT EIGHT 8.58 (catalog 32 wiring): a task that died at step 9 resumes at step 9.
         // TaskCheckpoint could always serialise a position; there was nowhere to put it. The
         // store is that place. A checkpoint that cannot be read is REPORTED, never silently
@@ -1454,7 +1459,10 @@ class ChatSession internal constructor(
             blocks = taskBlock() +
                 // 2026-12-24: the goal, as state that survives a long conversation.
                 com.codespace.ide.agent.GoalContext.block(appContext, conversationId) +
-                com.codespace.ide.agent.FollowUpStore.block(appContext, conversationId),
+                com.codespace.ide.agent.FollowUpStore.block(appContext, conversationId) +
+                // 2026-12-24: Codex's realtime rules, live only while a voice session is open, so a
+                // typed turn is byte-identical to before.
+                com.codespace.ide.agent.realtime.RealtimePrompts.block(appContext),
             // 2026-12-24: the selected model's family rules, taken from Codex's own files.
             modelFamily = com.codespace.ide.agent.ModelFamilyPrompts.forModel(appContext, sel.modelId),
         )

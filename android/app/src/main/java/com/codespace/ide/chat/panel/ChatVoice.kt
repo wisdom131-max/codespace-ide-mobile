@@ -71,6 +71,13 @@ internal fun rememberVoiceLoop(
     val state = remember { mutableStateOf(VoiceLoopState.IDLE) }
     val level = remember { mutableStateOf(0f) }
     val partial = remember { mutableStateOf("") }
+
+    // 2026-12-24 (board row: realtime prompt consumer): the loop's state IS the fact that a voice
+    // session is open, so it is published here and read by the instruction builder. Nothing else
+    // decides it, and IDLE closes the session.
+    androidx.compose.runtime.LaunchedEffect(state.value) {
+        com.codespace.ide.agent.realtime.RealtimePrompts.setActive(state.value != VoiceLoopState.IDLE)
+    }
     val detector = remember { BargeInDetector() }
     val floor = remember { AmbientFloor() }
     val micRef = remember { arrayOfNulls<VoiceRecognizer>(1) }
