@@ -84,6 +84,10 @@ object AppOutputLog {
 
     fun log(message: String, channel: String = "info") {
         if (!admit()) return
+        // 2026-12-25 (Part 24 exposure audit): this was the ONE log with no redaction, so a provider
+        // error or a command that echoed a token sat in the Output tab and in every saved log. The
+        // shapes are the ones CopilotDiag already strips, applied here rather than a second list.
+        val safe = com.codespace.ide.agent.CopilotDiag.redact(message)
         val ts = timeFmt.format(Date())
         // BATCH10-P00: PROTECTED build/lifecycle history — the startup build stamp
         // and every [LSP-LIFECYCLE] line are ALSO kept here, and clear() NEVER
@@ -92,10 +96,10 @@ object AppOutputLog {
         // owner's later saved logs lost the build identity and the lifecycle
         // history. The protected buffer keeps the last 200 of them, and clear()
         // re-prints the build stamp so every saved log still names its build.
-        if (isProtectedMessage(message)) {
-            addProtected("[$ts] [$channel]  $message")
+        if (isProtectedMessage(safe)) {
+            addProtected("[$ts] [$channel]  $safe")
         }
-        addEntry("[$ts] [$channel]  $message")
+        addEntry("[$ts] [$channel]  $safe")
     }
 
     /** BATCH10-P00: messages that survive Output "Clear" (kept in [protectedLines]). */

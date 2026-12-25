@@ -1452,7 +1452,9 @@ class McpServerSession(
         if (line.isBlank()) return
         AppOutputLog.log("[$name] $prefix$line", "mcp")
         synchronized(lastOutput) {
-            lastOutput.add(prefix + line)
+            // 2026-12-25 (Part 24): this buffer is handed to the MODEL, so it must be as clean as
+            // the Output tab; a server that prints a token in its stderr was passing it on.
+            lastOutput.add(com.codespace.ide.agent.CopilotDiag.redact(prefix + line))
             while (lastOutput.size > maxOutputLines) lastOutput.removeAt(0)
         }
     }

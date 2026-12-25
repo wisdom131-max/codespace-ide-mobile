@@ -119,7 +119,8 @@ internal object TurnProfiles {
         append(',')
         appendField("outcome", profile.outcome)
         append(',')
-        appendField("error", profile.error)
+        // 2026-12-25 (Part 24): a provider's error body can echo the request, key included.
+        appendField("error", profile.error?.let { com.codespace.ide.agent.CopilotDiag.redact(it) })
         append('}')
     }
 
