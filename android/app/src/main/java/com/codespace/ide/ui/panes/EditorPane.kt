@@ -2513,15 +2513,46 @@ fun EditorPane(
                 }
                 }
             }
-            LspManager.addDiagnosticsHandler(snap.language, bugbHandlerRef!!)
+                // CRASH FIX 2026-12-25 (bugreport 07-42-03, NPE at EditorPane.kt:2516).
+                // This call used to sit OUTSIDE the `uri != null` branch and dereference
+                // bugbHandlerRef with !!, but the handler is only assigned inside that branch.
+                // A document the language server cannot address - workspaceGuestPath returns null
+                // for a path outside the mapped workspace, which is exactly what a file the copilot
+                // just created elsewhere gives - left the ref null and the !! threw a
+                // NullPointerException inside a DisposableEffect. Because the editor restores the
+                // last open tab, that turned into a crash on every launch, not one bad tap.
+                // Codex's shape: a document the server cannot address is SKIPPED and logged; a
+                // language-server feature is never allowed to take the app down.
+                val handler = bugbHandlerRef
+                if (handler != null) {
+                    runCatching { LspManager.addDiagnosticsHandler(snap.language, handler) }
+                        .onFailure {
+                            registered = false
+                            AppOutputLog.log(
+                                "[SQUIGGLE-DIAG] handler registration FAILED for " + snap.path +
+                                    " (" + (it.message ?: it::class.java.simpleName) + "); continuing without squiggles",
+                                "lsp",
+                            )
+                        }
+                } else {
+                    AppOutputLog.log(
+                        "[SQUIGGLE-DIAG] SKIPPED: the language server cannot address " + snap.path +
+                            " (no guest path for it), so this document opens without squiggles",
+                        "lsp",
+                    )
+                }
             }
             onDispose {
                 // ZERO-TAB-LSP-FIX: without this unregister, the handler outlived its
                 // tab and every server publish kept logging FIRED/DROPPED with NO editor
                 // open at all — background LSP noise that never stops.
-                if (registered && snapLang != null && bugbHandlerRef != null) {
+                // CRASH FIX 2026-12-25: same class of fault as the registration above. The null
+                // check is on a captured var, so the ! is replaced by a read of the same value the
+                // check saw: a tab that closes while the handler is being replaced cannot throw.
+                val handler = bugbHandlerRef
+                if (registered && snapLang != null && handler != null) {
                     AppOutputLog.log("[SQUIGGLE-DIAG] handler UNREGISTERED for " + snapLang.displayName + " (tab closed/switched)", "lsp")
-                    LspManager.removeDiagnosticsHandler(snapLang, bugbHandlerRef!!)
+                    runCatching { LspManager.removeDiagnosticsHandler(snapLang, handler) }
                 }
             }
         }
