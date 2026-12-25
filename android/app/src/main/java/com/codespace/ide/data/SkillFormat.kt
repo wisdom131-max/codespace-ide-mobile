@@ -18,6 +18,8 @@ object SkillFormat {
         val description: String,
         val body: String,
         val enabled: Boolean = true,
+        /** 2026-12-24: servers this skill needs, from `servers`/`mcp` in its file. Empty = none. */
+        val servers: List<String> = emptyList(),
     )
 
     /** JSON that round-trips. `enabled` is written explicitly so an older file gains it on next save. */
@@ -45,6 +47,9 @@ object SkillFormat {
             description = o.optString("description", ""),
             body = o.optString("body", ""),
             enabled = o.optBoolean("enabled", true),
+            servers = o.optJSONArray("servers")?.let { arr ->
+                (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { n -> n.isNotEmpty() } }
+            } ?: emptyList(),
         )
     }.getOrNull()
 

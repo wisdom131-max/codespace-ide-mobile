@@ -30,6 +30,8 @@ object SkillStore {
         val body: String,
         /** PHASE 6a: a disabled skill keeps its file and text but is not offered to the model. */
         val enabled: Boolean = true,
+        /** Servers the skill declares it needs. Empty means it needs none. */
+        val servers: List<String> = emptyList(),
     )
 
     sealed class ListResult {
@@ -122,6 +124,7 @@ object SkillStore {
             description = r.description,
             body = r.body,
             enabled = r.enabled,
+            servers = r.servers,
         )
     }
 

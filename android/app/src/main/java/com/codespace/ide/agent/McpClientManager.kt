@@ -221,6 +221,10 @@ object McpClientManager {
         }
     }
 
+    /** 2026-12-24: the configured server names, for anything that must know what exists. */
+    fun configuredServerNames(context: Context): List<String> =
+        runCatching { loadConfig(context).map { it.name } }.getOrDefault(emptyList())
+
     fun loadConfig(context: Context): MutableList<McpServerConfig> {
         val parsed = readConfig(context)
         refreshToolOverrides(parsed)
@@ -1283,7 +1287,42 @@ object McpClientManager {
     // ── Tool dispatch (bridged from AgentTools.executeTool) ─────────────────
 
     suspend fun callTool(fullName: String, args: JSONObject, context: Context): String {
+        // 2026-12-24 (older gap: per-call MCP telemetry). Codex instruments every tool call; ours had
+        // none, so "which server is slow" was unanswerable. Named per server and tool, and the
+        // duration is measured here rather than inferred from a turn.
+        val startedAt = System.currentTimeMillis()
+        try {
+            return callToolInner(fullName, args, context)
+        } finally {
+            val ms = (System.currentTimeMillis() - startedAt).toDouble()
+            val server = fullName.removePrefix("mcp_").substringBefore('_').ifBlank { "unknown" }
+            com.codespace.ide.diagnostics.Otel.counter(
+                "codex.mcp_tool.call", mapOf("server" to server),
+            )
+            com.codespace.ide.diagnostics.Otel.histogram(
+                "codex.mcp_tool.call.duration_ms", ms, mapOf("server" to server),
+            )
+        }
+    }
+
+    /**
+     * 2026-12-24 (older gap: conversation history for MCP tools). Codex passes thread context to a
+     * server that asks for it. A tool declares the need in its own schema by naming a `context`
+     * string property; only then is the excerpt added, so no server receives conversation it did
+     * not ask for.
+     */
+    private fun withConversationContext(fullName: String, args: JSONObject): JSONObject {
+        val tool = toolsCache[fullName] ?: return args
+        val props = tool.inputSchema.optJSONObject("properties") ?: return args
+        if (!props.has("context")) return args
+        if (args.has("context") && args.optString("context").isNotBlank()) return args
+        val excerpt = McpContextBridge.excerpt?.invoke()?.takeIf { it.isNotBlank() } ?: return args
+        return JSONObject(args.toString()).put("context", excerpt)
+    }
+
+    private suspend fun callToolInner(fullName: String, args: JSONObject, context: Context): String {
         return withContext(Dispatchers.IO) {
+            val outgoing = withConversationContext(fullName, args)
             val cfgs = loadConfig(context)
             // LIFECYCLE: the server is taken from the cache entry that OWNS this tool, and only
             // falls back to a longest-name match. Prefix-first-match routes incorrectly as soon as
@@ -1344,7 +1383,7 @@ object McpClientManager {
                         }
                     } catch (_: Exception) { /* docs cache optional for calling */ }
                 }
-                val params = JSONObject().put("name", tool).put("arguments", args)
+                val params = JSONObject().put("name", tool).put("arguments", outgoing)
                 val resp = s.request("tools/call", params, toolTimeoutMs(cfg))
                 val result = resp.optJSONObject("result")
                     ?: return@withContext "MCP error: unexpected response shape"

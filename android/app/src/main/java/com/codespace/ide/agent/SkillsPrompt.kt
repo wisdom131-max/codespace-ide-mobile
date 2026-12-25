@@ -30,13 +30,22 @@ internal object SkillsPrompt {
     private const val MAX_CHARS = 4_000
 
     fun block(context: Context, projectRoot: String?): String {
-        val listed = when (val r = SkillStore.list(context, projectRoot)) {
-            is SkillStore.ListResult.Ok -> r.skills.filter { it.enabled }
+        val all = when (val r = SkillStore.list(context, projectRoot)) {
+            is SkillStore.ListResult.Ok -> r.skills
             is SkillStore.ListResult.Unreadable -> return ""
         }
-        if (listed.isEmpty()) return ""
+        // 2026-12-24 (older gap: skill-to-server dependencies). A skill that declares servers it
+        // needs is offered only when those servers are configured, so the model is never told to use
+        // a skill whose tools cannot run. The count of withheld skills is stated, not silent.
+        val configured = runCatching {
+            com.codespace.ide.agent.McpClientManager.configuredServerNames(context).toSet()
+        }.getOrDefault(emptySet())
+        val listed = all.filter { it.enabled }
+        val usable = listed.filter { s -> s.servers.all { it in configured } }
+        val withheld = listed.size - usable.size
+        if (usable.isEmpty()) return ""
         val rows = StringBuilder()
-        for (s in listed) {
+        for (s in usable) {
             val withDescription = "- " + s.name + ": " + s.description.replace('\n', ' ').trim()
             val nameOnly = "- " + s.name
             val line = if (rows.length + withDescription.length + 1 <= MAX_CHARS) withDescription
@@ -45,6 +54,10 @@ internal object SkillsPrompt {
             rows.append(line)
         }
         if (rows.isEmpty()) return ""
+        if (withheld > 0) {
+            rows.append("\n(").append(withheld).append(" skill(s) not offered: they name an MCP ")
+                .append("server that is not configured.)")
+        }
         return "\n\n## SKILLS\n" +
             "A skill is a set of instructions stored in a SKILL.md file. Below is the list of " +
             "skills available in this session. Each entry is name: description.\n" +

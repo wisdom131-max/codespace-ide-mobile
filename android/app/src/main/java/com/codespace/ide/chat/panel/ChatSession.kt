@@ -1747,6 +1747,19 @@ class ChatSession internal constructor(
                 // sampling request must use those rather than whatever was selected at startup.
                 // 2026-12-24: fork and replay act on the conversation that is open right now.
                 com.codespace.ide.agent.ThreadForkBridge.replay = { upto -> requestReplay(upto) }
+                // 2026-12-24: an MCP server that declares a `context` property gets the recent
+                // conversation. Built from the visible rows, so it is what the owner can see.
+                com.codespace.ide.agent.McpContextBridge.excerpt = {
+                    val recent = ui.value.rows.takeLast(8).mapNotNull { row ->
+                        when (row) {
+                            is ChatRowModel.User -> "user: " + row.text
+                            is ChatRowModel.AssistantStream ->
+                                if (row.text.isBlank()) null else "assistant: " + row.text
+                            else -> null
+                        }
+                    }.joinToString("\n")
+                    recent.takeLast(4_000).ifBlank { null }
+                }
                 com.codespace.ide.agent.ThreadForkBridge.activeProjectId = projectId
                 com.codespace.ide.agent.McpSampling.isChatTurn = { ui.value.streaming }
                 com.codespace.ide.agent.McpSampling.currentModel = { selection.value.modelId }
