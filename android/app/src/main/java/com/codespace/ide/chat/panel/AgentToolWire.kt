@@ -523,7 +523,14 @@ internal object AgentToolWire {
             }
             // I4: the plan the model wrote this turn is not finished, so neither is the task. The
             // reason names the steps, because "you are not done" without them is just a delay.
-            if (declaredDone && unsupportedDoneSteps.isNotEmpty()) {
+            // 2026-12-25 (owner: "exactly Codex's shape"): this gate used to need the model to SAY
+            // it was done before the evidence was checked. Codex never reads a word to decide a turn
+            // ended, and a model that stops without the word leaves the same failed step behind, so
+            // the evidence is checked on every turn end. Narrow by construction: it fires only for a
+            // step the model itself marked done whose own tool result failed or was cut off.
+            // Ask answers questions and never runs the plan, so a board left over from earlier work
+            // must not turn a read-and-answer into a continuation (same exemption as the stop gate).
+            if (mode != ChatMode.ASK && unsupportedDoneSteps.isNotEmpty()) {
                 return ToolDecision.Incomplete(
                     visible,
                     com.codespace.ide.agent.PlanEvidence.refusal(

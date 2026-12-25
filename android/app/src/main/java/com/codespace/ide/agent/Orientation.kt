@@ -24,6 +24,9 @@ object RequestAnchor {
     private const val MAX = 400
 
     @Volatile private var ask: String = ""
+
+    /** The owner's last message when it carried no new request (a greeting, a ping). */
+    @Volatile private var lastLine: String = ""
     private val actions = LinkedHashSet<String>()
 
     /**
@@ -43,6 +46,30 @@ object RequestAnchor {
     fun isContinuation(text: String): Boolean =
         continuations.contains(text.trim().lowercase().trimEnd('.', '!', ','))
 
+    /**
+     * OWNER REPORT (2026-12-25): "I ask him a question, he gets stuck, I send hey, and he only
+     * remembers the hey and the task_complete, not the stuff before it."
+     *
+     * That is this file: "hey" is not a confirmation, so it REPLACED the ask, and the block below
+     * then told the model that a name from earlier was not the ask. A ping carries no request, so it
+     * must continue what was being worked on instead of wiping it. Codex has no equivalent failure
+     * because it never pins a sentence over its thread; this is the same idea kept inside the pin.
+     */
+    private val noAsk = Regex(
+        "^(" + listOf(
+            "hey", "hi", "hello", "hiya", "yo", "sup", "morning", "afternoon", "evening",
+            "good morning", "good afternoon", "good evening", "good day",
+            "you there", "u there", "still there", "are you there", "anyone", "anyone there",
+            "hey there", "hi there", "hello there", "you ok", "u ok", "are you ok",
+        ).joinToString("|") + ")( there| here)?$",
+    )
+
+    /** True for a greeting or ping: it continues the ask and asks for nothing new. */
+    fun carriesNoAsk(text: String): Boolean {
+        val clean = text.trim().lowercase().trim(' ', '?', '!', '.', ',', '\u2026')
+        return clean.isEmpty() || noAsk.matches(clean)
+    }
+
     /** Called once per send with the owner's own words. A repeat of the same ask does not reset. */
     @Synchronized
     fun anchor(request: String) {
@@ -51,7 +78,13 @@ object RequestAnchor {
         // A confirmation keeps BOTH the ask and the actions already taken, because "yes" means
         // "continue what you were doing", not "start again with one word".
         if (isContinuation(clean) && ask.isNotBlank()) return
+        // A ping is not a new ask either: remember that it happened and keep the work in front.
+        if (carriesNoAsk(clean) && ask.isNotBlank()) {
+            lastLine = clean
+            return
+        }
         ask = if (clean.length > MAX) clean.take(MAX).trimEnd() + "..." else clean
+        lastLine = ""
         actions.clear()
     }
 
@@ -81,6 +114,7 @@ object RequestAnchor {
     @Synchronized
     fun clear() {
         ask = ""
+        lastLine = ""
         actions.clear()
     }
 
@@ -112,9 +146,22 @@ object RequestAnchor {
         val askNow = ask
         if (askNow.isBlank()) return ""
         val sb = StringBuilder()
-        sb.append("\n\nTHE ASK, PINNED (this is what is being worked on; a name from earlier in the ")
-        sb.append("transcript is not the ask):\n")
+        sb.append("\n\nTHE ASK, PINNED (what is being worked on right now):\n")
         sb.append('"').append(askNow).append('"').append('\n')
+        // OWNER REPORT (2026-12-25): the old wording said "a name from earlier in the transcript is
+        // not the ask", which told the model to ignore its own history. The transcript IS the record
+        // of the work - that is Codex's whole shape - so the only thing that wins over it is the
+        // owner naming something different, which the next line says without dismissing the rest.
+        sb.append("The transcript above is the record of this work. If the owner's latest message ")
+        sb.append("names something different, that message wins; otherwise keep going on the ask.\n")
+        val ping = lastLine
+        if (ping.isNotBlank()) {
+            sb.append("The owner's latest message was \"").append(ping)
+            sb.append("\", which asks for nothing new: it continues the ask above. A turn that ")
+            sb.append("ended before the work was finished is not a finished task, so do not treat ")
+            sb.append("the last thing you did as the outcome - say where the work actually stands ")
+            sb.append("and continue from the first unfinished step.\n")
+        }
         val done = doneSoFar()
         if (done.isNotEmpty()) {
             sb.append("Already done this turn: ").append(done.joinToString("; ")).append('\n')
