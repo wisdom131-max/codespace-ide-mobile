@@ -1646,6 +1646,7 @@ class ChatSession internal constructor(
             // loop, and the previous turn's ceiling must not refuse this one's first step.
             emptyReplyRetries = 0
             incompleteDeclarations = 0
+            silentStopsWithoutProgress = 0
             wrapUpSpent = false
             lastToolFailed = false
             TurnCallLedger.reset()
@@ -1831,10 +1832,23 @@ class ChatSession internal constructor(
                 }
                 // PROJECT SEVEN 7.4 (with PROJECT SIX 6.1): if the request had to leave turns behind, or
                 // could not fit, say so once. Silent history loss is the thing this line exists to stop.
+                // 2026-12-25 (owner: "I want that context window grey message to show up in the logs
+                // not the chat panel because it looks so ugly"). The fact is not lost and not
+                // softened: it goes to the diagnostics log and the Output tab, once per distinct
+                // explanation, exactly as before - it just stops being a grey line in the
+                // conversation. Nothing is trimmed silently, and the reader can still see WHY.
                 engine.lastContextDecision?.notice?.let { note ->
                     if (note != lastContextNotice) {
                         lastContextNotice = note
-                        appendRow(ChatRowModel.InfoNote(note))
+                        runCatching {
+                            com.codespace.ide.agent.CopilotDiag.record(
+                                com.codespace.ide.agent.CopilotDiag.Kind.RETRIEVAL,
+                                "context-trimmed",
+                                true,
+                                note,
+                            )
+                        }
+                        com.codespace.ide.diagnostics.AppOutputLog.log(note, "context")
                     }
                 }
             } catch (_: CancellationException) {
@@ -2420,6 +2434,21 @@ class ChatSession internal constructor(
     // Cline sdk/packages/agents/src/agent-runtime.ts:2410. See AgentToolWire's decision docs.
     private var emptyReplyRetries = 0
     private var incompleteDeclarations = 0
+
+    /**
+     * 2026-12-25 (owner: "the copilot always stops at the second step ie. After checkpoint, then
+     * web search, then Stop. So it can't continue").
+     *
+     * The silent-stop continuation was capped at ONCE per turn, so the second silence ended the
+     * turn no matter how much work was left: checkpoint, web search, then the model paused, got its
+     * one nudge, paused again, and the turn closed with the plan unfinished. That is a limit of
+     * ours; Codex has no such budget and keeps going until the task is complete.
+     *
+     * So the cap is replaced by a PROGRESS rule: a tool round resets this, and only a run of
+     * silences with nothing produced between them ends the turn. A copilot that keeps doing work
+     * keeps going; one that keeps saying nothing is closed honestly instead of being looped.
+     */
+    private var silentStopsWithoutProgress = 0
 
     private var wrapUpSpent = false
     /** True when the last tool dispatched this turn did not actually work. */
@@ -3585,6 +3614,8 @@ class ChatSession internal constructor(
                         ChatRowModel.InfoNote(decision.reason, ChatRowModel.NoticeKind.WORK_STEP),
                     )
                     is ToolDecision.Run -> {
+                        // 2026-12-25: a tool round IS progress, so the silent-stop run starts over.
+                        silentStopsWithoutProgress = 0
                         val pollOnlyBatch = decision.calls.isNotEmpty() &&
                             decision.calls.all { AgentToolWire.isPollTool(it.name) }
                         if (pollOnlyBatch) pollRoundsInTurn++ else pollRoundsInTurn = 0
@@ -3652,8 +3683,20 @@ class ChatSession internal constructor(
                         // declaration is: a model that still says done after being told what failed
                         // has been heard, and looping it would be the worse failure.
                         appendRow(ChatRowModel.InfoNote(decision.reason, ChatRowModel.NoticeKind.WORK_STEP))
-                        if (incompleteDeclarations < 1) {
-                            incompleteDeclarations++
+                        // 2026-12-25: two rules, because they are two different silences.
+                        // A DECLARED completion over a failed step is heard once, then accepted.
+                        // A silent stop is not a declaration at all: it continues for as long as
+                        // the turn is making progress, and ends only after a run of silences with
+                        // nothing produced in between. Codex simply keeps going here; this is the
+                        // same outcome without an unbounded loop.
+                        val allowed = if (decision.silentStop) {
+                            silentStopsWithoutProgress < SILENT_STOP_RUN
+                        } else {
+                            incompleteDeclarations < 1
+                        }
+                        if (allowed) {
+                            if (decision.silentStop) silentStopsWithoutProgress++
+                            else incompleteDeclarations++
                             // I4: the nudge carries the model's own open steps, so the second
                             // attempt knows exactly what "done" was missing.
                             val open = com.codespace.ide.agent.PlanContext.openSteps(appContext, conversationId)
@@ -3674,6 +3717,20 @@ class ChatSession internal constructor(
                                 confirmOverBudget, gen, internal = true,
                             )
                         } else {
+                            // It stopped again and again with nothing produced in between. Say so
+                            // plainly, with the steps still open, instead of a turn that just ends.
+                            val open = com.codespace.ide.agent.PlanContext.openSteps(appContext, conversationId)
+                            appendRow(ChatRowModel.InfoNote(
+                                if (open.isEmpty()) {
+                                    "The copilot stopped without finishing and had nothing left to " +
+                                        "do in this turn. Send a message to carry on."
+                                } else {
+                                    "The copilot stopped without finishing. Still open: " +
+                                        open.joinToString("; ") + ". Send a message to carry on " +
+                                        "from here."
+                                },
+                                ChatRowModel.NoticeKind.WORK_STEP,
+                            ))
                             if (decision.visibleText.isNotBlank()) {
                                 ChatHandoff.deliverAnswer(decision.visibleText)
                             }
@@ -4410,6 +4467,32 @@ class ChatSession internal constructor(
                     ),
                 )
                 endStream(gen)
+            } finally {
+                // 2026-12-25 (owner: "the streaming button still doesn't stop when the work stops").
+                // This coroutine is the TURN's work, and it had no finally. The turn was closed only
+                // on a terminal decision, so a wrap-up that was refused, an empty-retry budget that
+                // ran out, a silent stop with no continuation allowed, or any early return inside
+                // the loop left it open and the square button blinking over a finished turn.
+                //
+                // Codex closes where the work ends (set_task_running(false) on TurnComplete), so
+                // this closes here - once, and only when nothing can still produce output inside
+                // the same turn: no continuation launched, no request running.
+                if (TurnClose.owed(
+                        turnOpen = turnOpen,
+                        continuationInFlight = continuationInFlight,
+                        attemptActive = sendJob?.isActive == true ||
+                            attempts.current()?.isFinalized() == false,
+                    )
+                ) {
+                    turnLifecycle.currentTurnId?.let { openTurn ->
+                        turnLifecycle.complete(
+                            turnId = openTurn,
+                            lastAgentMessage = null,
+                            timeToFirstTokenMs = ui.value.firstDeltaMs.takeIf { it > 0L },
+                        )?.let { event -> publishTurn(event) }
+                    }
+                }
+                syncStreamingFromAttempts()
             }
         }
     }
@@ -4879,6 +4962,12 @@ private const val EMPTY_REPLY_NUDGE: String =
         "tool. If you cannot continue, say plainly what is blocking you."
 
 /** G32: what the model is told when it stopped instead of finishing, with no plan to name. */
+/**
+ * 2026-12-25: how many consecutive silent stops with NO tool round between them are nudged before
+ * the turn ends honestly. Progress resets the run, so this bounds a stall, not a long job.
+ */
+private const val SILENT_STOP_RUN = 3
+
 private const val SILENT_STOP_NUDGE: String =
     "Your last reply stopped without finishing the work. Continue from where you stopped and " +
         "finish the request, or say in one line which step is blocked and why. Do not stop again " +

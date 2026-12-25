@@ -270,3 +270,35 @@ class AgentToolWireTest {
         assertTrue("an echo is not a declaration", d is ToolDecision.Answer)
     }
 }
+
+/**
+ * 2026-12-25 (owner, screenshot): the answer ended with a bare "task_complete" printed in it, and
+ * the turn never got its done. The marker is the same statement with or without brackets.
+ */
+class BareDoneMarkerTest {
+
+    @Test
+    fun aTrailingBareMarkerIsTheDeclarationAndIsStripped() {
+        val d = AgentToolWire.decide(ChatMode.AGENT, "The rea MCP is running.\ntask_complete", 1)
+        assertTrue(d is ToolDecision.Incomplete || d is ToolDecision.Answer)
+        val visible = (d as? ToolDecision.Answer)?.text ?: (d as ToolDecision.Incomplete).visibleText
+        assertFalse(visible.contains("task_complete"))
+        assertTrue(visible.contains("rea MCP is running"))
+    }
+
+    @Test
+    fun aMarkerMidSentenceIsStillProse() {
+        val d = AgentToolWire.decide(
+            ChatMode.AGENT,
+            "I write task_complete when the work is finished, and nothing else.",
+            1,
+        )
+        assertTrue("prose must not be eaten", (d as ToolDecision.Answer).text.contains("task_complete"))
+    }
+
+    @Test
+    fun aBareMarkerInsideCodeIsAnExample() {
+        val d = AgentToolWire.decide(ChatMode.AGENT, "Call it like this: `task_complete`", 1)
+        assertTrue((d as ToolDecision.Answer).text.contains("task_complete"))
+    }
+}

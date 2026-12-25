@@ -89,7 +89,12 @@ internal object AgentToolWire {
      * from what the owner reads.
      */
     private val DONE_MARKER = Regex(
-        """</?task[ _-]?complete\s*/?>|\[task[ _-]?complete\]""",
+        // 2026-12-25 (owner, screenshot: the answer ended with a bare "task_complete"): the marker
+        // was only recognised with brackets or angles around it, so a model that wrote the tool
+        // name plainly left it in the reply AND never got its done. The bare form is the same
+        // statement, and the trailing/not-in-code/not-an-echo narrowing below is what keeps prose
+        // safe, not the brackets.
+        """</?task[ _-]?complete\s*/?>|\[task[ _-]?complete\]|(?<![\w`])task[ _-]?complete(?![\w`])""",
         RegexOption.IGNORE_CASE,
     )
 

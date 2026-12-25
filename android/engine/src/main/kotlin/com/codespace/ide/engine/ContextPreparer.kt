@@ -65,6 +65,11 @@ object ContextPreparer {
         val contextTokens = capability?.contextTokens?.takeIf { it > 0 }
         val estimatedTokens = charsInWindow / CHARS_PER_TOKEN_ESTIMATE
         if (contextTokens == null) {
+            // 2026-12-25 (owner: "I want that context window grey message to show up in the logs not
+            // the chat panel because it looks so ugly"). The FACT is still reported - verdict, counts
+            // and the explanation all stay - but it is no longer a line in the conversation. The
+            // panel writes it to the diagnostics log instead, which is where a fact about trimming
+            // belongs; the owner asked for it in the logs by name.
             val notice = if (droppedMessages == 0) null else
                 "This model's context window is not known, so older turns were shortened by the history " +
                     "setting (" + droppedMessages + " message(s) left out). Nothing was trimmed on a guess " +
