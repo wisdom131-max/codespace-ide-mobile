@@ -154,13 +154,15 @@ object RequestAnchor {
         // owner naming something different, which the next line says without dismissing the rest.
         sb.append("The transcript above is the record of this work. If the owner's latest message ")
         sb.append("names something different, that message wins; otherwise keep going on the ask.\n")
+        // 2026-12-25 (owner: "Codex's shape implement it"). The first version of this block added
+        // "a turn that ended before the work was finished is not a finished task". Codex has no such
+        // line: continuing is a goal OBJECT the app starts a turn for, not an instruction. The
+        // instruction is gone; what stays is the fact that the ping asked for nothing new, which is
+        // the same thing Codex's thread says by simply keeping the earlier message.
         val ping = lastLine
         if (ping.isNotBlank()) {
             sb.append("The owner's latest message was \"").append(ping)
-            sb.append("\", which asks for nothing new: it continues the ask above. A turn that ")
-            sb.append("ended before the work was finished is not a finished task, so do not treat ")
-            sb.append("the last thing you did as the outcome - say where the work actually stands ")
-            sb.append("and continue from the first unfinished step.\n")
+            sb.append("\", which asks for nothing new: it continues the ask above.\n")
         }
         val done = doneSoFar()
         if (done.isNotEmpty()) {

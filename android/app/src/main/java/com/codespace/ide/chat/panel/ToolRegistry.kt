@@ -650,6 +650,20 @@ internal object ToolRegistry {
                 "\"required\":[\"action\"]}",
             modes = READ_ALL,
         ),
+        // 2026-12-25 (owner: "Codex's shape implement it"). Codex's own completion door: the model
+        // marks the goal complete, or blocked once the same blocker repeated for three goal turns.
+        ToolSpec(
+            name = "update_goal",
+            displayName = "Updating the goal",
+            description = "Mark the goal this conversation is working towards as complete, paused " +
+                "(only when the owner asked) or blocked (only after the same blocker repeated for " +
+                "three consecutive goal turns).",
+            schema = OBJ + ",\"properties\":{\"status\":{\"type\":\"string\"}," +
+                "\"owner_requested\":{\"type\":\"boolean\"}}," +
+                "\"required\":[\"status\"]}",
+            // Ask mode answers questions and never advances a goal, so it does not carry this door.
+            modes = WRITE_MODES,
+        ),
         ToolSpec(
             name = "review_changes",
             displayName = "Reviewing changes",

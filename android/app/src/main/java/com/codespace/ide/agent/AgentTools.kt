@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "follow_up", "worktree", "fork_thread", "browser", "mcp_approvals", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "update_goal", "read_instruments", "follow_up", "worktree", "fork_thread", "browser", "mcp_approvals", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -891,6 +891,10 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // 2026-12-24: the goal tool. Codex keeps a user goal as state; this is where it is
                 // set, read and cleared. A blank objective is refused rather than treated as a clear,
                 // because "blank means something else" is the shape that dropped the todo list.
+                // 2026-12-25 (owner: "Codex's shape implement it"). Codex's continuation prompt tells
+                // the model to call update_goal, so the name exists here too and lands on the same
+                // handler. Nothing was removed: `goal` still sets, reads and clears.
+                "update_goal" -> goalUpdate(context, args)
                 "goal" -> {
                     // No nested `when` over action strings: the execution-boundary scan reads the
                     // dispatch arms out of this block and counted "set"/"clear" as tools once.
@@ -909,10 +913,13 @@ You can use multiple tools in sequence. When done, give a final summary.
                     } else if (action == "clear") {
                         com.codespace.ide.agent.GoalContext.clear(dir, conversationId)
                         "Goal cleared."
+                    } else if (action == "update") {
+                        goalUpdate(context, args)
                     } else {
-                        val g = com.codespace.ide.agent.GoalContext.read(dir, conversationId)
+                        val g = com.codespace.ide.agent.GoalContext.load(dir, conversationId)
                         if (g == null) "No goal is set for this conversation."
-                        else "Goal: " + g.first + "\nStatus: " + g.second
+                        else "Goal: " + g.objective + "\nStatus: " + g.status +
+                            (g.tokenBudget?.let { "\nTokens: " + g.tokensUsed + " of " + it } ?: "")
                     }
                 }
                 // 2026-12-24 (owner: "implement the remaining 12"). Codex's review rubric shipped
@@ -5283,5 +5290,26 @@ You can use multiple tools in sequence. When done, give a final summary.
         val single = args.optString(key)
         if (single.isBlank()) return emptyList()
         return single.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    /**
+     * 2026-12-25 (owner: "Codex's shape implement it"). Codex's update_goal, on its own door so the
+     * execution-boundary scan sees one name per dispatch arm. complete, paused and blocked only: a
+     * pause the model chose is refused, and a blocked claim waits for the audit threshold.
+     */
+    private fun goalUpdate(context: android.content.Context, args: JSONObject): String {
+        val dir = context.filesDir
+        val conversationId = com.codespace.ide.agent.MemoryScopeState.activeSessionId
+        val g = com.codespace.ide.agent.GoalContext.load(dir, conversationId)
+            ?: return "No goal is set for this conversation, so there is nothing to update."
+        val asked = args.optString("status", "").trim()
+        val (next, refusal) = com.codespace.ide.agent.goal.ThreadGoal.update(
+            g,
+            asked,
+            userAskedToPause = args.optBoolean("owner_requested", false),
+        )
+        if (refusal != null) return refusal
+        com.codespace.ide.agent.GoalContext.save(dir, conversationId, next)
+        return "Goal status: " + next.status + "."
     }
 }

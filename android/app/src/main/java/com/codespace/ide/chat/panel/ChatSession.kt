@@ -1685,6 +1685,7 @@ class ChatSession internal constructor(
         // G35: the turn mints its own id, and the request generation travels beside it as the
         // caller's id - Codex's turn_id and client_turn_id, for the same reason: the turn needs an
         // identity that is not the session's internal counter.
+        goalTurnStartedAt = System.currentTimeMillis()
         publishTurn(turnLifecycle.start(clientTurnId = "gen-" + gen))
         ui.value = ui.value.copy(
             rows = ui.value.rows + newRows,
@@ -2464,6 +2465,9 @@ class ChatSession internal constructor(
      * keeps going; one that keeps saying nothing is closed honestly instead of being looped.
      */
     private var silentStopsWithoutProgress = 0
+
+    /** When the open turn started, so the goal's time_used_seconds is real and not invented. */
+    @Volatile private var goalTurnStartedAt: Long = 0L
 
     /**
      * 2026-12-25 (Codex shape): how many automatic reconnects this turn has made, and the last
@@ -3639,6 +3643,87 @@ class ChatSession internal constructor(
                             )
                         }
                         ChatHandoff.deliverAnswer(decision.text)
+                        // 2026-12-25 (owner: "Codex's shape implement it"). Codex never asks the
+                        // model to keep going: an ACTIVE goal starts the next turn itself, on idle
+                        // (ext/goal/src/runtime.rs:443 continue_if_idle). This is that door, and it
+                        // is the mechanism that replaces the anchor sentence I had written instead.
+                        val goalDir = appContext?.filesDir
+                        val openGoal = if (goalDir == null) null
+                        else com.codespace.ide.agent.GoalContext.load(goalDir, conversationId)
+                        if (goalDir != null && openGoal != null) {
+                            // Usage first (it can end the goal at its budget), then the no-progress
+                            // run, exactly the order Codex's accounting and turn-stop evaluation use.
+                            val chars = decision.text.length + if (toolRound > 0) 2_000 else 0
+                            val spent = (chars / 4).toLong()
+                            val secs = ((System.currentTimeMillis() - goalTurnStartedAt) / 1000L)
+                                .coerceAtLeast(0L)
+                            val afterUse = com.codespace.ide.agent.GoalContext.addUsage(
+                                goalDir, conversationId, spent, secs,
+                            )
+                            val afterTurn = com.codespace.ide.agent.GoalContext.afterTurn(
+                                goalDir, conversationId, madeProgress = toolRound > 0,
+                            )
+                            val goal = afterTurn ?: afterUse ?: openGoal
+                            val budget = goal.tokenBudget
+                            if (budget != null && goal.spentFraction() >= 0.8f &&
+                                openGoal.spentFraction() < 0.8f && !goal.isTerminal
+                            ) {
+                                appendRow(ChatRowModel.InfoNote(
+                                    "Goal budget: " + (goal.spentFraction() * 100).toInt() + "% used (" +
+                                        goal.tokensUsed + " of " + budget + " tokens). It keeps " +
+                                        "working until the budget runs out.",
+                                    ChatRowModel.NoticeKind.WORK_STEP,
+                                ))
+                            }
+                            if (goal.status == com.codespace.ide.agent.goal.ThreadGoal.BUDGET_LIMITED &&
+                                openGoal.status != com.codespace.ide.agent.goal.ThreadGoal.BUDGET_LIMITED
+                            ) {
+                                // Codex's budget_limit.md: the turn wraps up instead of starting work.
+                                appendRow(ChatRowModel.InfoNote(
+                                    "Goal budget reached (" + goal.tokensUsed + " of " + budget +
+                                        " tokens). Wrapping up this goal.",
+                                    ChatRowModel.NoticeKind.WORK_STEP,
+                                ))
+                                attemptSend(
+                                    internalCfg(
+                                        cfg,
+                                        com.codespace.ide.agent.goal.GoalContinuation.budgetLimit(goal),
+                                    ),
+                                    slotName,
+                                    com.codespace.ide.agent.goal.GoalContinuation.budgetLimit(goal),
+                                    emptyList(), confirmOverBudget, gen, internal = true,
+                                )
+                            } else if (mode != ChatMode.ASK &&
+                                com.codespace.ide.agent.goal.ThreadGoal.shouldContinue(
+                                    goal, toolsAvailable = true, liveThread = true,
+                                )
+                            ) {
+                                // One continuation turn, carrying Codex's own continuation prompt.
+                                appendRow(ChatRowModel.InfoNote(
+                                    "Goal still active: continuing toward it.",
+                                    ChatRowModel.NoticeKind.WORK_STEP,
+                                ))
+                                attemptSend(
+                                    internalCfg(
+                                        cfg,
+                                        com.codespace.ide.agent.goal.GoalContinuation.continuation(goal),
+                                    ),
+                                    slotName,
+                                    com.codespace.ide.agent.goal.GoalContinuation.continuation(goal),
+                                    emptyList(), confirmOverBudget, gen, internal = true,
+                                )
+                            } else if (goal.status == com.codespace.ide.agent.goal.ThreadGoal.BLOCKED &&
+                                openGoal.status != com.codespace.ide.agent.goal.ThreadGoal.BLOCKED
+                            ) {
+                                appendRow(ChatRowModel.InfoNote(
+                                    "Goal blocked after " +
+                                        com.codespace.ide.agent.goal.ThreadGoal.BLOCKED_AUDIT_TURNS +
+                                        " turns without progress. It stays blocked until you resume " +
+                                        "it or the blocker changes.",
+                                    ChatRowModel.NoticeKind.WORK_STEP,
+                                ))
+                            }
+                        }
                     }
                     is ToolDecision.Refused -> appendRow(
                         ChatRowModel.InfoNote(decision.reason, ChatRowModel.NoticeKind.WORK_STEP),

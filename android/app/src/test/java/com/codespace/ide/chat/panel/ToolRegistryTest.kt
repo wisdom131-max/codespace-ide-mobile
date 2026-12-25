@@ -114,10 +114,10 @@ class ToolRegistryTest {
         // 2026-12-21 (owner): generate_image, list_available_plugins_to_install and
         // request_plugin_install, so 161.
         // 2026-12-23: 164 - install_skills_from joined the registry (Codex's SKILL.md walk).
-        assertEquals("every registered tool is listed exactly once", 176, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 177, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 176, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 177, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -453,6 +453,8 @@ class ToolRegistryTest {
             // active one, so neither has a required argument.
             "terminal_output" to (emptyList<String>() to listOf("id", "lines")),
             "terminal_send" to (emptyList<String>() to listOf("id", "text")),
+            // 2026-12-25: Codex's update_goal door.
+            "update_goal" to (listOf("status") to listOf("owner_requested")),
         )
         // Two directions, each with its own meaning: an expectation for a tool that is not
         // registered is a stale lie, and an exposed tool with no expectation means the model is
