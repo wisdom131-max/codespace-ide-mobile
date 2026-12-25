@@ -464,6 +464,11 @@ internal object AgentToolWire {
          * board left over from an earlier task therefore cannot block this one.
          */
         openPlanSteps: List<String> = emptyList(),
+        /**
+         * 2026-12-25: steps the copilot marked done whose own tool result failed. Evidence AGAINST
+         * completion, so a declaration over them is refused once and named.
+         */
+        unsupportedDoneSteps: List<String> = emptyList(),
     ): ToolDecision {
         // (d) a call written inside a fenced code block or a quoted block is documentation,
         // never a directive: those regions are masked before anything is parsed.
@@ -518,6 +523,16 @@ internal object AgentToolWire {
             }
             // I4: the plan the model wrote this turn is not finished, so neither is the task. The
             // reason names the steps, because "you are not done" without them is just a delay.
+            if (declaredDone && unsupportedDoneSteps.isNotEmpty()) {
+                return ToolDecision.Incomplete(
+                    visible,
+                    com.codespace.ide.agent.PlanEvidence.refusal(
+                        unsupportedDoneSteps.map {
+                            com.codespace.ide.agent.PlanEvidence.Unsupported(it, "")
+                        },
+                    ),
+                )
+            }
             if (declaredDone && openPlanSteps.isNotEmpty()) {
                 return ToolDecision.Incomplete(
                     visible,

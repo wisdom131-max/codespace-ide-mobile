@@ -2302,12 +2302,20 @@ class ChatSession internal constructor(
     }
 
     /** Bundled capability with the WP7 user override applied (unknown model + override works too). */
-    private fun resolveCapability(sel: PanelSelection): com.codespace.ide.engine.ModelCapability? {
+    private fun resolveCapability(sel: PanelSelection): com.codespace.ide.engine.ModelCapability {
+        // 2026-12-25 (owner: "if mine can't support it ... find a way to make it work"): a model with
+        // no bundled row used to resolve to NULL, so the engine reported LIMIT_UNKNOWN and dropped
+        // older turns by the history setting. Codex always has a number: a per-model window plus a
+        // `model_context_window` override. This is the same three steps - the owner's override, the
+        // bundled row, then a documented default - so a custom provider is never "unknown".
         val bundled = com.codespace.ide.engine.ModelCatalog.capabilityFor(sel.providerId, sel.modelId)
-        val userTok = contextOverrideFor(sel.providerId, sel.modelId) ?: return bundled
+        val window = com.codespace.ide.engine.ContextWindow.resolve(
+            bundled = bundled?.contextTokens,
+            override = contextOverrideFor(sel.providerId, sel.modelId),
+        )
         val base = bundled ?: com.codespace.ide.engine.ModelCapability(
-            sel.modelId, userTok, supportsImages = false, supportsPdf = false)
-        return base.copy(contextTokens = userTok)
+            sel.modelId, window.tokens, supportsImages = false, supportsPdf = false)
+        return base.copy(contextTokens = window.tokens)
     }
 
     /**
@@ -3464,6 +3472,13 @@ class ChatSession internal constructor(
                     // The refusal stays once-per-turn, and AgentToolWire tells the model the honest
                     // way out: finish the steps, or update the board if the plan no longer applies.
                     openPlanSteps = com.codespace.ide.agent.PlanContext.openSteps(appContext, conversationId),
+                    // 2026-12-25: and the steps it marked done whose tool actually failed, so a
+                    // recorded mark is never mistaken for a verified outcome.
+                    unsupportedDoneSteps = appContext?.let { ctx ->
+                        com.codespace.ide.agent.PlanEvidence.unsupported(
+                            com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId),
+                        ).map { it.label }
+                    }.orEmpty(),
                 )
                 // OWNER RULE (2026-11-28): name the verdict on every turn, so the next device run
                 // says whether the model produced no call, produced one that was masked, or one

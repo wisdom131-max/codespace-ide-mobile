@@ -1402,12 +1402,21 @@ private fun ProviderModelDialog(
                     singleLine = true,
                 )
                 // WP5: capability line — verified bundled table, always an ESTIMATE.
-                val cap = com.codespace.ide.engine.ModelCatalog.capabilityFor(current.providerId, model)
-                if (cap != null) {
+                // 2026-12-25 (owner): a custom provider has no bundled row, and the line simply
+                // vanished - so the window in use was invisible and unsettable. It is always shown
+                // now, saying where the number came from, because "no published window" is a fact
+                // about the model, not a reason to say nothing.
+                run {
+                    val cap = com.codespace.ide.engine.ModelCatalog.capabilityFor(current.providerId, model)
+                    val window = com.codespace.ide.engine.ContextWindow.resolve(
+                        bundled = cap?.contextTokens,
+                        override = com.codespace.ide.chat.panel.ChatSettingsPrefs
+                            .contextOverride(current.providerId, model),
+                    )
                     Text(
-                        "context ~" + (cap.contextTokens / 1000) + "k tokens (estimate)" +
-                            (if (cap.supportsImages) " — images in" else "") +
-                            (if (cap.supportsPdf) ", PDF in" else ""),
+                        com.codespace.ide.engine.ContextWindow.describe(window) +
+                            (if (cap?.supportsImages == true) " — images in" else "") +
+                            (if (cap?.supportsPdf == true) ", PDF in" else ""),
                         fontSize = ChatTokens.FONT_SMALL.sp,
                         color = c.textSecondary,
                     )
