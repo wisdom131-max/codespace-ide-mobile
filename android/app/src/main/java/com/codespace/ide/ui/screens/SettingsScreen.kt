@@ -460,7 +460,12 @@ fun SettingsScreen(
                             HorizontalDivider()
                             Column(Modifier.fillMaxWidth()) {
                                 when (openPanel) {
-                                    "diag" -> com.codespace.ide.ui.diag.DiagHistorySection()
+                                    "diag" -> Column {
+                                        com.codespace.ide.ui.diag.DiagHistorySection()
+                                        HorizontalDivider()
+                                        // 2026-12-25: the violation ledger had no screen at all.
+                                        com.codespace.ide.ui.diag.ViolationSection()
+                                    }
                                     "lsp" -> LspServersStatusSection()
                                     else -> DeletedProjectsSection(panelCtx)
                                 }

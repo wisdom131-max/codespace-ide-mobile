@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "follow_up", "worktree", "fork_thread", "browser", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "read_instruments", "follow_up", "worktree", "fork_thread", "browser", "mcp_approvals", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -722,6 +722,37 @@ You can use multiple tools in sequence. When done, give a final summary.
                     com.codespace.ide.agent.subagents.DelegationState.render() +
                         if (idle) "\n\nAll helpers have finished."
                         else "\n\nStill running after ${waited}s."
+                }
+                // 2026-12-25 (older gap: MCP approval templates). Remember an approval so the
+                // same server stops asking, without flipping a global switch.
+                "mcp_approvals" -> {
+                    val action = args.optString("action", "list").trim().lowercase()
+                    val server = args.optString("server").trim()
+                    val tool = args.optString("tool").trim()
+                    when {
+                        action == "list" -> com.codespace.ide.agent.mcp.McpApprovalTemplate.describe(context)
+                        action == "forget" && server.isNotBlank() -> {
+                            val ok = com.codespace.ide.agent.mcp.McpApprovalTemplate.forget(
+                                context, server, tool.ifBlank { null },
+                            )
+                            if (ok) "Forgotten: " + server + (if (tool.isBlank()) "" else " / " + tool) +
+                                ". It asks again."
+                            else "Nothing was remembered for " + server + "."
+                        }
+                        action == "allow_server" && server.isNotBlank() -> {
+                            val ok = com.codespace.ide.agent.mcp.McpApprovalTemplate.remember(
+                                context, server, "", com.codespace.ide.agent.mcp.McpApprovalTemplate.SCOPE_SERVER,
+                            )
+                            if (ok) "Every tool on " + server + " will run without asking." else
+                                "The approval could not be saved."
+                        }
+                        action == "allow" && server.isNotBlank() && tool.isNotBlank() -> {
+                            val ok = com.codespace.ide.agent.mcp.McpApprovalTemplate.remember(context, server, tool)
+                            if (ok) tool + " on " + server + " will run without asking." else
+                                "The approval could not be saved."
+                        }
+                        else -> "Give a server name (and a tool for action=allow)."
+                    }
                 }
                 // 2026-12-24 (board row: browser tools). web_fetch gets bytes; this gets the page
                 // AFTER its own JavaScript has run, or a picture of it.

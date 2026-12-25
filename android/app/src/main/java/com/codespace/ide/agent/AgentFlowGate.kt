@@ -172,7 +172,12 @@ object AgentFlowGate {
         val forced = forceApproval || requiresForcedApproval(toolName, argumentsJson)
         // A forced tool never consults the level or the session set: reading them would only
         // create a chance to honour them.
-        val autoApproved = !forced && ChatPermissionStore.isAutoApproved(context, toolName)
+        // 2026-12-25: a remembered MCP approval covers its tool (or its whole server). It sits
+        // beside the level check and under the same rule: a FORCED tool still asks.
+        val templateApproved = !forced &&
+            com.codespace.ide.agent.mcp.McpApprovalTemplate.isAllowed(context, toolName)
+        val autoApproved = !forced &&
+            (templateApproved || ChatPermissionStore.isAutoApproved(context, toolName))
         // Section 6: an explicit "allow for this session" answer is honoured WITHOUT
         // touching the persisted permission level - it dies with the process.
         val sessionScope = sessionKeyFor(toolName, argumentsJson, argsSummary)

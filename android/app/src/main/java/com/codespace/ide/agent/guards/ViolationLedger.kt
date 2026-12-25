@@ -45,9 +45,42 @@ object ViolationLedger {
         }
     }
 
+    /** One refusal, parsed. */
+    data class Entry(val at: Long, val tool: String, val rule: String, val detail: String)
+
     /** Newest first, for the diagnostics screen. */
     @Synchronized
     fun recent(limit: Int = 50): List<String> = memory.toList().asReversed().take(limit)
+
+    /**
+     * 2026-12-25 (older gap: "the violation file has no screen"). The in-memory deque dies with the
+     * process, so the screen read only what this session had already refused. This reads the FILE,
+     * newest first, and a line that cannot be parsed is skipped rather than shown as a broken row.
+     */
+    fun read(dir: File?, limit: Int = 200): List<Entry> {
+        val f = dir?.let { File(it, FILE_NAME) } ?: return emptyList()
+        if (!f.isFile) return emptyList()
+        return runCatching {
+            f.readLines().asReversed().mapNotNull { line -> parse(line) }.take(limit)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun parse(line: String): Entry? = runCatching {
+        val o = org.json.JSONObject(line)
+        Entry(
+            at = o.optLong("at"),
+            tool = o.optString("tool"),
+            rule = o.optString("rule"),
+            detail = o.optString("detail"),
+        )
+    }.getOrNull()
+
+    /** How many refusals the file holds, so the screen can say "3 of 812". */
+    fun count(dir: File?): Int {
+        val f = dir?.let { File(it, FILE_NAME) } ?: return 0
+        if (!f.isFile) return 0
+        return runCatching { f.readLines().count { it.isNotBlank() } }.getOrDefault(0)
+    }
 
     private fun esc(s: String): String =
         s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ")

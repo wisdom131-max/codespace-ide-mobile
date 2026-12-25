@@ -577,6 +577,16 @@ internal object ToolRegistry {
             modes = READ_ALL,
         ),
         ToolSpec(
+            name = "mcp_approvals",
+            displayName = "Remembered MCP approvals",
+            description = "List, remember or forget MCP approvals: one tool on a server, or every " +
+                "tool on a server. A forced tool still asks, and no approval can widen the sandbox.",
+            schema = OBJ + ",\"properties\":{\"action\":{\"type\":\"string\"}," +
+                "\"server\":{\"type\":\"string\"},\"tool\":{\"type\":\"string\"}}," +
+                "\"required\":[\"action\"]}",
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
             name = "browser",
             displayName = "Opening a page in a real browser",
             description = "Read a page after its own JavaScript has run, or take a screenshot of it, " +
