@@ -31,6 +31,22 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Cache Gradle dependencies
+        # 2026-12-25 (run 51744413788 failed, run 51743234717 on the same code was green): with a
+        # cold cache, one bad response from a registry fails the whole job and the retry loop in
+        # ci-gradle.sh just hits the same window again. Caching the resolved modules is what makes a
+        # registry blip survivable, because a warm cache resolves locally. Keyed on the files that
+        # decide versions, so a real version change still downloads fresh.
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/jars-9
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/settings.gradle.kts', 'android/build.gradle.kts', 'android/app/build.gradle.kts') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Set up Android SDK
         # CI-FIX 2026-09-15: Google removed the legacy 'tools' SDK package, which
         # broke every build from #2812 up (sdkmanager exit 1 in setup, before any
