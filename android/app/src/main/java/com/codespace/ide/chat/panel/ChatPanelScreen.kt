@@ -494,6 +494,9 @@ private fun ChatBody(
                         rows = rows,
                         conversationKey = activeId,
                         activeTurnId = state.activeTurnId,
+                        // 2026-12-25: a file path in a reply opens the file, the same way the
+                        // thinking tree's own path does.
+                        onOpenPath = { path -> onOpenFile(path) },
                         onRetry = { session.retry() },
                         onSendAnyway = { session.sendAnyway() },
                         onCancel = { session.dismissOverBudget() },

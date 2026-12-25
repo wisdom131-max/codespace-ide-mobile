@@ -24,6 +24,11 @@ data class ChatRenderState(
      * id is known when the turn starts, so it is published instead of guessed.
      */
     val activeTurnId: String = "",
+    /**
+     * 2026-12-25 (owner: "Do codex's shape"). Codex's own instruction tells the model to write file
+     * paths so the user can click them; this is the click. Null when there is no editor to open.
+     */
+    val onOpenPath: ((String) -> Unit)? = null,
     val onRetry: () -> Unit = {},
     val onSendAnyway: () -> Unit = {},
     val onCancel: () -> Unit = {},
@@ -128,7 +133,7 @@ object NativeChatListRenderer : ChatListRenderer {
                 // like five answers, one per tool round.
                 if (row.kind == ChatRowModel.StreamKind.PROGRESS) return
                 Column {
-                    MarkdownView(row.text, row.cursorOn, state.onInsertCode)
+                    MarkdownView(row.text, row.cursorOn, state.onInsertCode, state.onOpenPath)
                     // STAGE 8 (Checkpoint 0.5): a reply that did not end on its own terms says so
                     // under its own text. It is part of the reply, never a separate notice, so it
                     // cannot reach the Thinking Tree or be read as tool work.

@@ -56,6 +56,8 @@ fun MarkdownView(
     cursorOn: Boolean = false,
     /** BATCH 7: returns false when there is no editor to insert into. */
     onInsertCode: ((String) -> Boolean)? = null,
+    /** 2026-12-25: Codex's shape - a real file path in the reply opens in the editor on tap. */
+    onOpenPath: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // Keyed on the text: identical text never re-parses, so a settled reply costs nothing
@@ -66,22 +68,30 @@ fun MarkdownView(
     Column(modifier = modifier.fillMaxWidth()) {
         for (block in blocks) {
             when (block) {
-                is MdBlock.Paragraph -> MarkdownText(block.spans, ChatTokens.FONT_BODY.sp, c.text)
+                is MdBlock.Paragraph -> MarkdownText(
+                    block.spans, ChatTokens.FONT_BODY.sp, c.text, onOpenPath = onOpenPath,
+                )
                 is MdBlock.Heading -> MarkdownText(
                     spans = block.spans,
                     fontSize = when (block.level) { 1 -> 18f; 2 -> 16f; else -> 15f }.sp,
                     color = c.text,
                     heading = true,
+                    onOpenPath = onOpenPath,
                 )
                 is MdBlock.Bullet -> Row(
                     modifier = if (block.indent > 0) Modifier.padding(start = (block.indent * 12).dp) else Modifier,
                 ) {
                     Text("\u2022  ", color = c.textSecondary, fontSize = ChatTokens.FONT_BODY.sp)
-                    MarkdownText(block.spans, ChatTokens.FONT_BODY.sp, c.text)
+                    MarkdownText(
+                        block.spans, ChatTokens.FONT_BODY.sp, c.text, onOpenPath = onOpenPath,
+                    )
                 }
                 is MdBlock.Quote -> Row {
                     Text("\u2502 ", color = c.border, fontSize = ChatTokens.FONT_SMALL.sp)
-                    MarkdownText(block.spans, ChatTokens.FONT_SMALL.sp, c.textSecondary, italic = true)
+                    MarkdownText(
+                        block.spans, ChatTokens.FONT_SMALL.sp, c.textSecondary,
+                        italic = true, onOpenPath = onOpenPath,
+                    )
                 }
                 is MdBlock.Code -> CodeBlockCard(
                     language = block.language,
@@ -106,16 +116,44 @@ private fun MarkdownText(
     color: Color,
     heading: Boolean = false,
     italic: Boolean = false,
+    onOpenPath: ((String) -> Unit)? = null,
 ) {
     val c = ChatTokens.LocalChatColors.current
+    // A path is a link only when it is a real file, so the check runs against the open project.
+    val root = com.codespace.ide.security.TrustState.activeProjectRoot(
+        androidx.compose.ui.platform.LocalContext.current,
+    )
+    val exists: (String) -> Boolean = remember(root) {
+        { p: String ->
+            root != null && (java.io.File(root, p).isFile || java.io.File(p).isFile)
+        }
+    }
     val annotated = remember(spans, heading, italic, color, c.accent) {
         buildAnnotatedString {
             for (s in spans) {
                 if (s.code) {
-                    // Code is never a link: a URL inside a snippet must stay copyable text.
-                    withStyle(
-                        SpanStyle(fontFamily = FontFamily.Monospace, color = c.accent),
-                    ) { append(s.text) }
+                    // Code is never a link: a URL inside a snippet must stay copyable text. The one
+                    // exception is Codex's own case - a span that IS a real file path, which its
+                    // instruction tells the model to write in backticks precisely so it can be
+                    // clicked.
+                    val single = if (onOpenPath != null) {
+                        FilePathRefs.asSinglePath(s.text, exists)
+                    } else null
+                    if (single != null) {
+                        val from = length
+                        withStyle(
+                            SpanStyle(
+                                fontFamily = FontFamily.Monospace,
+                                color = c.accent,
+                                textDecoration = TextDecoration.Underline,
+                            ),
+                        ) { append(s.text) }
+                        addStringAnnotation(PATH_TAG, single.path, from, length)
+                    } else {
+                        withStyle(
+                            SpanStyle(fontFamily = FontFamily.Monospace, color = c.accent),
+                        ) { append(s.text) }
+                    }
                     continue
                 }
                 // OWNER REPORT (2026-11-23): "there are no clickable links in the chat when the
@@ -128,6 +166,7 @@ private fun MarkdownText(
                     link = c.accent,
                     weight = if (s.bold || heading) FontWeight.SemiBold else null,
                     style = if (s.italic || italic) FontStyle.Italic else null,
+                    exists = if (onOpenPath != null) exists else null,
                 )
             }
         }
@@ -144,6 +183,9 @@ private fun MarkdownText(
             detectTapGestures { pos ->
                 val l = layout ?: return@detectTapGestures
                 val offset = l.getOffsetForPosition(pos)
+                annotated.getStringAnnotations(PATH_TAG, offset, offset)
+                    .firstOrNull()
+                    ?.let { hit -> onOpenPath?.invoke(hit.item); return@detectTapGestures }
                 annotated.getStringAnnotations(LINK_TAG, offset, offset)
                     .firstOrNull()
                     ?.let { runCatching { uri.openUri(it.item) } }
@@ -151,6 +193,9 @@ private fun MarkdownText(
         },
     )
 }
+
+/** 2026-12-25: the tag a file path carries, resolved before the URL tag on a tap. */
+private const val PATH_TAG = "path"
 
 /** The annotation tag every link carries. One tag, so resolution is a single lookup. */
 private const val LINK_TAG = "vncode_link"
@@ -174,8 +219,11 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendLinkAware(
     link: Color,
     weight: FontWeight?,
     style: FontStyle?,
+    /** Null when there is nowhere to open a path; then only URLs become links. */
+    exists: ((String) -> Boolean)? = null,
 ) {
-    data class Hit(val start: Int, val end: Int, val shown: String, val url: String)
+    /** [url] null means a file path: it is opened in the editor, not the browser. */
+    data class Hit(val start: Int, val end: Int, val shown: String, val url: String?, val path: String? = null)
 
     val hits = mutableListOf<Hit>()
     MD_LINK.findAll(text).forEach { m ->
@@ -186,6 +234,11 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendLinkAware(
             // Trailing punctuation belongs to the sentence, not the address.
             val trimmed = m.value.trimEnd('.', ',', ';', ':', '!', '?')
             hits += Hit(m.range.first, m.range.first + trimmed.length, trimmed, trimmed)
+        }
+    }
+    if (exists != null) {
+        for (r in FilePathRefs.find(text, exists, hits.map { it.start until it.end })) {
+            hits += Hit(r.start, r.end, r.shown, null, r.path)
         }
     }
 
@@ -206,7 +259,8 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendLinkAware(
                 textDecoration = TextDecoration.Underline,
             ),
         ) { append(hit.shown) }
-        addStringAnnotation(LINK_TAG, hit.url, from, length)
+        if (hit.path != null) addStringAnnotation(PATH_TAG, hit.path, from, length)
+        else addStringAnnotation(LINK_TAG, hit.url.orEmpty(), from, length)
         cursor = hit.end
     }
     if (cursor < text.length) {
