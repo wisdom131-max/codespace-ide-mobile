@@ -1789,6 +1789,11 @@ class ChatSession internal constructor(
                 // keeps a handoff summary instead of only a list of who said what. Registered here
                 // because this is where the live provider, key and model are known.
                 appContext?.let { c ->
+                    // 2026-12-25 (owner: exactly Codex's shape). Codex asks for the handoff with
+                    // its own compact prompt and labels the answer with its own SUMMARY_PREFIX, so
+                    // the next model knows another model wrote it and that the tool state is real.
+                    // Both strings ship verbatim in assets/codex-prompts.
+                    engine.summaryPrefix = com.codespace.ide.agent.CodexPrompts.compactSummaryPrefix(c)
                     engine.handoffSampler = { transcript ->
                         com.codespace.ide.agent.McpSampling.complete?.invoke(
                             com.codespace.ide.agent.CodexPrompts.compactPrompt(c), transcript,

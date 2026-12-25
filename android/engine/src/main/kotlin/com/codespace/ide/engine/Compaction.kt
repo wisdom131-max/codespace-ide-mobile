@@ -15,8 +15,13 @@ object Compaction {
     /** A compaction is worth a model call only when the window is actually overflowing. */
     const val TRIGGER_RATIO = 1.0
 
-    /** The pinned summary is a headline, not a transcript. Codex caps its summary prefix too. */
-    const val MAX_SUMMARY_CHARS = 8_000
+    /**
+     * Codex's ceiling for the compacted message, verified 2026-12-25 in
+     * codex-rs/core/src/compact.rs: `COMPACT_USER_MESSAGE_MAX_TOKENS = 20_000`. Our engine counts
+     * characters, and the usual four-characters-per-token ratio makes that 80,000. The caller's
+     * budget share still binds first, so this is a ceiling and not a target.
+     */
+    const val MAX_SUMMARY_CHARS = 80_000
 
     data class Pinned(val summary: String, val coveredThroughId: String, val atMs: Long)
 

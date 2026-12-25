@@ -77,9 +77,17 @@ class FactPinningTest {
     }
 
     @Test
-    fun pinnedRulesAreCappedSoTheyCannotCrowdOutFacts() {
+    /**
+     * 2026-12-25 (owner: "For the 3 rule cap I want it to match codex's own"). Codex has no rule
+     * count, so neither do we: every qualifying standing rule is pinned, ordered verified-first and
+     * then newest-first, and the character budget is what trims, not a number of rules.
+     */
+    fun everyStandingRuleIsPinnedAndTheBudgetIsTheOnlyBound() {
         val many = (1..10).map { fact("f$it", "Always do thing number $it") }
-        assertEquals(FactRetrieval.MAX_PINNED_RULES, FactRetrieval.pinnedRules(many, null).size)
+        assertEquals("all ten are pinned; no count cap", 10, FactRetrieval.pinnedRules(many, null).size)
+        val block = FactRetrieval.block(FactRetrieval.pinnedRules(many, null), maxChars = 2_400)
+        assertTrue("the budget still bounds the block", block.length <= 2_400)
+        assertTrue("the block is not empty", block.isNotEmpty())
     }
 
     @Test

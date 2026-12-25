@@ -14,10 +14,14 @@ package com.codespace.ide.agent.facts
 object FactRetrieval {
 
     /** How many facts a prompt may carry. Six is a memory, sixty is a haystack. */
-    const val MAX_PROMPT_FACTS = 6
+    // 2026-12-25: a guard against a pathological store, NOT a working limit. Codex has no fact
+    // count; the character budget below is what actually decides, exactly as a token budget does.
+    const val MAX_PROMPT_FACTS = 40
     /** A fact is one statement; more than this and it is being used as a document. */
     const val MAX_FACT_CHARS_IN_PROMPT = 180
-    const val MAX_PROMPT_CHARS = 900
+    // 2026-12-25: the one bound, in Codex's shape. It is a BUDGET, not a count: whatever fits is
+    // sent, identity and standing rules first, then what earned its place by relevance.
+    const val MAX_PROMPT_CHARS = 2_400
 
     /** Below this, two texts are not the same idea; adding it would only add noise. */
     const val SEMANTIC_FLOOR = 0.45
@@ -25,13 +29,13 @@ object FactRetrieval {
     const val SEMANTIC_WEIGHT = 18.0
 
     /**
-     * PROJECT EIGHT 8.12 (catalog 37): how many standing rules may be pinned per prompt.
-     *
-     * Deliberately small. Pinning exists to make "always"/"never" apply to EVERY question; it is
-     * not a second, bigger memory block. Three rules is enough for the way people actually state
-     * preferences, and it keeps the pinned lines from crowding out facts that ARE relevant.
+     * 2026-12-25 (owner: "For the 3 rule cap I want it to match codex's own"). The old cap of three
+     * is DELETED. Codex has no count of anything here: its instructions and memories are bounded by
+     * the token budget of the context window, never by "you may pin N rules". A count cap also
+     * silently dropped the fourth always/never rule the owner had stated, which is the opposite of
+     * what pinning is for. The bound is now [MAX_PROMPT_CHARS] alone, the same shape as Codex: one
+     * budget, and the rules that matter most are ordered first so the budget spends on them first.
      */
-    const val MAX_PINNED_RULES = 3
 
     /**
      * Wording that makes a preference a RULE rather than an observation.
@@ -250,7 +254,6 @@ object FactRetrieval {
                     .thenByDescending { it.updatedAt }
                     .thenBy { it.id },
             )
-            .take(MAX_PINNED_RULES)
             .toList()
 
     /**

@@ -50,6 +50,14 @@ class ChatEngineImpl(
     @Volatile
     var handoffSampler: (suspend (String) -> String?)? = null
 
+    /**
+     * 2026-12-25 (owner: "for the pinned thing i want exactly codex shape too"). Codex labels its
+     * compacted summary with a fixed prefix (codex-rs SUMMARY_PREFIX, shipped verbatim in
+     * assets/codex-prompts/compact_summary_prefix.md) so the model knows another model wrote it and
+     * that the tool state it describes is real. The engine has no assets, so the app supplies it.
+     */
+    @Volatile var summaryPrefix: String = ""
+
     /** sessionId to (newest dropped id it covers, the handoff text). Memory-only, per engine. */
     private val handoffBySession = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
 
@@ -319,9 +327,13 @@ class ChatEngineImpl(
         val summaryCap = (budgetChars / 4).coerceIn(0, ConversationSummary.MAX_RENDER_CHARS)
         val mechanical = if (summaryCap < 200) "" else summaryLedger.render(summaryCap)
         val handoff = handoffBySession[sessionId]?.second.orEmpty()
-        val summaryText = if (handoff.isEmpty()) mechanical
-            else if (mechanical.isEmpty()) handoff
-            else handoff + "\n\n" + mechanical
+        // 2026-12-25 (owner: exactly Codex's shape). Codex carries ONE summary message, not a
+        // summary plus a second excerpt ledger: the model-written compaction REPLACES what left the
+        // window. The mechanical ledger therefore becomes the fallback for when no model summary
+        // exists (no sampler, or the call failed), never an addition to it - his own machinery is
+        // kept and still works, it just stops doubling the same turns.
+        val summaryText = if (handoff.isNotEmpty()) Compaction.header(summaryPrefix, handoff)
+            else mechanical
         // PROJECT SIX 6.3C: when the question matches an older turn that is no longer in the window,
         // quote that turn back verbatim inside its own eighth of the budget. Reading, not re-running:
         // the retrieved text is a ChatMessage excerpt and there is no executor on this path.
