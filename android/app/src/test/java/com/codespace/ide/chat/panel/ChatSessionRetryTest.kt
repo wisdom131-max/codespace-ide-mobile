@@ -16,9 +16,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * A 429 stops and asks. There is no automatic ladder and no invented wait cap - the owner's
- * ruling for 2026-11-01, matching VS Code, where the error part resends only when its button
- * is pressed. These tests pin that: exactly one wire attempt, then a card, then the user.
+ * 2026-12-25 (owner: "Cover all the gaps with codex's shape fully"). The 2026-11-01 ruling this
+ * class used to pin - no automatic ladder, VS Code's button-only retry - is SUPERSEDED. Codex
+ * retries the request itself and shows "Reconnecting... n/max" (verified in responses_retry.rs),
+ * so a retryable failure now reconnects on its own, and only a TERMINAL outcome still hands the
+ * reader a card and waits for the button.
  */
 class ChatSessionRetryTest {
 
@@ -38,6 +40,19 @@ class ChatSessionRetryTest {
         }
     }
 
+    /** 401: terminal, so the automatic reconnect must not fire for it. */
+    private class AuthThenOk(private val failTimes: Int = 1) : ChatTransport {
+        var calls = 0
+        override fun stream(url: String, headers: Map<String, String>, payloadJson: String): Flow<String> = flow {
+            calls++
+            if (calls <= failTimes) {
+                throw TransportHttpException(status = 401, headers = emptyMap(), body = "bad key")
+            }
+            emit("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"recovered\"}]}]}}\n\n")
+            emit("data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n")
+        }
+    }
+
     private fun session(t: ChatTransport) = ChatSession(
         "proj", { "k" }, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), { t },
     )
@@ -49,20 +64,28 @@ class ChatSessionRetryTest {
     }
 
     @Test
-    fun aRateLimitedSendStopsAndShowsTheCardWithoutRetryingItself() {
+    fun aRateLimitedSendReconnectsOnItsOwnWithCodexsCounter() {
         val t = RateLimitedThenOk(retryAfter = "1")
         val s = session(t)
         s.send("hi")
         settle(s)
-        assertEquals("no automatic retry: the provider is asked exactly once", 1, t.calls)
-        assertFalse("the request is over, not waiting in the background", s.ui.value.streaming)
-        val failure = s.ui.value.rows.filterIsInstance<ChatRowModel.Failed>().single()
-        assertTrue("a rate limit is retryable by hand", failure.canRetry)
+        // The counter is stated before the wait, in Codex's own words.
+        val note = s.ui.value.rows.filterIsInstance<ChatRowModel.InfoNote>()
+            .map { it.text }.firstOrNull { it.startsWith("Reconnecting...") }
+        assertTrue("the reconnect says where it is: " + note, note == "Reconnecting... 1/5")
+        // And the retry really happens: the provider is asked again without the owner pressing.
+        runBlocking { delay(1_400) }
+        settle(s)
+        assertEquals("the provider was asked again by itself", 2, t.calls)
+        val answers = s.ui.value.rows.filterIsInstance<ChatRowModel.AssistantStream>()
+        assertEquals("the recovered answer is stated once", 1, answers.size)
     }
 
     @Test
-    fun aPressedRetryIsTheOnlyWayTheProviderIsAskedAgain() {
-        val t = RateLimitedThenOk(retryAfter = "1")
+    fun aPressedRetryIsTheOnlyWayAfterATerminalFailure() {
+        // A rejected key is terminal: no generation can repair it, so nothing retries by itself
+        // and the button is the only way forward. That is the half of the old ruling that survives.
+        val t = AuthThenOk()
         val s = session(t)
         s.send("hi")
         settle(s)
@@ -99,7 +122,7 @@ class ChatSessionRetryTest {
     /** A retry must not leave the previous failure card behind either. */
     @Test
     fun aRetryReplacesTheFailureCardInsteadOfStackingIt() {
-        val t = RateLimitedThenOk(retryAfter = "1", failTimes = 2)
+        val t = AuthThenOk(failTimes = 2)
         val s = session(t)
         s.send("hi")
         settle(s)

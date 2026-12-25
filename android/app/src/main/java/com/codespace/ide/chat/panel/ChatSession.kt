@@ -1647,6 +1647,8 @@ class ChatSession internal constructor(
             emptyReplyRetries = 0
             incompleteDeclarations = 0
             silentStopsWithoutProgress = 0
+            autoRetryAttempt = 0
+            autoRetryDelayMs = com.codespace.ide.engine.ErrorShape.CONNECTION_INITIAL_MS
             wrapUpSpent = false
             lastToolFailed = false
             TurnCallLedger.reset()
@@ -2457,6 +2459,14 @@ class ChatSession internal constructor(
      * keeps going; one that keeps saying nothing is closed honestly instead of being looped.
      */
     private var silentStopsWithoutProgress = 0
+
+    /**
+     * 2026-12-25 (Codex shape): how many automatic reconnects this turn has made, and the last
+     * connection delay so the doubling is continuous. Codex shows this as "Reconnecting... n/max"
+     * (verified in responses_retry.rs); the app had no automatic retry at all.
+     */
+    private var autoRetryAttempt = 0
+    private var autoRetryDelayMs = com.codespace.ide.engine.ErrorShape.CONNECTION_INITIAL_MS
 
     private var wrapUpSpent = false
     /** True when the last tool dispatched this turn did not actually work. */
@@ -3837,6 +3847,40 @@ class ChatSession internal constructor(
                 // (chatErrorConfirmationPart.ts:79). The wait is whatever the provider said.
                 // The already-streamed prefix is kept, so a pressed Retry continues from it.
                 retryPrefixText = streamBufVisible
+                // 2026-12-25 (owner: "Cover all the gaps with codex's shape fully"). Codex retries
+                // the request itself and says so - "Reconnecting... n/max" - instead of handing the
+                // reader a dead end. The decision is pure and tested; a terminal outcome (a refused
+                // request, a spend ceiling, a policy refusal, a provider that already answered) is
+                // never retried, because a new generation cannot repair it and would be billed
+                // twice for the same answer.
+                val retry = com.codespace.ide.engine.ErrorShape.autoRetry(
+                    err = err,
+                    attempt = autoRetryAttempt + 1,
+                    retryAfterSec = (err as? com.codespace.ide.engine.ChatError.RateLimited)?.retryAfterSec,
+                    previousDelayMs = autoRetryDelayMs,
+                )
+                if (retry.allowed) {
+                    autoRetryAttempt = retry.attempt
+                    autoRetryDelayMs = com.codespace.ide.engine.ErrorShape
+                        .nextConnectionDelay(retry.delayMs)
+                    // The counter is a note, not a failure card: the turn is still alive.
+                    appendRow(ChatRowModel.InfoNote(
+                        retry.notice, ChatRowModel.NoticeKind.ENGINE_NOTICE,
+                    ))
+                    runCatching {
+                        com.codespace.ide.agent.CopilotDiag.record(
+                            com.codespace.ide.agent.CopilotDiag.Kind.RETRY_SCHEDULED,
+                            selection.value.providerId, true,
+                            retry.notice + " in " + retry.delayMs + "ms",
+                        )
+                    }
+                    endStream(gen)
+                    scope.launch {
+                        kotlinx.coroutines.delay(retry.delayMs)
+                        retry()
+                    }
+                    return
+                }
                 // Item 36: the retry verdict is folded INTO the failure card rather than appended
                 // as a second row - one error, one card, and the card stays the last row so the
                 // failure is still visibly the last thing that happened.

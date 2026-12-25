@@ -149,6 +149,70 @@ sealed class ChatError(val userVerdict: String, val retryable: Boolean) {
     /** Over-budget payload refusal (BudgetGuard) — honest, no silent trim. */
     class OverBudget(val detail: String) :
         ChatError("Message too large to send. $detail", false)
+
+    /**
+     * 2026-12-25 (Codex shape, verified): Codex's `ServerOverloaded` says "Selected model is at
+     * capacity. Please try a different model." A 503 or an "overloaded" body is a CAPACITY fact with
+     * its own advice, not a generic server fault, and telling them apart is what makes the advice
+     * actionable.
+     */
+    class Capacity(val providerDetail: String = "") : ChatError(
+        buildString {
+            append("The model is at capacity right now. Try again in a moment, or switch to a ")
+            append("different model.")
+            if (providerDetail.isNotBlank()) append(" The provider said: ").append(providerDetail)
+        },
+        true,
+    )
+
+    /**
+     * Codex splits the spend limits by SCOPE, because the fix differs: `APISpendLimitExceeded`
+     * names the key, the project or the organisation. Ours merged all three into one sentence, so
+     * the owner could not tell which ceiling he had hit.
+     */
+    class SpendLimit(val scope: String, val providerDetail: String = "") : ChatError(
+        "Your API " + scope + " has reached its spend limit." +
+            (if (providerDetail.isNotBlank()) " The provider said: " + providerDetail else ""),
+        false,
+    ) {
+        companion object {
+            const val API_KEY = "key"
+            const val PROJECT = "project"
+            const val ORGANIZATION = "organization"
+
+            /** Which ceiling the provider's own words name, or null when they name none. */
+            fun scopeFrom(text: String): String? {
+                val t = text.lowercase()
+                return when {
+                    t.contains("organization") || t.contains("organisation") -> ORGANIZATION
+                    t.contains("project") -> PROJECT
+                    t.contains("api key") || t.contains("api_key") || t.contains("this key") -> API_KEY
+                    else -> null
+                }
+            }
+        }
+    }
+
+    /**
+     * Codex names the policy that refused: CyberPolicy, BioPolicy, MisalignmentPolicyViolation,
+     * ContentPolicyViolation, InferenceHookDenied. Ours said "stopped" without saying by what, so a
+     * refusal could not be told apart from a fault.
+     */
+    class PolicyRefused(val policy: String, val detail: String = "") : ChatError(
+        "The provider's " + policy + " policy refused this request" +
+            (if (detail.isNotBlank()) ": " + detail else "."),
+        false,
+    )
+
+    /**
+     * Codex's `ResponseIncomplete(reason)`: the provider answered and STOPPED EARLY, with a reason.
+     * Terminal on purpose - a retry is a new generation and cannot finish the previous answer.
+     */
+    class ResponseIncomplete(val reason: String) : ChatError(
+        "The provider stopped before finishing the answer (" + reason + "). " +
+            "Send again to retry it.",
+        false,
+    )
 }
 
 object ErrorTaxonomy {
@@ -341,7 +405,9 @@ object ErrorTaxonomy {
 
     private fun brief(s: String): String {
         val t = s.replace('\n', ' ').trim()
-        return if (t.length <= 120) t else t.take(117) + "..."
+        // 2026-12-25 (Codex shape): 120 chars cut from the END lost exactly the part of a provider's
+        // message that says what to do. Codex caps at 2 KB and truncates in the MIDDLE.
+        return ErrorShape.middleTruncate(t)
     }
 }
 
@@ -367,6 +433,13 @@ enum class FailureCluster(val id: String) {
     NETWORK("network"),
     BUDGET("budget"),
     USER_STOP("user_stop"),
+    // 2026-12-25 (Codex shape): capacity, a spend ceiling, a policy refusal and a provider that
+    // stopped early are four different causes, so counting them as "provider down" or "request"
+    // hid the one that actually repeats.
+    CAPACITY("capacity"),
+    SPEND_LIMIT("spend_limit"),
+    POLICY("policy"),
+    INCOMPLETE("incomplete"),
 }
 
 fun ChatError.cluster(): FailureCluster = when (this) {
@@ -380,6 +453,10 @@ fun ChatError.cluster(): FailureCluster = when (this) {
     is ChatError.Network -> FailureCluster.NETWORK
     is ChatError.OverBudget -> FailureCluster.BUDGET
     is ChatError.Cancelled -> FailureCluster.USER_STOP
+    is ChatError.Capacity -> FailureCluster.CAPACITY
+    is ChatError.SpendLimit -> FailureCluster.SPEND_LIMIT
+    is ChatError.PolicyRefused -> FailureCluster.POLICY
+    is ChatError.ResponseIncomplete -> FailureCluster.INCOMPLETE
 }
 
 /**

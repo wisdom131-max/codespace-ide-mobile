@@ -42,6 +42,10 @@ internal object ChatStatusMapping {
         is ChatError.RateLimited -> ChatRowModel.Failed(
             RateLimitMessage.VERDICT, RateLimitMessage.detail(err.retryAfterSec), err.retryable,
         )
+        // 2026-12-25 (Codex shape): a spend ceiling is not a credits card and not a plain failure.
+        // It names WHICH ceiling, because topping up a key and raising a project limit are
+        // different actions, and Codex's own message names the scope.
+        is ChatError.SpendLimit -> ChatRowModel.Failed(err.userVerdict, advice ?: "", false)
         // Item 36: the retry verdict rides INSIDE the failure card, as its detail. A second row
         // would break the one-error-one-card contract the UI and its tests rely on (and would be
         // the last row, so "is the last row a failure card" would answer no for an actual failure).

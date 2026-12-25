@@ -76,6 +76,12 @@ object ChatFailureAdvice {
         is ChatError.RateLimited -> ProviderErrorFacts(status = 429, retryAfterSec = err.retryAfterSec)
         is ChatError.OutOfCredits -> ProviderErrorFacts(status = 402, code = "insufficient_quota")
         is ChatError.Auth -> ProviderErrorFacts(status = 401, message = err.detail)
+        // 2026-12-25 (Codex shape): each of these has its own status and its own advice, so the
+        // facts a verdict proves are stated rather than left to the generic branch.
+        is ChatError.Capacity -> ProviderErrorFacts(status = 503, message = err.providerDetail)
+        is ChatError.SpendLimit -> ProviderErrorFacts(status = 402, code = "spend_limit")
+        is ChatError.PolicyRefused -> ProviderErrorFacts(code = err.policy)
+        is ChatError.ResponseIncomplete -> ProviderErrorFacts(code = "incomplete_response")
         else -> null
     }
 
@@ -89,6 +95,35 @@ object ChatFailureAdvice {
         externalWriteDone: Boolean = false,
         alternativeModel: String? = null,
     ): RecoveryPlan? {
+        // 2026-12-25 (Codex shape): four causes whose advice is NOT derivable from a status code,
+        // because the fix differs from every neighbour. Codex answers each of them by name.
+        when (err) {
+            is ChatError.Capacity -> return com.codespace.ide.engine.RecoveryPlan(
+                com.codespace.ide.engine.RecoveryAction.ALTERNATIVE_MODEL_AVAILABLE,
+                "The model is at capacity, not broken. Retry in a moment or pick another model.",
+                retryable = true,
+                alternativeModel = alternativeModel,
+            )
+            is ChatError.SpendLimit -> return com.codespace.ide.engine.RecoveryPlan(
+                com.codespace.ide.engine.RecoveryAction.USER_ACTION_REQUIRED,
+                "The spend limit is on your " + err.scope + ", so raising a different limit will " +
+                    "not help. Raise this one, or switch to a provider whose limit is higher.",
+                retryable = false,
+            )
+            is ChatError.PolicyRefused -> return com.codespace.ide.engine.RecoveryPlan(
+                com.codespace.ide.engine.RecoveryAction.PERMANENT_FAILURE,
+                "The provider's " + err.policy + " policy refused this request. Sending it again " +
+                    "will be refused again; change what you are asking for.",
+                retryable = false,
+            )
+            is ChatError.ResponseIncomplete -> return com.codespace.ide.engine.RecoveryPlan(
+                com.codespace.ide.engine.RecoveryAction.PERMANENT_FAILURE,
+                "The provider stopped before finishing (" + err.reason + "). A retry is a new " +
+                    "generation, so send it again yourself if you want the rest.",
+                retryable = false,
+            )
+            else -> Unit
+        }
         val facts = factsFor(err) ?: return null
         return RecoveryPlanner.plan(facts, attempt, externalWriteDone, alternativeModel)
     }

@@ -47,11 +47,16 @@ class DiagRetryIntegrationTest {
 
     private fun kinds() = CopilotDiag.recent().map { it.kind }
 
-    @Test fun `a first failure with no retry pressed emits no retry event`() {
+    /**
+     * 2026-12-25 (owner: Codex's shape). Codex reconnects by itself, so a retryable first failure
+     * now DOES emit a scheduled-retry event; what must stay true is that it is a retry event, not a
+     * claim that a retry already succeeded, and that a terminal failure emits none.
+     */
+    @Test fun `a retryable first failure schedules a retry and says so`() {
         val s = session(RateLimitedThenOk())
         s.send("hi")
         settle(s)
-        assertTrue(kinds().none { it.name.startsWith("RETRY") })
+        assertEquals(1, kinds().count { it == CopilotDiag.Kind.RETRY_SCHEDULED })
     }
 
     @Test fun `pressing retry emits RETRY_STARTED from the real retry path`() {
@@ -81,8 +86,10 @@ class DiagRetryIntegrationTest {
         settle(s)
         s.retry()
         settle(s)
+        // 2026-12-25: a retryable failure now schedules a retry by itself (Codex's shape), so the
+        // scheduled event is expected. What must never appear is a claim that retries were
+        // EXHAUSTED when failover never ran: that would be a fact nobody established.
         assertTrue(kinds().none { it == CopilotDiag.Kind.RETRY_EXHAUSTED })
-        assertTrue(kinds().none { it == CopilotDiag.Kind.RETRY_SCHEDULED })
     }
 
     @Test fun `a normal turn with no failure emits no retry event`() {
