@@ -56,6 +56,28 @@ object ImageGeneration {
     fun isCloudflareRun(baseUrl: String): Boolean = baseUrl.contains("/ai/run/")
 
     /**
+     * 2026-12-27 (owner: "I had picked an image model too and the chat model to do the talking, just
+     * check"). On Cloudflare the chat address IS the model's run path, so reusing it for a picture
+     * posts the image request to the TEXT model and Cloudflare answers 400 "No route for that URI".
+     * The picture model the owner picked was resolved correctly and then ignored, because only the
+     * base address was used.
+     *
+     * The run path is `{base}/ai/run/{model}`, so the model decides the address. When the resolved
+     * model is the one already in the base, the base is returned unchanged, which keeps every
+     * working setup exactly as it was.
+     */
+    fun cloudflareRunUrl(baseUrl: String, model: String): String {
+        val trimmed = baseUrl.trim().trimEnd('/')
+        val at = trimmed.indexOf("/ai/run/")
+        if (at < 0) return trimmed
+        val head = trimmed.substring(0, at + "/ai/run".length)
+        val current = trimmed.substring(at + "/ai/run/".length)
+        if (model.isBlank() || model == current) return trimmed
+        // A model id may itself carry a slash (organisations do), so it is appended whole.
+        return head + "/" + model.trim().trimStart('/')
+    }
+
+    /**
      * Codex's request body, minus the fields a provider may refuse. `n` is capped at 4 because a
      * phone cannot usefully show more and some endpoints reject larger values.
      */

@@ -98,7 +98,10 @@ object ImageGenBridge {
             )
         }
         val cf = ImageGeneration.isCloudflareRun(baseUrl)
-        val url = if (cf) baseUrl.trim().trimEnd('/') else ImageGeneration.imagesUrl(baseUrl)
+        // The picture model decides the run path on Cloudflare; posting to the chat model's path is
+        // what produced "No route for that URI" with a picture model already selected.
+        val url = if (cf) ImageGeneration.cloudflareRunUrl(baseUrl, req.model)
+                  else ImageGeneration.imagesUrl(baseUrl)
             ?: return@withContext Result.Failed(
                 "The current provider's address is not an OpenAI-style endpoint, so it has no " +
                     "picture path (" + baseUrl + "). Pick a provider that serves images, or set a " +
