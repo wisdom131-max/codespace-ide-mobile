@@ -45,6 +45,12 @@ data class ChatPanelUiState(
      * previous one, and the live section would re-host that turn's work and expand it.
      */
     val activeTurnId: String = "",
+    /**
+     * 2026-12-27: a stop has been asked for and the work has not yet finished unwinding. Claude Code
+     * makes this a state of its own (isTurnBeingStopped), so pressing interrupt never looks like
+     * either "still working" or "already stopped" when it is neither.
+     */
+    val stopping: Boolean = false,
 )
 
 /**
@@ -1635,6 +1641,35 @@ class ChatSession internal constructor(
         // an answer that never arrived. Doing this properly needs either a real-time scheduler or
         // transport-level accounting that separates a data line from a ':' heartbeat. Neither is a
         // guess I am willing to ship, so the clock is armed and fed but not polled.
+        // 2026-12-27 (owner: "Cover all gaps"): the stall clock is now POLLED. The earlier attempt
+        // at this was abandoned because a self-rescheduling loop never let the session go quiet,
+        // and that defect was real. The loop below is bounded by the attempt itself: it exits when
+        // the attempt is finished or sealed, and the finally cancels it, so it can only exist while
+        // a request is actually live. Two stages, because one hard timeout leaves the owner two
+        // minutes of an unchanged spinner: a soft row at StallNotice.SOFT_SILENCE_MS that updates
+        // in place, and the hard stop at the watchdog's own span.
+        attempt.ticker = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                while (!attempt.finished && !attempt.sealed) {
+                    kotlinx.coroutines.delay(stallTickMs)
+                    if (attempt.finished || attempt.sealed) break
+                    val now = System.currentTimeMillis()
+                    val silent = attempt.watchdog.silentForMs(now)
+                    if (silent >= StallNotice.SOFT_SILENCE_MS && !attempt.stallNoted) {
+                        attempt.stallNoted = true
+                        ui.value = ui.value.copy(
+                            rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)),
+                        )
+                    }
+                    if (attempt.watchdog.expired(now)) {
+                        onAttemptStalled(attempt, silent)
+                        break
+                    }
+                }
+            } catch (_: kotlinx.coroutines.CancellationException) {
+            } catch (_: Throwable) {
+            }
+        }
         restoreDeliveryOnce()
         if (!delivery.beginSubmission(deliverySession, execId)) return
         activeExecId = execId
@@ -1745,7 +1780,7 @@ class ChatSession internal constructor(
                 ),
                 ChatRowModel.NoticeKind.WORK_STEP,
             ))
-            ui.value = ui.value.copy(streaming = false)
+            ui.value = ui.value.copy(streaming = false, stopping = false)
             return
         }
         // STAGE 3 (Checkpoint 0.5): the job is created LAZY, so it cannot run before the session
@@ -1917,7 +1952,7 @@ class ChatSession internal constructor(
                         owned = sendJob == null || sendJob === self,
                     )
                 ) {
-                    if (ui.value.streaming) ui.value = ui.value.copy(streaming = false)
+                    if (ui.value.streaming) ui.value = ui.value.copy(streaming = false, stopping = false)
                 }
                 // STAGE 5: the stall timer dies with the attempt. Without this the timer outlives
                 // the turn, the session is never idle again, and a later stall check would fire
@@ -2144,6 +2179,7 @@ class ChatSession internal constructor(
         // Stop means stopped - but only for the attempt that still owns the screen. When a 429
         // retry is ARMED there is no active collect to notice the cancellation, so streaming would
         // otherwise stay true and the composer would look busy forever.
+        if (ui.value.streaming) ui.value = ui.value.copy(stopping = true)
         if (attempt == null || attempts.current() === attempt) {
             // G34: Stop publishes TurnAborted(INTERRUPTED) - the owner ending the turn.
             turnLifecycle.currentTurnId?.let {
@@ -2152,7 +2188,7 @@ class ChatSession internal constructor(
             if (ui.value.streaming) {
                 // A cancelled partial keeps its cursor on purpose: ChatSessionMappingTest pins it,
                 // and Stop is the owner's own decision, so the row is left exactly as it was.
-                ui.value = ui.value.copy(streaming = false)
+                ui.value = ui.value.copy(streaming = false, stopping = false)
                 recordTurnTrace(com.codespace.ide.engine.FinishReason.CANCELLED.name)
             }
         }
@@ -2357,7 +2393,7 @@ class ChatSession internal constructor(
                     owned = true,
                 ) && ui.value.streaming
             ) {
-                ui.value = ui.value.copy(streaming = false)
+                ui.value = ui.value.copy(streaming = false, stopping = false)
             }
             // Released once the turn is handed over; the streaming guard covers the rest.
             confirmInFlight.set(false)
@@ -3365,7 +3401,7 @@ class ChatSession internal constructor(
                 owned = ownsIndicator,
             ) && ui.value.streaming
         ) {
-            ui.value = ui.value.copy(streaming = false)
+            ui.value = ui.value.copy(streaming = false, stopping = false)
         }
         continuationInFlight = false
         attempt?.claimFinalization()
@@ -3430,7 +3466,13 @@ class ChatSession internal constructor(
                 }
                 streamBufVisible = text
                 // Keepalives, usage-only frames and re-sent identical chunks are silence.
-                attempts.current()?.watchdog?.noteProgress(System.currentTimeMillis())
+                attempts.current()?.let { live ->
+                    live.watchdog.noteProgress(System.currentTimeMillis())
+                    if (live.stallNoted) {
+                        live.stallNoted = false
+                        ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, null))
+                    }
+                }
                 // The connection answered, so the state the notice described has ended.
                 showReconnectNotice(null)
                 // STAGE 4: paint only when it is worth painting. See the field comment above.
@@ -4017,6 +4059,28 @@ class ChatSession internal constructor(
             }
         }
     }
+    /**
+     * 2026-12-27: the stream has produced no visible character for the watchdog's whole span, so it
+     * is dead, not slow. Stop the request and CLOSE THE TURN, because the failure the owner saw was
+     * a composer that stayed in the stop state with nothing coming - the transport cannot report
+     * this stall (a ':' keepalive resets its byte-idle timeout), so nothing else would have.
+     */
+    private fun onAttemptStalled(attempt: com.codespace.ide.chat.panel.RequestAttempt, silentMs: Long) {
+        attempt.cancelRequested = true
+        attempt.finished = true
+        attempt.watchdog.disarm()
+        attempt.job?.cancel()
+        ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, null))
+        appendRow(ChatRowModel.InfoNote(StallNotice.hardText(silentMs), ChatRowModel.NoticeKind.ENGINE_NOTICE))
+        runCatching {
+            com.codespace.ide.agent.CopilotDiag.record(
+                com.codespace.ide.agent.CopilotDiag.Kind.STREAM_STALLED,
+                selection.value.providerId, true, "silent " + silentMs + "ms",
+            )
+        }
+        endStream(requestGate.current, closesTurn = true, error = StallNotice.hardText(silentMs))
+    }
+
     /**
      * Batch 2: hand a proposed write to the EXISTING staged-change store.
      *

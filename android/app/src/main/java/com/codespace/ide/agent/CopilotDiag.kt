@@ -35,6 +35,8 @@ object CopilotDiag {
         // 2026-12-27: a restored tree whose links had to be repaired. The fact is kept even though
         // the chat shows the repaired tree, because a repeated repair means the writer is wrong.
         TREE_CHAIN_REPAIRED,
+        /** 2026-12-27: a live stream that produced no visible text for the watchdog's whole span. */
+        STREAM_STALLED,
     }
 
     /** Bounded so a long session cannot grow memory without limit. */

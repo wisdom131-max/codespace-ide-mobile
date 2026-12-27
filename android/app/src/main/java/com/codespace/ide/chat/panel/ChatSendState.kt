@@ -21,6 +21,8 @@ internal enum class SendMode {
     IDLE_EMPTY,
     /** Has text, ready. */
     READY,
+    /** A stop has been asked for and the work is still unwinding: say so, do not pretend. */
+    STOPPING,
     /** A request is running and the field is empty: stop only. */
     STREAMING,
     /** A request is running and the user has typed: stop-and-send becomes meaningful. */
@@ -69,9 +71,13 @@ internal object ChatSendState {
         needsSetup: Boolean,
         modelBlank: Boolean,
         hasText: Boolean,
+        stopping: Boolean = false,
     ): SendControlSpec {
         val mode = when {
             needsSetup -> SendMode.SETUP
+            // A stop that has not finished yet outranks everything else: the field may still hold
+            // text, but the honest answer is that the previous work is still coming to a halt.
+            stopping && streaming -> SendMode.STOPPING
             modelBlank -> SendMode.PICK_MODEL
             streaming && hasText -> SendMode.STREAMING_WITH_TEXT
             streaming -> SendMode.STREAMING
@@ -84,6 +90,15 @@ internal object ChatSendState {
                 SendControlSpec(mode, SendAction.OPEN_MODEL_PICKER, false, false, emptyList(), "Pick model", false)
             SendMode.IDLE_EMPTY -> SendControlSpec(mode, SendAction.NONE, false, false, emptyList(), "Send", true)
             SendMode.READY -> SendControlSpec(mode, SendAction.SEND, false, false, emptyList(), "Send", false)
+            SendMode.STOPPING -> SendControlSpec(
+                mode = mode,
+                tapAction = SendAction.STOP,
+                showsStop = true,
+                showsChevron = false,
+                menu = emptyList(),
+                label = "Stopping",
+                dimmed = true,
+            )
             SendMode.STREAMING, SendMode.STREAMING_WITH_TEXT -> SendControlSpec(
                 mode = mode,
                 tapAction = SendAction.STOP,

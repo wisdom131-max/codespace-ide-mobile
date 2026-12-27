@@ -64,6 +64,8 @@ internal fun ChatInputComposer(
     onValueChange: (String) -> Unit,
     placeholder: String,
     streaming: Boolean,
+    /** A stop has been asked for and the work is still unwinding. */
+    stopping: Boolean = false,
     needsSetup: Boolean,
     modelLabel: String,
     effortLabel: String?,
@@ -95,6 +97,7 @@ internal fun ChatInputComposer(
             needsSetup = needsSetup,
             modelBlank = modelLabel.isBlank(),
             hasText = value.isNotBlank(),
+            stopping = stopping,
         )
         // The panel-level ring around the card (was 8/6): the card is the visual object,
         // so this only needs to separate it from the message list, not frame it.

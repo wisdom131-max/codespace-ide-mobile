@@ -695,6 +695,7 @@ private fun ChatBody(
                 "Editing your message. Sending replaces it and removes what came after."
             else "Message " + selection.providerId,
             streaming = state.streaming,
+            stopping = state.stopping,
             needsSetup = resolved is ResolvedSelection.NeedsSetup,
             modelLabel = selection.modelId,
             effortLabel = null,

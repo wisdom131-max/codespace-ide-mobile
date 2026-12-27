@@ -63,6 +63,10 @@ internal class RequestAttempt(
     @Volatile
     var cancelRequested: Boolean = false
 
+    /** True once the soft "still waiting" row is on screen, so it is added and removed once. */
+    @Volatile
+    var stallNoted: Boolean = false
+
     /** Set in the collector's finally: no further text will arrive. */
     @Volatile
     var sealed: Boolean = false
