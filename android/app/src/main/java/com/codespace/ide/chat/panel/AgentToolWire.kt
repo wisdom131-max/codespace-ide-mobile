@@ -578,6 +578,21 @@ internal object AgentToolWire {
                 )
             }
 
+            // 2026-12-27 (owner's device log: several runs, every one stopping at the second step).
+            // The carry-on rule above needs a todo board, and a copilot that never wrote one had
+            // nothing to trip it, so a stop straight after a FAILED tool was delivered as a finished
+            // answer. Codex needs no board: its prompt says keep going until the problem is solved,
+            // and the failure is in its context. This is that rule as a mechanism: a stop that
+            // follows a failed call is a stop mid-problem, so it is continued once.
+            if (mode != ChatMode.ASK && lastToolFailed) {
+                return ToolDecision.Incomplete(
+                    visible,
+                    "The last tool this turn ran had failed, so the turn was not finished. " +
+                        "Continuing once to fix the cause: read the failure, change the argument " +
+                        "or the approach, and if it cannot be done, say what blocked it in one line.",
+                    silentStop = true,
+                )
+            }
             return ToolDecision.Answer(visible)
         }
 

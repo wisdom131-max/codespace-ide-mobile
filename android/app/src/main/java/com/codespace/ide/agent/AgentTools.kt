@@ -697,7 +697,16 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "install_skills_from" -> installSkillsFrom(args.getString("path"), context)
                 "command_output" -> commandOutput(args)
                 "command_input" -> commandInput(args)
-                "run_command" -> runCommand(args.getString("command"), args.optString("workdir").ifBlank { null }, context)
+                "run_command" -> {
+                    // 2026-12-27: a phone path inside the command is rewritten to its guest form
+                    // before it runs, and the result names the rewrite so nothing is hidden.
+                    val asked = args.getString("command")
+                    val (translated, rewrites) = translateHostPathsInCommand(asked, context)
+                    val ran = runCommand(translated, args.optString("workdir").ifBlank { null }, context)
+                    if (rewrites.isEmpty()) ran
+                    else ran + "\nPath rewritten for the guest: " + rewrites.joinToString("; ") +
+                        " (the file is the same file; only the name it has where commands run)"
+                }
                 // 2026-10-31: the stub is gone. `plan` now stages a real plan in the same
                 // board manage_todo_list writes, so an approved plan is a visible checklist
                 // the user can watch rather than a sentence saying planning is unavailable.
@@ -4759,6 +4768,29 @@ You can use multiple tools in sequence. When done, give a final summary.
      * one path is why checksum could report "No such file" on a file read_file had just read.
      * Every tool now asks the same tested core (resolver/PathResolver -> HostResolution).
      */
+    /**
+     * 2026-12-27 (owner's device log). The model was handed a phone path for its attachment, so it
+     * ran `unzip -l '/storage/emulated/0/My codespace app 1/.vncode/attachments/x.7z'` inside the
+     * Ubuntu guest and got exit code 9 on every attempt. The guest only mounts /sdcard and
+     * /host-files, and the app already knew the mapping (its own result line printed it) but never
+     * applied it to the command text. Codex never has this problem because a path it is given is
+     * already the path its tools use.
+     *
+     * Rewriting the command is the honest fix: the model meant that file, and the file exists under
+     * another name in the place commands run. Only known host prefixes are touched, quoted or not,
+     * and the result says what was rewritten so the transcript is not a lie about what ran.
+     */
+    private fun translateHostPathsInCommand(command: String, context: Context): Pair<String, List<String>> {
+        val root = runCatching { com.codespace.ide.security.TrustState.activeProjectRoot(context) }.getOrNull()
+        if (root.isNullOrBlank()) return command to emptyList()
+        val guestRoot = runCatching {
+            com.codespace.ide.terminal.ProotInstaller.hostToGuestPath(context, root)
+        }.getOrNull()
+        if (guestRoot.isNullOrBlank() || guestRoot == root) return command to emptyList()
+        if (!command.contains(root)) return command to emptyList()
+        return command.replace(root, guestRoot) to listOf(root + " -> " + guestRoot)
+    }
+
     private fun guestPath(path: String, context: Context): String =
         ToolPathResolver.resolve(context, path)
 

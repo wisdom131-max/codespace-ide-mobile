@@ -38,7 +38,18 @@ object HostResolution {
         packageName: String,
         rootfsPath: String,
     ): String {
-        val path = raw.trim()
+        // 2026-12-27 (owner's device log): the copilot sent {"path": ""} twice and got "A file path
+        // is required here" both times, then the repeat guard ended its turn. An empty path is not a
+        // malformed call, it is "the place I am working in", which every file tool already knows.
+        // Blank now means the active project root, and only a blank with no project is an error.
+        val trimmed = raw.trim()
+        val path = if (trimmed.isEmpty()) {
+            projectRoot?.takeIf { it.isNotBlank() }
+                ?: throw IllegalArgumentException(
+                    "No file path was given and no project is open, so there is nothing to read. " +
+                        "Ask the user which folder to use, or open one, then call again.",
+                )
+        } else trimmed
         require(path.isNotEmpty()) { "A file path is required here; nothing was read or written." }
         val file = File(path)
         if (!file.isAbsolute) {

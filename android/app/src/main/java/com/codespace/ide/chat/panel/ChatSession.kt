@@ -820,7 +820,16 @@ class ChatSession internal constructor(
             val file = java.io.File(dir, safe)
             val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
             file.writeBytes(bytes)
-            file.absolutePath
+            // 2026-12-27 (owner's device log: exit code 9 on every unpack). The absolute PHONE path
+            // was handed to the model as "it is on disk at", and commands run inside the Ubuntu
+            // guest where that path does not exist. The guest form is what its own run_command can
+            // open, so that is what it is told; the phone path is named too, because a human reading
+            // the transcript may be looking at the file in a phone file manager.
+            val host = file.absolutePath
+            val guest = runCatching {
+                com.codespace.ide.terminal.ProotInstaller.hostToGuestPath(ctx, host)
+            }.getOrNull()
+            if (!guest.isNullOrBlank()) guest else host
         }.getOrNull()
     }
 
@@ -2533,7 +2542,10 @@ class ChatSession internal constructor(
         if (userText.isBlank()) return
         runCatching {
             val cp = com.codespace.ide.chat.checkpoint.Checkpoint(
-                turnId = "t" + System.currentTimeMillis(),
+                // 2026-12-27: the checkpoint used to mint its own clock id while the tree's steps
+                // used the turn stamp, so the two disagreed about which turn they belonged to and a
+                // restored transcript placed the tree beside the wrong message. One turn, one id.
+                turnId = turnLifecycle.currentTurnId ?: ("t" + System.currentTimeMillis()),
                 createdAtMs = System.currentTimeMillis(),
                 goal = userText,
                 // DEVICE REPORT (2026-12-04): every card read "state=completed (UNKNOWN)", because
@@ -3190,6 +3202,15 @@ class ChatSession internal constructor(
      * does not start a new attempt, so the cancelled attempt is still current and still clears its
      * own indicator - which is what makes Stop feel immediate.
      */
+    /**
+     * 2026-12-27 (owner: "I want just one box that updates the numbers and clears off when the
+     * network is back"). Null removes it; a string updates it in place. The fact of every attempt is
+     * kept by CopilotDiag, which is where a permanent record belongs.
+     */
+    private fun showReconnectNotice(text: String?) {
+        ui.value = ui.value.copy(rows = com.codespace.ide.chat.panel.ReconnectNotice.apply(ui.value.rows, text))
+    }
+
     private fun endStream(
         gen: Int = requestGate.current,
         closesTurn: Boolean = true,
@@ -3410,6 +3431,8 @@ class ChatSession internal constructor(
                 streamBufVisible = text
                 // Keepalives, usage-only frames and re-sent identical chunks are silence.
                 attempts.current()?.watchdog?.noteProgress(System.currentTimeMillis())
+                // The connection answered, so the state the notice described has ended.
+                showReconnectNotice(null)
                 // STAGE 4: paint only when it is worth painting. See the field comment above.
                 val nowMs = System.currentTimeMillis()
                 val due = nowMs - lastPublishMs >= publishIntervalMs ||
@@ -3953,10 +3976,10 @@ class ChatSession internal constructor(
                     autoRetryAttempt = retry.attempt
                     autoRetryDelayMs = com.codespace.ide.engine.ErrorShape
                         .nextConnectionDelay(retry.delayMs)
-                    // The counter is a note, not a failure card: the turn is still alive.
-                    appendRow(ChatRowModel.InfoNote(
-                        retry.notice, ChatRowModel.NoticeKind.ENGINE_NOTICE,
-                    ))
+                    // The counter is a note, not a failure card: the turn is still alive. ONE note:
+                    // the next attempt replaces its text instead of adding a fifth box, and a
+                    // recovered connection removes it (the attempts stay in CopilotDiag).
+                    showReconnectNotice(retry.notice)
                     runCatching {
                         com.codespace.ide.agent.CopilotDiag.record(
                             com.codespace.ide.agent.CopilotDiag.Kind.RETRY_SCHEDULED,
@@ -3976,7 +3999,12 @@ class ChatSession internal constructor(
                 // failure is still visibly the last thing that happened.
                 appendRow(ChatStatusMapping.rowForError(err, ChatFailureAdvice.adviceFor(err)))
                 // STAGE 5: through the one finalizer, which also refuses a stale attempt.
-                endStream(gen)
+                // 2026-12-27 (owner: "the copilot gets stuck and doesn't reply, the button stays").
+                // The ladder closes and reopens the turn on every attempt, so the generation that
+                // finally gave up is not always the one still open. Finalising the CURRENT
+                // generation is what makes the last failure close whatever is open: a card the
+                // reader can see, and a composer that stops pretending work is still coming.
+                endStream(requestGate.current, closesTurn = true, error = err.toString())
             }
         }
     }

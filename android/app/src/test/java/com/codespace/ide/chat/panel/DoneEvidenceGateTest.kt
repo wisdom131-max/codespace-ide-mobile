@@ -25,14 +25,20 @@ class DoneEvidenceGateTest {
     }
 
     @Test
-    fun anOrdinaryAnswerOverAFailedToolStillLands() {
+    fun anOrdinaryAnswerOverAFailedToolLandsAfterOneCarryOn() {
+        // 2026-12-27 (owner's device log: several runs, each stopping at the second step). This test
+        // used to pin "a plain answer over a failed tool is delivered as-is". On the device that is
+        // exactly the stall: the run stopped after a failed command and the turn ended with no work
+        // done. A stop over a failure is now continued ONCE (the same once-per-turn rule every other
+        // gate uses), so the answer still lands, one round later, and a real stall is not accepted.
         val d = AgentToolWire.decide(
             mode = ChatMode.AGENT,
             reply = "That file is not in the project, so there is nothing to open.",
             round = 2,
             lastToolFailed = true,
         )
-        assertTrue("a plain answer must not be refused by evidence it does not have", d is ToolDecision.Answer)
+        assertTrue("a stop over a failure is continued once", d is ToolDecision.Incomplete)
+        assertTrue((d as ToolDecision.Incomplete).silentStop)
     }
 
     @Test
