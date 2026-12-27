@@ -237,12 +237,25 @@ class ThinkingPlacementTest {
     }
 
     @Test
-    fun `a turn with no reply still anchors before the next message`() {
-        // The failed-turn case the older rule was written for: nothing to anchor to but the next
-        // user message, and the work must stay above it rather than sliding to the end of the chat.
+    fun `a turn with no reply never anchors to the next message`() {
+        // G95 (owner 2026-12-27, screenshot): a turn that froze at "2 steps . Reading a file" produced
+        // no reply, and its tree was drawn at the NEXT message - "the thinking tree left its position
+        // to stay with what's my name". Work with no reply of its own belongs at the end of the
+        // transcript, where it is the newest work, and never under a message that is not its own.
         val rows = listOf(user("first"), work("ran one"), user("second"))
         val plan = ThinkingPlacement.plan(rows, listOf(step("n1", "t1", "ran one")), running = false)
         assertEquals(1, plan.size)
-        assertEquals(2, plan[0].anchor)
+        assertEquals("anchored at the end, not above the next message", 3, plan[0].anchor)
+    }
+
+    @Test
+    fun `a reply-less turn's work is moved, not drawn twice`() {
+        // The run now ends at the end of the transcript, so its notes must count as covered or the
+        // reader would see the step as a loose row AND inside the section.
+        val rows = listOf(user("first"), work("ran one"), user("second"))
+        val out = ThinkingPlacement.apply(rows, listOf(step("n1", "t1", "ran one")), running = false)
+        val workRows = out.count { it is ChatRowModel.InfoNote }
+        assertEquals("the note moved into the section", 0, workRows)
+        assertTrue("the section is still drawn", out.any { it is ChatRowModel.Thinking })
     }
 }

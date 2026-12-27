@@ -488,16 +488,13 @@ private fun ChatBody(
                 // 2026-12-27: the three states the reader needs while work is slow or just stopped.
                 // While a turn is open: the tool window, else why nothing has appeared. After it
                 // closes: one line saying what is still open, which is the nudge.
-                val workingLine = if (state.streaming) {
-                    com.codespace.ide.chat.panel.WorkingState.toolLabel(state.runningTool)
-                        ?: com.codespace.ide.chat.panel.WorkingState
-                            .waitingLine(state.queuedCount, state.awaitingFirstWord, modelLabelNow)
-                        ?: ""
-                } else {
-                    com.codespace.ide.chat.panel.WorkingState
-                        .idleNudge(state.openSteps, state.goalActive) ?: ""
-                }
-                rows = withResearchLine(rows, workingLine)
+                // 2026-12-27 (owner, screenshot: "Running list_available_plugins_to_install" drawn
+                // as a grey row inside the conversation; "I want the grey box one line gone from my
+                // app"). The working line is a STATE of the turn, not a message in it. Drawing it as
+                // a transcript row put engine narration into the chat. The fact is not lost: it is
+                // recorded in the diagnostics log where the tool name changes (ChatSession).
+                // modelLabelNow / openSteps still feed the state, so nothing else moves.
+
                 rows = withResearchLine(rows, researchLine)
                 // Batch 3: follow the newest content while the user is at the bottom, and
                 // never fight them once they scroll up. Emits nothing.

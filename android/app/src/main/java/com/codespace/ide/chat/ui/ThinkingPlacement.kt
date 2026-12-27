@@ -35,7 +35,9 @@ internal object ThinkingPlacement {
             if (!isWork(rows[i])) return anchors.contains(i)
             i++
         }
-        return false
+        // G95: a run at the very end of the transcript is covered when a section is anchored at the
+        // end (the reply-less turn below). Without this its notes would be drawn twice.
+        return anchors.contains(rows.size)
     }
 
     /** True for the notes the tree owns: tool work, not app notices. */
@@ -62,14 +64,16 @@ internal object ThinkingPlacement {
      */
     private fun anchorFor(rows: List<ChatRowModel>, runEnd: Int): Int {
         var i = runEnd
-        var firstUser = -1
         while (i < rows.size) {
-            val row = rows[i]
-            if (row is ChatRowModel.AssistantStream) return i
-            if (row is ChatRowModel.User && firstUser < 0) firstUser = i
+            if (rows[i] is ChatRowModel.AssistantStream) return i
             i++
         }
-        return if (firstUser >= 0) firstUser else rows.size
+        // G95 (owner 2026-12-27: the frozen turn's tree "left its position to stay with what's my
+        // name"). A turn that produced NO reply - stopped, failed, or still stuck - used to anchor at
+        // the NEXT message from the owner, so its section read as part of that message. Work with no
+        // reply of its own goes to the end of the transcript, where it is the newest work and can
+        // never be attributed to a message that is not its own.
+        return rows.size
     }
 
     /**
@@ -144,6 +148,20 @@ internal object ThinkingPlacement {
         // Otherwise the note stays as a plain row: losing the work entirely is worse than showing
         // it twice, and the planner can decline to pair a run.
         val covered = sections.map { it.anchor }.toHashSet()
+        // G95: a section anchored at the END of the transcript holds the LAST run of notes, even when
+        // a message from the owner follows it. That is the reply-less turn (stopped, failed, or still
+        // stuck), whose work now goes to the end instead of attaching to the next message. Without
+        // this its notes would be drawn as loose rows AND inside the section.
+        val lastRunStart = rows.indexOfLast { isWork(it) }.let { last ->
+            if (last < 0) -1 else {
+                var i = last
+                while (i > 0 && isWork(rows[i - 1])) i--
+                i
+            }
+        }
+        fun noteIsCovered(index: Int): Boolean =
+            runIsCovered(rows, index, covered) ||
+                (covered.contains(rows.size) && lastRunStart >= 0 && index >= lastRunStart)
         val out = ArrayList<ChatRowModel>(rows.size + sections.size)
         var s = 0
         for (index in rows.indices) {
@@ -161,7 +179,7 @@ internal object ThinkingPlacement {
             val row = rows[index]
             // The work notes belong to a tree now; drawing them again is the grey box the owner
             // asked to be rid of - but only where a tree exists to hold them.
-            if (isWork(row) && runIsCovered(rows, index, covered)) continue
+            if (isWork(row) && noteIsCovered(index)) continue
             out.add(row)
         }
         while (s < sections.size) {

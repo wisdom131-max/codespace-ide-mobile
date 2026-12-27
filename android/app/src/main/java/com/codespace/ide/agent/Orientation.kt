@@ -61,6 +61,14 @@ object RequestAnchor {
             "good morning", "good afternoon", "good evening", "good day",
             "you there", "u there", "still there", "are you there", "anyone", "anyone there",
             "hey there", "hi there", "hello there", "you ok", "u ok", "are you ok",
+            // G95 (owner 2026-12-27): "are you done" REPLACED "install these skills" and the copilot
+            // then answered about the project instead of the task. A question about how the work is
+            // going carries no new request, so it continues the ask exactly like a ping does.
+            "are you done", "you done", "done yet", "is it done", "are we done", "we done",
+            "how far", "how far have you gone", "how is it going", "how's it going",
+            "what is the status", "what's the status", "whats the status",
+            "any progress", "any update", "any luck",
+            "still working", "are you still working", "you still working",
         ).joinToString("|") + ")( there| here)?$",
     )
 

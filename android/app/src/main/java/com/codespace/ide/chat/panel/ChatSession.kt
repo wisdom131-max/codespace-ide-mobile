@@ -338,6 +338,20 @@ class ChatSession internal constructor(
     private val publishIntervalMs = 50L
     /** How often the stall clock is checked. Cheap: one comparison every five seconds. */
     private val stallTickMs = 5_000L
+    /**
+     * G95 (owner 2026-12-27, screenshot: "2 steps . Reading a file", both ticked, button lit, and the
+     * turn never moved again). The stall clock above belongs to a REQUEST ATTEMPT, and only the FIRST
+     * request of a turn makes one: every later request in the same turn is issued by attemptSend,
+     * which registers no attempt and arms no clock. So a request after a tool round could be silent
+     * for ever with nothing watching it, which is exactly what he hit.
+     *
+     * These three fields are the TURN's request clock, set where a request is issued by either
+     * sender, so no request can exist without one. Codex does the same thing lower down: its idle
+     * timeout lives in the stream reader, per event, for every request of every turn.
+     */
+    @Volatile private var requestInFlight = false
+    @Volatile private var requestSilentSince = 0L
+    @Volatile private var requestStallNoted = false
     private val publishChars = 512
     private var failoverAttempts = 0
     /** When the current retry wait began; 0 when not waiting. Banked into pausedMs on the next delta. */
@@ -1637,6 +1651,7 @@ class ChatSession internal constructor(
         // The clock starts now, not at the first delta: a provider that never sends one is exactly
         // the case this guards.
         attempt.watchdog.arm(System.currentTimeMillis())
+        markRequestIssued()
         // STAGE 5 (Checkpoint 0.5): a provider can hold the socket open with SSE keepalives and
         // never answer. The transport cannot see that - its timeout is byte-idle and a ':' comment
         // resets it - so the attempt carries its own stall clock, armed here and re-armed only by
@@ -1854,6 +1869,8 @@ class ChatSession internal constructor(
                     apiKey = cfg.apiKey,
                     model = selection.value.audioModelId,
                 )
+                // G95: this is a REQUEST, and it is the one the old clock never saw.
+                markRequestIssued()
                 engine.send(userText, attachments, if (internal) cfg.copy(noticeTurn = true) else cfg)
                     .collect { ev -> onEvent(ev, cfg, slotName, userText, attachments, confirmOverBudget, gen) }
                 // A turn that ran to completion has no position to resume, so the checkpoint is
@@ -3252,6 +3269,8 @@ class ChatSession internal constructor(
         closesTurn: Boolean = true,
         error: String? = null,
     ) {
+        // G95: no request can still be in flight once a stream is being ended.
+        markRequestDone()
         // STAGE 1: finalising is a command on the one queue, applied by the one writer. The drain
         // keeps it synchronous for the handlers that write rows on the very next line, so no window
         // opens where the code has decided something the UI has not been told.
@@ -3299,15 +3318,64 @@ class ChatSession internal constructor(
      * and then a failure with nothing in between.
      */
     private fun checkStall() {
-        val live = attempts.current() ?: return
-        if (live.finished || live.sealed) return
         val now = System.currentTimeMillis()
-        val silent = live.watchdog.silentForMs(now)
-        if (silent >= StallNotice.SOFT_SILENCE_MS && !live.stallNoted) {
-            live.stallNoted = true
+        val live = attempts.current()
+        if (live != null && !live.finished && !live.sealed) {
+            val silent = live.watchdog.silentForMs(now)
+            if (silent >= StallNotice.SOFT_SILENCE_MS && !live.stallNoted) {
+                live.stallNoted = true
+                ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)))
+            }
+            if (live.watchdog.expired(now)) onAttemptStalled(live, silent)
+            return
+        }
+        // G95: a LATER request in the same turn has no attempt of its own, so the branch above used
+        // to return here and nothing ever fired. The turn's request clock is the witness for every
+        // request, and the same two edges apply: one soft row, then the hard stop.
+        if (!requestInFlight || requestSilentSince <= 0L) return
+        val silent = now - requestSilentSince
+        if (silent >= StallNotice.SOFT_SILENCE_MS && !requestStallNoted) {
+            requestStallNoted = true
             ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)))
         }
-        if (live.watchdog.expired(now)) onAttemptStalled(live, silent)
+        if (silent >= com.codespace.ide.chat.panel.StreamProgressWatchdog.DEFAULT_TIMEOUT_MS) {
+            onRequestStalled(silent)
+        }
+    }
+
+    /** G95: the request clock's three writers. One place each, so no request can miss its clock. */
+    private fun markRequestIssued() {
+        requestSilentSince = System.currentTimeMillis()
+        requestStallNoted = false
+        requestInFlight = true
+    }
+
+    private fun markRequestProgress() {
+        if (requestInFlight) requestSilentSince = System.currentTimeMillis()
+    }
+
+    private fun markRequestDone() {
+        requestInFlight = false
+        requestSilentSince = 0L
+        requestStallNoted = false
+    }
+
+    /**
+     * G95: the hard edge of the request clock. Same visible outcome as onAttemptStalled (one card,
+     * the row removed, the fact logged, the turn closed) because the reader must not be able to tell
+     * which request of the turn went quiet - only that it did.
+     */
+    private fun onRequestStalled(silentMs: Long) {
+        markRequestDone()
+        ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, null))
+        appendRow(ChatRowModel.InfoNote(StallNotice.hardText(silentMs), ChatRowModel.NoticeKind.ENGINE_NOTICE))
+        runCatching {
+            com.codespace.ide.agent.CopilotDiag.record(
+                com.codespace.ide.agent.CopilotDiag.Kind.STREAM_STALLED,
+                selection.value.providerId, true, "request silent " + silentMs + "ms",
+            )
+        }
+        endStream(requestGate.current, closesTurn = true, error = StallNotice.hardText(silentMs))
     }
 
     /**
@@ -3493,6 +3561,7 @@ class ChatSession internal constructor(
                 // Keepalives, usage-only frames and re-sent identical chunks are silence.
                 attempts.current()?.let { live ->
                     live.watchdog.noteProgress(System.currentTimeMillis())
+                    markRequestProgress()
                     if (live.stallNoted) {
                         live.stallNoted = false
                         ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, null))
@@ -4237,7 +4306,20 @@ class ChatSession internal constructor(
         // The tool window opens here and closes with the batch, so a turn between two requests but
         // inside a tool round still reads as working (Claude's hasActiveTools). Kept outside the
         // guard so the guard's body stays the two lines the contract test pins.
-        if (!pollOnly) ui.value = ui.value.copy(runningTool = calls.firstOrNull()?.name.orEmpty())
+        // 2026-12-27 (owner): the working line is no longer a row in the chat, so the fact it carried
+        // is recorded here - once per change, not once per poll. Written without the poll guard's
+        // exact shape so the step-budget guard below stays the first one the budget test finds.
+        val toolLabelNow = calls.firstOrNull()?.name.orEmpty()
+        if (!pollOnly && toolLabelNow != ui.value.runningTool) {
+            ui.value = ui.value.copy(runningTool = toolLabelNow)
+            runCatching {
+                com.codespace.ide.agent.CopilotDiag.record(
+                    com.codespace.ide.agent.CopilotDiag.Kind.RETRIEVAL,
+                    selection.value.providerId, false,
+                    if (toolLabelNow.isEmpty()) "working: idle" else "working: Running " + toolLabelNow,
+                )
+            }
+        }
         if (!pollOnly) {
             toolRound++
             appContext?.let { com.codespace.ide.agent.TaskCounters.noteStep(it, conversationId) }
