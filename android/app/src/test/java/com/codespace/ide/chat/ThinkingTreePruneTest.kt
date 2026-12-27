@@ -16,17 +16,31 @@ class ThinkingTreePruneTest {
     @Test
     fun `pruning drops whole turns and never leaves a fragment`() {
         val root = tempRoot()
-        // Two turns of 70 steps each against MAX_STEPS 120: the first turn must go entirely.
+        // 2026-12-27: the bound is the FILE (MAX_BYTES), not a step count, because a fixed count was
+        // a limit of our own making that made a long turn's tree vanish while its message stayed.
+        // Each step here carries a real excerpt, so two turns of 70 overflow the byte bound and the
+        // older turn must still go as a WHOLE turn, never as a fragment.
+        val excerpt = "x".repeat(20_000)
         for (i in 1..70) {
-            ThinkingTreeStore.appendTo(root, "p", "c", ThinkingTreeStore.Step("a$i", "tA", "step $i"))
+            ThinkingTreeStore.appendTo(root, "p", "c",
+                ThinkingTreeStore.Step("a$i", "tA", "step $i", detail = excerpt))
         }
         for (i in 1..70) {
-            ThinkingTreeStore.appendTo(root, "p", "c", ThinkingTreeStore.Step("b$i", "tB", "step $i"))
+            ThinkingTreeStore.appendTo(root, "p", "c",
+                ThinkingTreeStore.Step("b$i", "tB", "step $i", detail = excerpt))
         }
         val kept = ThinkingTreeStore.loadFrom(root, "p", "c")
-        assertTrue("the cap still holds", kept.size <= ThinkingTreeStore.MAX_STEPS)
+        assertTrue("the byte bound still holds",
+            ThinkingTreeStore.estimateBytes(kept) <= ThinkingTreeStore.MAX_BYTES)
         assertTrue("no fragment of the older turn may remain", kept.none { it.turnId == "tA" })
         assertEquals("the newer turn is kept whole", 70, kept.count { it.turnId == "tB" })
+        // And a normal conversation is never pruned at all: 120 small steps used to be the ceiling.
+        val small = tempRoot()
+        for (i in 1..200) {
+            ThinkingTreeStore.appendTo(small, "p", "c", ThinkingTreeStore.Step("s$i", "tC", "step $i"))
+        }
+        assertEquals("an ordinary long conversation keeps every step", 200,
+            ThinkingTreeStore.loadFrom(small, "p", "c").size)
     }
 
     // 2026-12-14 (owner): a failed call drew a tick because the step was written at dispatch with

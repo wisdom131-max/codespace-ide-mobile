@@ -32,6 +32,9 @@ object CopilotDiag {
         // A save that was consolidated, corrected or refused is a decision, and a decision is the
         // thing being compared against the other agent.
         MEMORY_SAVE, MEMORY_RECALL,
+        // 2026-12-27: a restored tree whose links had to be repaired. The fact is kept even though
+        // the chat shows the repaired tree, because a repeated repair means the writer is wrong.
+        TREE_CHAIN_REPAIRED,
     }
 
     /** Bounded so a long session cannot grow memory without limit. */

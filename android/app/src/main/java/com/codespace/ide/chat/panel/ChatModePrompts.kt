@@ -365,6 +365,10 @@ internal object ChatModePrompts {
     private val FINAL: List<String> = listOf(
         "Your final message should read naturally, like an update from a concise teammate.",
         "You can skip heavy formatting for single, simple actions or confirmations.",
+        // 2026-12-27, Claude Code's own tone rule, verbatim from its shipped binary: a sentence that
+        // ends in a colon and is followed by a call the reader never sees is a broken half-sentence.
+        "Do not use a colon before tool calls: text like \"Let me read the file:\" followed by a " +
+            "call should just be \"Let me read the file.\" with a period.",
         "Brevity is very important as a default. You should be very concise (i.e. no more than 10 " +
             "lines), but can relax this requirement for tasks where additional detail and " +
             "comprehensiveness are important for the user's understanding.",

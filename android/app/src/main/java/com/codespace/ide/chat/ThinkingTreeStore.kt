@@ -28,6 +28,13 @@ object ThinkingTreeStore {
     /** Bounded storage: a runaway tool loop must not become a slow file. */
     const val MAX_STEPS = 120
 
+    /**
+     * 2026-12-27: the real bound. Two megabytes is thousands of steps at the excerpt sizes this
+     * store writes, so a conversation has to be enormous before a turn is evicted, and when it is,
+     * it goes as a whole turn (the old rule) so no message is left holding a fragment.
+     */
+    const val MAX_BYTES = 2_000_000
+
     private const val FILE_SUFFIX = ".tree.json"
 
     /** Where the tree for one conversation lives. Same root as the transcript, different file. */
@@ -84,6 +91,9 @@ object ThinkingTreeStore {
     data class Step(
         val nodeId: String,
         val turnId: String? = null,
+        /** Claude Code's link pair: this step's own identity and the step that produced it. */
+        val uuid: String = "",
+        val parentUuid: String? = null,
         val label: String = "",
         val detail: String = "",
         val ok: Boolean = true,
@@ -202,6 +212,17 @@ object ThinkingTreeStore {
      * guessed one: nothing here invents a step, a state or a timestamp.
      */
     fun loadFrom(root: File, projectId: String, conversationId: String): List<Step> {
+        val raw = loadRaw(root, projectId, conversationId)
+        if (raw.isEmpty()) return raw
+        return order(raw, conversationId)
+    }
+
+    /**
+     * The file in ARRIVAL order, before the chain walk. The append path needs this: eviction must
+     * drop the turn that arrived first, and a chain walk reorders steps by link, so evicting by
+     * list position would drop whichever turn happened to sort first.
+     */
+    internal fun loadRaw(root: File, projectId: String, conversationId: String): List<Step> {
         if (!identified(projectId, conversationId)) return emptyList()
         val file = fileFor(root, projectId, conversationId)
         if (!file.isFile) return emptyList()
@@ -224,6 +245,8 @@ object ThinkingTreeStore {
                 Step(
                     nodeId = id,
                     turnId = o.optString("turnId", "").ifBlank { null },
+                    uuid = o.optString("uuid", ""),
+                    parentUuid = o.optString("parentUuid", "").ifBlank { null },
                     label = o.optString("label", ""),
                     detail = o.optString("detail", ""),
                     // Absent in trees written before 2026-12-07: an empty excerpt, not a crash.
@@ -242,6 +265,24 @@ object ThinkingTreeStore {
         return out
     }
 
+    /**
+     * 2026-12-27: place by LINK, not by position (TreeChain). A file whose links are broken keeps
+     * every step and attaches the broken ones to their turn's root, so a corrupt or half-written
+     * tree can never put a step under another message.
+     */
+    private fun order(out: List<Step>, conversationId: String): List<Step> {
+        val placed = TreeChain.order(out)
+        if (placed.cutEdges.isNotEmpty()) {
+            runCatching {
+                com.codespace.ide.agent.CopilotDiag.record(
+                    com.codespace.ide.agent.CopilotDiag.Kind.TREE_CHAIN_REPAIRED,
+                    conversationId, false, "cut=" + placed.cutEdges.size + " unlinked=" + placed.unlinked,
+                )
+            }
+        }
+        return placed.steps
+    }
+
     fun append(context: Context, projectId: String, conversationId: String, step: Step): Boolean =
         appendTo(rootOf(context), projectId, conversationId, step)
 
@@ -253,16 +294,26 @@ object ThinkingTreeStore {
     fun appendTo(root: File, projectId: String, conversationId: String, step: Step): Boolean {
         if (step.nodeId.isBlank()) return false
         if (!identified(projectId, conversationId)) return false
-        val existing = loadFrom(root, projectId, conversationId).toMutableList()
+        val existing = loadRaw(root, projectId, conversationId).toMutableList()
         val at = existing.indexOfFirst { it.nodeId == step.nodeId }
         if (at >= 0) {
-            existing[at] = step
+            // An update keeps the identity it already had: a rewritten label must not orphan the
+            // steps that point at it.
+            val had = existing[at]
+            existing[at] = step.copy(
+                uuid = step.uuid.ifBlank { had.uuid },
+                parentUuid = step.parentUuid ?: had.parentUuid,
+            )
         } else {
-            existing.add(step)
+            existing.add(linked(step, existing))
             // 2026-12-14: prune a whole turn, oldest first. Dropping single steps from the front
             // left the oldest turn holding a fragment of its work, which reads as a turn that did
             // less than it did.
-            while (existing.size > MAX_STEPS) {
+            // 2026-12-27 (owner: "no artificial limits"): the bound is the FILE, not a step count.
+            // Claude keeps its whole transcript and Codex trims by token budget, so a fixed "120
+            // steps" was a limit of our own making that made a long turn's tree disappear while its
+            // message stayed. A turn is still evicted as a whole, never as a fragment.
+            while (existing.size > 1 && estimateBytes(existing) > MAX_BYTES) {
                 val oldestTurn = existing.first().turnId
                 // A step with no turn cannot be pruned with a turn, and treating every such step as
                 // one group would delete the whole store in a single pass (ThinkingTreeStoreTest
@@ -294,13 +345,36 @@ object ThinkingTreeStore {
         return writeTo(root, projectId, conversationId, existing)
     }
 
+    /** What a step costs on disk, so the bound is bytes and not an invented step count. */
+    internal fun estimateBytes(steps: List<Step>): Int =
+        steps.sumOf { it.label.length + it.detail.length + it.command.length + it.output.length + 80 }
+
+    /**
+     * The link a new step carries: its own id, and the last step of the same turn as its parent.
+     * A turn's first step is a root, which is how the walk finds a place to start.
+     */
+    private fun linked(step: Step, existing: List<Step>): Step {
+        if (step.uuid.isNotBlank()) return step
+        val parent = step.parentUuid ?: existing
+            .lastOrNull { it.turnId != null && it.turnId == step.turnId }
+            ?.let { it.uuid.ifBlank { it.nodeId } }
+        return step.copy(uuid = step.nodeId, parentUuid = parent)
+    }
+
     fun writeTo(root: File, projectId: String, conversationId: String, steps: List<Step>): Boolean {
         if (!identified(projectId, conversationId)) return false
         val arr = JSONArray()
-        for (s in steps.takeLast(MAX_STEPS)) {
+        // 2026-12-27: no silent tail-truncation here. This line kept the last 120 steps of whatever
+        // it was handed, so a long turn's opening steps vanished on WRITE while the append-time
+        // eviction believed the whole turn was still there - a fragment by a second route. The
+        // append path already bounds by bytes and evicts whole turns, so writing keeps what it is
+        // given.
+        for (s in steps) {
             val o = JSONObject()
             o.put("nodeId", s.nodeId)
             if (!s.turnId.isNullOrBlank()) o.put("turnId", s.turnId)
+            if (s.uuid.isNotBlank()) o.put("uuid", s.uuid)
+            if (!s.parentUuid.isNullOrBlank()) o.put("parentUuid", s.parentUuid)
             o.put("label", s.label)
             o.put("detail", s.detail)
             if (s.command.isNotBlank()) o.put("command", s.command)

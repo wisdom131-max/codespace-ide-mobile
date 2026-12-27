@@ -49,6 +49,7 @@ object DiagHistoryModel {
         CopilotDiag.Kind.TOOL_START -> "Tool start"
         CopilotDiag.Kind.TOOL_END -> "Tool end"
         CopilotDiag.Kind.APPROVAL -> "Approval"
+        CopilotDiag.Kind.TREE_CHAIN_REPAIRED -> "Tree chain repaired"
         CopilotDiag.Kind.APPROVAL_REQUIRED -> "Approval required"
         CopilotDiag.Kind.APPROVAL_GRANTED -> "Approval granted"
         CopilotDiag.Kind.APPROVAL_DENIED -> "Approval denied"

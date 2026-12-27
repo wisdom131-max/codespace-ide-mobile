@@ -3832,7 +3832,9 @@ You can use multiple tools in sequence. When done, give a final summary.
         return when (val parsed = TodoArgs.normalize(args, existing)) {
             TodoArgs.Result.Read -> TodoBoard.render(existing)
             is TodoArgs.Result.Refused -> "Todo list not saved: " + parsed.reason
-            is TodoArgs.Result.Write -> when (val result = TodoBoard.write(parsed.json)) {
+            is TodoArgs.Result.Write -> when (val rule = com.codespace.ide.agent.BoardRules.check(existing, parsed.json)) {
+                // 2026-12-27: the two rules the field agrees on, checked before anything is written.
+                null -> when (val result = TodoBoard.write(parsed.json)) {
                 is EditResult.Refused -> "Todo list not saved: " + result.reason
                 is EditResult.Ok -> {
                     store.parentFile?.mkdirs()
@@ -3841,6 +3843,8 @@ You can use multiple tools in sequence. When done, give a final summary.
                     result.detail + (if (progress == null) "" else "\n" + progress) +
                         "\n" + TodoBoard.render(result.text)
                 }
+                }
+                else -> "Todo list not saved: " + rule
             }
         }
     }
