@@ -3686,7 +3686,16 @@ class ChatSession internal constructor(
                             val afterTurn = com.codespace.ide.agent.GoalContext.afterTurn(
                                 goalDir, conversationId, madeProgress = toolRound > 0,
                             )
-                            val goal = afterTurn ?: afterUse ?: openGoal
+                            // 2026-12-27: the board is the evidence and the goal is the verdict, so
+                            // a goal cannot stay active over a finished board or claim complete over
+                            // an open one. Codex keeps the two independent and lets them drift.
+                            val board = com.codespace.ide.agent.PlanContext.boardText(appContext, conversationId)
+                            val base = afterTurn ?: afterUse ?: openGoal
+                            val reconciled = com.codespace.ide.agent.goal.GoalBoard.reconcile(base, board)
+                            val goal: com.codespace.ide.agent.goal.ThreadGoal =
+                                if (reconciled === base) base
+                                else com.codespace.ide.agent.GoalContext
+                                    .saveAndReturn(goalDir, conversationId, reconciled) ?: base
                             val budget = goal.tokenBudget
                             if (budget != null && goal.spentFraction() >= 0.8f &&
                                 openGoal.spentFraction() < 0.8f && !goal.isTerminal

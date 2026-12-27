@@ -664,6 +664,44 @@ internal object ToolRegistry {
             // Ask mode answers questions and never advances a goal, so it does not carry this door.
             modes = WRITE_MODES,
         ),
+        // 2026-12-27: Claude Code's task tools, one entry each so the registry stays a list of
+        // things that exist. A task outlives the turn; the todo board is the turn's own plan.
+        ToolSpec(
+            name = "TaskCreate",
+            displayName = "Creating a task",
+            description = "Create a task that outlives this turn: a subject, an optional " +
+                "description, and an activeForm naming what doing it looks like.",
+            schema = OBJ + ",\"properties\":{\"subject\":{\"type\":\"string\"}," +
+                "\"description\":{\"type\":\"string\"},\"activeForm\":{\"type\":\"string\"}}," +
+                "\"required\":[\"subject\"]}",
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
+            name = "TaskGet",
+            displayName = "Reading a task",
+            description = "Read one task by id, including its status and description.",
+            schema = OBJ + ",\"properties\":{\"taskId\":{\"type\":\"string\"}}," +
+                "\"required\":[\"taskId\"]}",
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
+            name = "TaskList",
+            displayName = "Listing tasks",
+            description = "List every task in this conversation with its status and id.",
+            schema = OBJ + ",\"properties\":{}}",
+            modes = WRITE_MODES,
+        ),
+        ToolSpec(
+            name = "TaskUpdate",
+            displayName = "Updating a task",
+            description = "Change a task's status (pending, in_progress, completed, deleted), " +
+                "subject, description or owner. Deleting removes it from the list.",
+            schema = OBJ + ",\"properties\":{\"taskId\":{\"type\":\"string\"}," +
+                "\"status\":{\"type\":\"string\"},\"subject\":{\"type\":\"string\"}," +
+                "\"description\":{\"type\":\"string\"},\"owner\":{\"type\":\"string\"}}," +
+                "\"required\":[\"taskId\"]}",
+            modes = WRITE_MODES,
+        ),
         ToolSpec(
             name = "review_changes",
             displayName = "Reviewing changes",

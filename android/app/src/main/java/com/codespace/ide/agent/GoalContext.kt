@@ -62,6 +62,10 @@ object GoalContext {
         }.getOrNull()
     }
 
+    /** Save and hand the same object back, so a caller can chain without a second read. */
+    fun saveAndReturn(dir: java.io.File?, conversationId: String, goal: ThreadGoal): ThreadGoal? =
+        if (save(dir, conversationId, goal)) goal else null
+
     fun save(dir: java.io.File?, conversationId: String, goal: ThreadGoal): Boolean {
         if (dir == null || conversationId.isBlank()) return false
         val objective = goal.objective.trim()

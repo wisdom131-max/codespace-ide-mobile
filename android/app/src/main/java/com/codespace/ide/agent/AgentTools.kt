@@ -250,7 +250,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
         "run_notebook_cell", "get_terminal_output", "get_context_remaining",
-        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "update_goal", "read_instruments", "follow_up", "worktree", "fork_thread", "browser", "mcp_approvals", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
+        "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "update_goal", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "read_instruments", "follow_up", "worktree", "fork_thread", "browser", "mcp_approvals", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
         "get_search_view_results", "github_repo", "view_image", "tool_search",
@@ -904,6 +904,53 @@ You can use multiple tools in sequence. When done, give a final summary.
                 // the model to call update_goal, so the name exists here too and lands on the same
                 // handler. Nothing was removed: `goal` still sets, reads and clears.
                 "update_goal" -> goalUpdate(context, args)
+                // 2026-12-27: Claude Code's task tools. The todo board is the turn's plan; a task is
+                // a unit of work that outlives the turn, which is the level the owner's copilot had
+                // no door onto at all.
+                "TaskCreate", "TaskGet", "TaskList", "TaskUpdate" -> {
+                    val dir = context.filesDir
+                    val conversationId = com.codespace.ide.agent.MemoryScopeState.activeSessionId
+                    val store = com.codespace.ide.agent.tasks.TaskStore
+                    when (name) {
+                        "TaskCreate" -> {
+                            val made = store.create(
+                                dir, conversationId,
+                                args.optString("subject"),
+                                args.optString("description"),
+                                args.optString("activeForm"),
+                            )
+                            if (made == null) "No task was created: a subject is required."
+                            else "Created " + made.id + ": " + made.subject + "\n" +
+                                store.render(store.load(dir, conversationId))
+                        }
+                        "TaskGet" -> {
+                            val id = args.optString("taskId").trim()
+                            val t = store.get(dir, conversationId, id)
+                            if (t == null) "No task with id " + id + " in this conversation."
+                            else store.renderOne(t)
+                        }
+                        "TaskUpdate" -> {
+                            val id = args.optString("taskId").trim()
+                            val status = args.optString("status").ifBlank { null }
+                            if (status != null && store.normalise(status) == null) {
+                                "No change: '" + status + "' is not a status. Use " +
+                                    store.STATUSES.joinToString(", ") + "."
+                            } else {
+                                val updated = store.update(
+                                    dir, conversationId, id, status,
+                                    args.optString("subject").ifBlank { null },
+                                    args.optString("description").ifBlank { null },
+                                    args.optString("owner").ifBlank { null },
+                                )
+                                if (updated == null) "No task with id " + id + " in this conversation."
+                                else if (updated.status == store.DELETED) "Deleted " + id + "."
+                                else "Updated " + updated.id + ": " + updated.status + " " + updated.subject
+                            }
+                        }
+                        "TaskList" -> store.render(store.load(dir, conversationId))
+                        else -> store.render(store.load(dir, conversationId))
+                    }
+                }
                 "goal" -> {
                     // No nested `when` over action strings: the execution-boundary scan reads the
                     // dispatch arms out of this block and counted "set"/"clear" as tools once.

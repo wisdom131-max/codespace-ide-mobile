@@ -114,10 +114,10 @@ class ToolRegistryTest {
         // 2026-12-21 (owner): generate_image, list_available_plugins_to_install and
         // request_plugin_install, so 161.
         // 2026-12-23: 164 - install_skills_from joined the registry (Codex's SKILL.md walk).
-        assertEquals("every registered tool is listed exactly once", 177, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 181, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 177, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 181, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -453,6 +453,11 @@ class ToolRegistryTest {
             // active one, so neither has a required argument.
             "terminal_output" to (emptyList<String>() to listOf("id", "lines")),
             "terminal_send" to (emptyList<String>() to listOf("id", "text")),
+            // 2026-12-27: Claude Code's task tools. Create needs a subject; the rest address a task.
+            "TaskCreate" to (listOf("subject") to listOf("description", "activeForm")),
+            "TaskGet" to (listOf("taskId") to emptyList<String>()),
+            "TaskList" to (emptyList<String>() to emptyList<String>()),
+            "TaskUpdate" to (listOf("taskId") to listOf("status", "subject", "description", "owner")),
             // 2026-12-25: Codex's update_goal door.
             "update_goal" to (listOf("status") to listOf("owner_requested")),
         )
