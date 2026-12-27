@@ -222,6 +222,8 @@ private fun ChatBody(
     }
     val state by session.ui.collectAsState()
     val selection by session.selection.collectAsState()
+    // The model the waiting line names, so a slow model is identifiable rather than "the model".
+    val modelLabelNow = selection.modelId
     // The one place an editor-built prompt becomes a message. Keyed on streaming as well, so a
     // prompt that arrives mid-turn is sent when the turn ends instead of being dropped.
     LaunchedEffect(pendingPrompt, state.streaming) {
@@ -448,7 +450,10 @@ private fun ChatBody(
                 // so older turns' work could not be read back, and the same work also drew as loose
                 // grey rows underneath it. Each FINISHED turn now keeps its own section, in place,
                 // and its work notes are no longer drawn as standalone rows.
-                val thinkingSeconds = ((thinkTickMs - state.streamStartedMs) / 1000L).coerceAtLeast(0L).toInt()
+                // 2026-12-27: paused spans (a retry wait) are not work and are subtracted, so a
+                // slow provider cannot inflate the number the reader is watching.
+                val thinkingSeconds = com.codespace.ide.chat.panel.WorkingState
+                    .elapsedSeconds(state.streamStartedMs, state.pausedMs, thinkTickMs).toInt()
                 var rows = com.codespace.ide.chat.ui.ThinkingPlacement.apply(
                     rows = state.rows,
                     stored = storedSteps,
@@ -480,6 +485,19 @@ private fun ChatBody(
                     rows = if (replyAt >= 0) rows.take(replyAt) + thinkingRow + rows.drop(replyAt)
                     else rows + thinkingRow
                 }
+                // 2026-12-27: the three states the reader needs while work is slow or just stopped.
+                // While a turn is open: the tool window, else why nothing has appeared. After it
+                // closes: one line saying what is still open, which is the nudge.
+                val workingLine = if (state.streaming) {
+                    com.codespace.ide.chat.panel.WorkingState.toolLabel(state.runningTool)
+                        ?: com.codespace.ide.chat.panel.WorkingState
+                            .waitingLine(state.queuedCount, state.awaitingFirstWord, modelLabelNow)
+                        ?: ""
+                } else {
+                    com.codespace.ide.chat.panel.WorkingState
+                        .idleNudge(state.openSteps, state.goalActive) ?: ""
+                }
+                rows = withResearchLine(rows, workingLine)
                 rows = withResearchLine(rows, researchLine)
                 // Batch 3: follow the newest content while the user is at the bottom, and
                 // never fight them once they scroll up. Emits nothing.

@@ -51,6 +51,17 @@ data class ChatPanelUiState(
      * either "still working" or "already stopped" when it is neither.
      */
     val stopping: Boolean = false,
+    /** The tool executing right now, empty when none is (the tool window). */
+    val runningTool: String = "",
+    /** Milliseconds this turn spent paused (a retry wait), so elapsed can subtract it. */
+    val pausedMs: Long = 0L,
+    /** True until the first visible character of this attempt arrives. */
+    val awaitingFirstWord: Boolean = false,
+    /** Messages queued behind the running turn, for the waiting line. */
+    val queuedCount: Int = 0,
+    /** Board steps still open, and whether a goal is active: the two facts the idle nudge needs. */
+    val openSteps: Int = 0,
+    val goalActive: Boolean = false,
 )
 
 /**
@@ -329,6 +340,9 @@ class ChatSession internal constructor(
     private val stallTickMs = 5_000L
     private val publishChars = 512
     private var failoverAttempts = 0
+    /** When the current retry wait began; 0 when not waiting. Banked into pausedMs on the next delta. */
+    @Volatile
+    private var pausedSinceMs = 0L
 
     /**
      * F3 (2026-12-20): how many times this turn has stepped its history down after the provider
@@ -1641,35 +1655,6 @@ class ChatSession internal constructor(
         // an answer that never arrived. Doing this properly needs either a real-time scheduler or
         // transport-level accounting that separates a data line from a ':' heartbeat. Neither is a
         // guess I am willing to ship, so the clock is armed and fed but not polled.
-        // 2026-12-27 (owner: "Cover all gaps"): the stall clock is now POLLED. The earlier attempt
-        // at this was abandoned because a self-rescheduling loop never let the session go quiet,
-        // and that defect was real. The loop below is bounded by the attempt itself: it exits when
-        // the attempt is finished or sealed, and the finally cancels it, so it can only exist while
-        // a request is actually live. Two stages, because one hard timeout leaves the owner two
-        // minutes of an unchanged spinner: a soft row at StallNotice.SOFT_SILENCE_MS that updates
-        // in place, and the hard stop at the watchdog's own span.
-        attempt.ticker = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            try {
-                while (!attempt.finished && !attempt.sealed) {
-                    kotlinx.coroutines.delay(stallTickMs)
-                    if (attempt.finished || attempt.sealed) break
-                    val now = System.currentTimeMillis()
-                    val silent = attempt.watchdog.silentForMs(now)
-                    if (silent >= StallNotice.SOFT_SILENCE_MS && !attempt.stallNoted) {
-                        attempt.stallNoted = true
-                        ui.value = ui.value.copy(
-                            rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)),
-                        )
-                    }
-                    if (attempt.watchdog.expired(now)) {
-                        onAttemptStalled(attempt, silent)
-                        break
-                    }
-                }
-            } catch (_: kotlinx.coroutines.CancellationException) {
-            } catch (_: Throwable) {
-            }
-        }
         restoreDeliveryOnce()
         if (!delivery.beginSubmission(deliverySession, execId)) return
         activeExecId = execId
@@ -2018,6 +2003,15 @@ class ChatSession internal constructor(
      */
     internal val queuedMessages = MutableStateFlow<List<String>>(emptyList())
 
+    /**
+     * 2026-12-27: the published count follows the queue itself, so the waiting line cannot disagree
+     * with the chips the reader sees. Called after every change to the queue, one line each.
+     */
+    private fun publishQueueCount() {
+        val n = queuedMessages.value.size
+        if (ui.value.queuedCount != n) ui.value = ui.value.copy(queuedCount = n)
+    }
+
     /** True when the text was accepted for the queue; false means "not streaming, send it normally". */
     fun queueMessage(text: String): Boolean {
         if (!ui.value.streaming) return false
@@ -2031,6 +2025,7 @@ class ChatSession internal constructor(
             return false
         }
         queuedMessages.value = after
+        publishQueueCount()
         // OWNER REPORT (2026-11-23): the queued notice was a full-width grey card in the transcript
         // ("1 message queued - it runs when this answer finishes"), which is ugly and scrolls away
         // from the composer it belongs to. The queue is now shown as a chip above the composer, so
@@ -2042,6 +2037,7 @@ class ChatSession internal constructor(
     /** Drop one waiting message (the owner changed their mind); no effect on the running turn. */
     fun dropQueued(index: Int) {
         queuedMessages.value = ChatQueue.drop(queuedMessages.value, index)
+        publishQueueCount()
     }
 
     /**
@@ -2099,6 +2095,7 @@ class ChatSession internal constructor(
         val clean = ChatQueue.accept(text) ?: return
         if (current.filterIndexed { i, _ -> i != index }.any { it == clean }) return
         queuedMessages.value = current.toMutableList().also { it[index] = clean }
+        publishQueueCount()
     }
 
     /**
@@ -3244,6 +3241,9 @@ class ChatSession internal constructor(
      * kept by CopilotDiag, which is where a permanent record belongs.
      */
     private fun showReconnectNotice(text: String?) {
+        // A retry wait is time the reader spends waiting, not work: it opens a paused span here and
+        // the first delta after it banks the span into pausedMs.
+        if (text != null && pausedSinceMs == 0L) pausedSinceMs = System.currentTimeMillis()
         ui.value = ui.value.copy(rows = com.codespace.ide.chat.panel.ReconnectNotice.apply(ui.value.rows, text))
     }
 
@@ -3283,6 +3283,31 @@ class ChatSession internal constructor(
         // This loop now only mirrors the events onto the sign, which is all a mirror should do.
         val wanted = TurnLiveness.indicatorWanted(turnOpen)
         if (ui.value.streaming != wanted) ui.value = ui.value.copy(streaming = wanted)
+        checkStall()
+    }
+
+    /**
+     * 2026-12-27 (owner: "Cover all gaps"): the stall clock, polled.
+     *
+     * WHY IT LIVES HERE. The first version of this launched its own coroutine and that broke the
+     * harness: a second periodic job in the session's scope stopped the scripted transport from
+     * delivering, so the answer never arrived and the stall card fired on a request that had simply
+     * been starved (ChatSessionMappingTest.overBudgetCardThenSendAnywayOverridesOnce proved it, and
+     * disabling the job made it pass again). This loop already runs every 700 ms for the whole life
+     * of the session, so the check rides on it: no new job, no change to quiescence, and the same
+     * bounded cost. Two stages, because one hard timeout gives two minutes of an unchanged spinner
+     * and then a failure with nothing in between.
+     */
+    private fun checkStall() {
+        val live = attempts.current() ?: return
+        if (live.finished || live.sealed) return
+        val now = System.currentTimeMillis()
+        val silent = live.watchdog.silentForMs(now)
+        if (silent >= StallNotice.SOFT_SILENCE_MS && !live.stallNoted) {
+            live.stallNoted = true
+            ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)))
+        }
+        if (live.watchdog.expired(now)) onAttemptStalled(live, silent)
     }
 
     /**
@@ -3471,6 +3496,16 @@ class ChatSession internal constructor(
                     if (live.stallNoted) {
                         live.stallNoted = false
                         ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, null))
+                    }
+                    // First visible text ends the wait, and any retry wait since the last delta is
+                    // banked so the elapsed clock never counts it as work (Claude's totalPausedMsRef).
+                    if (ui.value.awaitingFirstWord || pausedSinceMs > 0L) {
+                        val banked = if (pausedSinceMs > 0L) System.currentTimeMillis() - pausedSinceMs else 0L
+                        pausedSinceMs = 0L
+                        ui.value = ui.value.copy(
+                            awaitingFirstWord = false,
+                            pausedMs = ui.value.pausedMs + banked,
+                        )
                     }
                 }
                 // The connection answered, so the state the notice described has ended.
@@ -3732,6 +3767,14 @@ class ChatSession internal constructor(
                             // a goal cannot stay active over a finished board or claim complete over
                             // an open one. Codex keeps the two independent and lets them drift.
                             val board = com.codespace.ide.agent.PlanContext.boardText(appContext, conversationId)
+                            // The idle nudge needs one number and one flag, published with the turn
+                            // so the panel can say what is still open without reading the board.
+                            runCatching {
+                                ui.value = ui.value.copy(
+                                    openSteps = com.codespace.ide.agent.TodoBoard.openSteps(board),
+                                    goalActive = (afterTurn ?: afterUse ?: openGoal).isActive,
+                                )
+                            }
                             val base = afterTurn ?: afterUse ?: openGoal
                             val reconciled = com.codespace.ide.agent.goal.GoalBoard.reconcile(base, board)
                             val goal: com.codespace.ide.agent.goal.ThreadGoal =
@@ -4191,6 +4234,10 @@ class ChatSession internal constructor(
         // still costs one, because it did work. Polling a running build is waiting, and waiting
         // must not consume the budget that exists to stop runaway tool loops.
         val pollOnly = calls.isNotEmpty() && calls.all { AgentToolWire.isPollTool(it.name) }
+        // The tool window opens here and closes with the batch, so a turn between two requests but
+        // inside a tool round still reads as working (Claude's hasActiveTools). Kept outside the
+        // guard so the guard's body stays the two lines the contract test pins.
+        if (!pollOnly) ui.value = ui.value.copy(runningTool = calls.firstOrNull()?.name.orEmpty())
         if (!pollOnly) {
             toolRound++
             appContext?.let { com.codespace.ide.agent.TaskCounters.noteStep(it, conversationId) }

@@ -512,6 +512,18 @@ internal object TodoBoard {
      * The board's item array, whichever shape it arrives in: the stored {"todos":[...]} object or a
      * bare array. Null when it is neither.
      */
+    /**
+     * 2026-12-27: how many steps are still open, which is the only number the idle nudge needs.
+     * "completed" is the only closed state, so an unknown status counts as open: a nudge that
+     * undercounts is worse than one that asks again.
+     */
+    fun openSteps(json: String?): Int {
+        val arr = boardArray(json) ?: return 0
+        return (0 until arr.length()).count {
+            arr.optJSONObject(it)?.optString("status") != "completed"
+        }
+    }
+
     fun boardArray(json: String?): JSONArray? {
         if (json.isNullOrBlank()) return null
         runCatching { JSONArray(json) }.getOrNull()?.let { return it }
