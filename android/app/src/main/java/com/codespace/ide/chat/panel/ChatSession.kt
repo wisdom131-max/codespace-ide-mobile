@@ -723,7 +723,7 @@ class ChatSession internal constructor(
     private fun restoreFinish(messages: List<com.codespace.ide.chat.StoredMessage>) {
         val stored = messages.lastOrNull { it.role == "assistant" }?.finish
         lastFinish = com.codespace.ide.engine.FinishReason.fromStored(stored)
-        _continuationUi.value = continuationStateFor(lastFinish)
+        _continuationUi.value = continuationStateFor(lastFinish, restored = true)
         // PHASE 2b: the stored `complete = false` of the last assistant row is the evidence that
         // a turn was still in flight when the process died. That earns an explicit Resume; a
         // conversation whose last reply finished never offers one.
@@ -977,9 +977,28 @@ class ChatSession internal constructor(
         /** Test seam: the composer's mapping, without building a session. */
         internal fun continuationStateForTest(
             finish: com.codespace.ide.engine.FinishReason,
+        ): ContinuationState = continuationStateFor(finish)
+
+        /**
+         * 2026-12-28 (owner: "check codex and the others ... everything that relies on theirs to work
+         * compared to ours"). Codex never reads a finish reason: zero files in codex-rs match
+         * `finish_reason`, and a turn ends because the response completed. Ours classified every
+         * reason into complete / continuable / unknown, and an unknown one marked the reply
+         * interrupted and left the turn's fate undecided. A LIVE stream that ends is therefore
+         * complete, whatever the provider said about why: only an explicit length stop continues. A
+         * RESTORED transcript keeps the unknown state, because there we genuinely do not know, and
+         * Continue is the honest offer.
+         */
+        internal fun continuationStateFor(
+            finish: com.codespace.ide.engine.FinishReason,
+            restored: Boolean = false,
         ): ContinuationState = when {
-            finish.complete -> ContinuationState.COMPLETE
             finish.continuable -> ContinuationState.NEEDS_CONTINUATION
+            finish.complete -> ContinuationState.COMPLETE
+            // A provider that gave NO reason at all is not a failure: the live stream ended, so the
+            // reply is whatever arrived. Every stated failure keeps its meaning.
+            finish == com.codespace.ide.engine.FinishReason.UNKNOWN && !restored ->
+                ContinuationState.COMPLETE
             else -> ContinuationState.UNKNOWN_OR_INTERRUPTED
         }
 
@@ -3519,7 +3538,13 @@ class ChatSession internal constructor(
             requestStallNoted = true
             ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)))
         }
-        if (StallPolicy.hardDue(silent)) onRequestStalled(silent)
+        // 2026-12-28 (owner: "it doesn't reply and when it does it takes time and by then the
+        // streaming button may have long been off"). This used to CANCEL the request at the hard
+        // edge, so a provider that was simply thinking lost its work and the turn closed while the
+        // answer was still coming. Codex has no progress timer at all: the HTTP client's own idle
+        // read timeout is the only bound (ChatTransport.kt:43, "readTimeout is the MAX IDLE between
+        // bytes", 120s), and its expiry arrives as a real transport error through the retry ladder.
+        // We already have that timeout, so the second, invented kill is gone. The soft row stays.
     }
 
     /** G95: the request clock's three writers. One place each, so no request can miss its clock. */
@@ -3549,8 +3574,12 @@ class ChatSession internal constructor(
      * which request of the turn went quiet - only that it did.
      */
     private fun onRequestStalled(silentMs: Long) {
-        // G108's trace is additive here: this base still owns the older stall action, and the line
-        // is recorded BEFORE it so the log shows the silence even if the action below changes later.
+        // G107's shape: the hard edge no longer cancels the request and no longer closes the turn.
+        // The transport's own read timeout ends the request, and the error it raises is what the
+        // retry ladder handles (Codex: responses_retry.rs:144-145 returns the error instead of
+        // inventing a second clock). What stays here is bookkeeping only - the log line, disarming
+        // this clock so it cannot fire on every tick, and clearing the transient stall row so it
+        // cannot outlive its moment. Nothing is cancelled, nothing is closed.
         ChatTrace.record("request", "silent", false, "no bytes for " + silentMs + "ms")
         markRequestDone()
         ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, null))
@@ -4226,12 +4255,11 @@ class ChatSession internal constructor(
                                 cfg, slotName, EMPTY_REPLY_NUDGE, emptyList(), confirmOverBudget, gen,
                             )
                         } else {
-                            appendRow(ChatRowModel.InfoNote(
-                                "The model returned an empty reply twice in a row, so the turn " +
-                                    "stopped without an answer. Nothing was changed. Send again to retry.",
-                                ChatRowModel.NoticeKind.OUTCOME,
-                            ))
-                            endStream(gen)
+                            // 2026-12-28 (owner: "the no reply for previous message stuff is so
+                            // annoying and since others don't have it I don't want it"). The notice
+                            // is gone. An unsuccessful turn ends as the turn's own verdict, carrying
+                            // its reason, which is Codex's shape: one terminal event, no advice row.
+                            endStream(gen, error = SilentEnding.DETAIL)
                         }
                     }
                     is ToolDecision.WrapUp -> {
