@@ -18,7 +18,7 @@ package com.codespace.ide.chat.panel
  * without a socket or a real delay.
  */
 internal class StreamProgressWatchdog(
-    private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    private val timeoutMs: Long = spanMs(),
 ) {
     private var lastProgressMs: Long = 0L
     private var armed: Boolean = false
@@ -61,5 +61,11 @@ internal class StreamProgressWatchdog(
          * on the signal that actually matters.
          */
         const val DEFAULT_TIMEOUT_MS = 120_000L
+
+        /** The span a bench uses to prove the chain without waiting two real minutes. */
+        @Volatile
+        var testSpanMs: Long? = null
+
+        fun spanMs(): Long = testSpanMs ?: DEFAULT_TIMEOUT_MS
     }
 }

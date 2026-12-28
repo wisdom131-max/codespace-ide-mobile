@@ -349,6 +349,24 @@ class ChatSession internal constructor(
      * sender, so no request can exist without one. Codex does the same thing lower down: its idle
      * timeout lives in the stream reader, per event, for every request of every turn.
      */
+    /**
+     * 2026-12-28 (owner: "every single one of them in the exact code codex used"). Codex has ONE
+     * request function: the first request, every tool-round request and every retry all go through
+     * it, so a retry re-issues the request it already sent and adds nothing to the conversation
+     * (core/src/responses_retry.rs re-runs the same request; the turn never ends, no user message
+     * appears). attemptSend IS that function here. This records its arguments so a retry can call it
+     * again instead of going back through sendCore, which appends the owner's message and mints a turn.
+     */
+    private class IssuedRequest(
+        val cfg: com.codespace.ide.engine.EngineConfig,
+        val slotName: String,
+        val userText: String,
+        val attachments: List<com.codespace.ide.engine.ChatAttachment>,
+        val confirmOverBudget: Boolean,
+        val gen: Int,
+    )
+
+    @Volatile private var lastIssued: IssuedRequest? = null
     @Volatile private var requestInFlight = false
     @Volatile private var requestSilentSince = 0L
     @Volatile private var requestStallNoted = false
@@ -546,6 +564,19 @@ class ChatSession internal constructor(
     @Volatile private var disposed = false
 
     init {
+        // 2026-12-28, FOUND BY THE BENCH: this loop is the ONLY caller of syncStreamingFromAttempts,
+        // and with it checkStall, the only caller of the stall clock. It used to sit inside
+        // `if (transcripts == null)`, so a session built WITH a transcript store - the normal case -
+        // never started it, and every stall fix since G93 was correct and never called. Codex has no
+        // such conditional: the turn's own lifecycle drives the indicator, always. It starts here,
+        // unconditionally. The persist collector deliberately stays where it was, after the restore,
+        // so an empty transcript can never be written over a real one.
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(700)
+                runCatching { syncStreamingFromAttempts() }
+            }
+        }
         // 2026-12-22 (owner): "it followed me to a new session". The conversation's own goal lived
         // in a store nobody ever told which chat was open, so every chat read the same plan. Opening
         // a chat now claims it, and a turn re-claims it through AgentScope, so a background turn in a
@@ -629,12 +660,6 @@ class ChatSession internal constructor(
             // places, so one missed write strands it. This reads the attempt registry instead and
             // clears the indicator when nothing is running at all, so a missed write self-heals
             // instead of lasting for the rest of the session.
-            scope.launch {
-                while (true) {
-                    kotlinx.coroutines.delay(700)
-                    runCatching { syncStreamingFromAttempts() }
-                }
-            }
             scope.launch { ui.collect { persistTranscript() } }
         }
     }
@@ -1891,6 +1916,8 @@ class ChatSession internal constructor(
                 )
                 // G95: this is a REQUEST, and it is the one the old clock never saw.
                 markRequestIssued()
+                // G97: the request a retry must re-issue, in Codex's shape.
+                lastIssued = IssuedRequest(cfg, slotName, userText, attachments, confirmOverBudget, gen)
                 engine.send(userText, attachments, if (internal) cfg.copy(noticeTurn = true) else cfg)
                     .collect { ev -> onEvent(ev, cfg, slotName, userText, attachments, confirmOverBudget, gen) }
                 // A turn that ran to completion has no position to resume, so the checkpoint is
@@ -2265,6 +2292,20 @@ class ChatSession internal constructor(
      * id - intents/node/toolCallingLoop.ts:170, 1824; the retry itself is
      * prompt/node/chatMLFetcher.ts:313-345).
      */
+    /**
+     * CODEX'S SHAPE, and the reason for every earlier failure of this fix: a retry is the SAME
+     * request sent again, not a new user turn. It goes through attemptSend - the one function that
+     * issues a request - so it adds no message, mints no turn, and cannot be refused by an
+     * "already streaming" guard. responses_retry.rs does exactly this: re-run the request, keep the
+     * turn, tell the reader "Reconnecting... n/max".
+     */
+    private fun autoRetryNow() {
+        val last = lastIssued ?: return
+        attemptSend(
+            last.cfg, last.slotName, last.userText, last.attachments, last.confirmOverBudget, last.gen,
+        )
+    }
+
     fun retry() {
         val t = ui.value.lastUserText
         if (t.isNotBlank() && !ui.value.streaming) {
@@ -3403,7 +3444,7 @@ class ChatSession internal constructor(
             requestStallNoted = true
             ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)))
         }
-        if (silent >= com.codespace.ide.chat.panel.StreamProgressWatchdog.DEFAULT_TIMEOUT_MS) {
+        if (silent >= com.codespace.ide.chat.panel.StreamProgressWatchdog.spanMs()) {
             onRequestStalled(silent)
         }
     }
@@ -3472,7 +3513,7 @@ class ChatSession internal constructor(
             endStream(requestGate.current, closesTurn = false)
             scope.launch {
                 kotlinx.coroutines.delay(retry.delayMs)
-                retry()
+                autoRetryNow()
             }
             return
         }
@@ -4268,7 +4309,7 @@ class ChatSession internal constructor(
                     endStream(gen, closesTurn = false)
                     scope.launch {
                         kotlinx.coroutines.delay(retry.delayMs)
-                        retry()
+                        autoRetryNow()
                     }
                     return
                 }
@@ -4298,14 +4339,10 @@ class ChatSession internal constructor(
         attempt.watchdog.disarm()
         attempt.job?.cancel()
         ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, null))
-        appendRow(ChatRowModel.InfoNote(StallNotice.hardText(silentMs), ChatRowModel.NoticeKind.ENGINE_NOTICE))
-        runCatching {
-            com.codespace.ide.agent.CopilotDiag.record(
-                com.codespace.ide.agent.CopilotDiag.Kind.STREAM_STALLED,
-                selection.value.providerId, true, "silent " + silentMs + "ms",
-            )
-        }
-        endStream(requestGate.current, closesTurn = true, error = StallNotice.hardText(silentMs))
+        // 2026-12-28, FOUND BY THE BENCH: this stopped the turn while the request clock retried it, so
+        // a silence on a turn's FIRST request - the common case - never reached the retry ladder and
+        // the reader watched the turn die. Codex has one outcome for one silence. So does this now.
+        onRequestStalled(silentMs)
     }
 
     /**
