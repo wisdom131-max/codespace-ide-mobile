@@ -22,15 +22,18 @@ class WorkNoteIsNotACardTest {
     }
 
     @Test
-    fun appNoticesKeepTheirCard() {
+    fun appNoticesAreNotACardEither() {
+        // 2026-12-28 (owner, third time): "I said I didn't want the grey box at all and you only
+        // removed it for ask mode I want it out of all". The card is gone in EVERY mode; the fact is
+        // written to the diagnostics log by appendRow as it arrives, which is where he asked for it.
         val note = ChatRowModel.InfoNote("Could not save this conversation", ChatRowModel.NoticeKind.APP_NOTICE)
-        assertTrue(ChatRowGuard.isDrawnAsCard(note))
+        assertFalse("no notice is drawn as a card, in any mode", ChatRowGuard.isDrawnAsCard(note))
     }
 
     @Test
-    fun engineVerdictsKeepTheirCard() {
+    fun engineVerdictsAreNotACardEither() {
         val note = ChatRowModel.InfoNote("The reply was cut short", ChatRowModel.NoticeKind.ENGINE_NOTICE)
-        assertTrue(ChatRowGuard.isDrawnAsCard(note))
+        assertFalse("an engine verdict is logged, not drawn", ChatRowGuard.isDrawnAsCard(note))
     }
 
     @Test

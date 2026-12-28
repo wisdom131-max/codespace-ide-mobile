@@ -28,7 +28,14 @@ internal object ChatRowGuard {
      * without expanding a section.
      */
     fun isDrawnAsCard(row: ChatRowModel): Boolean = when (row) {
-        is ChatRowModel.InfoNote -> row.kind != ChatRowModel.NoticeKind.WORK_STEP
+        // 2026-12-28 (owner, third time: "I said I didn't want the grey box at all and you only
+        // removed it for ask mode I want it out of all", and "I don't want anything leaking or
+        // unfunctional"). NO notice is drawn as a card in ANY mode any more, whatever its kind:
+        // work notes live in the thinking tree, app notices and engine verdicts live in the
+        // diagnostics log, and the conversation carries messages only. The FACT is never dropped -
+        // appendRow records every non-work note in CopilotDiag as it arrives - so a failure is still
+        // reported, in the place he asked for it, not as a bubble over his work.
+        is ChatRowModel.InfoNote -> false
         else -> true
     }
 }

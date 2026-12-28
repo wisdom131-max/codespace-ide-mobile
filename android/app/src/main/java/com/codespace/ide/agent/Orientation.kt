@@ -23,6 +23,26 @@ object RequestAnchor {
     /** Enough for any real request; long enough that the model never sees a truncated verb. */
     private const val MAX = 400
 
+    /**
+     * 2026-12-28 (owner: "when I entered a new chat the copilot seemed to ignore my hi and continue
+     * the work from the last session which is a big leak"). This object held ONE ask for the whole
+     * PROCESS: no conversation key, no reset, so a brand-new chat inherited the previous chat's
+     * task, its last line and its action ledger, and the model carried on with that work. Codex has
+     * no such thing at all - the objective lives in the thread, per conversation - so the anchor is
+     * now owned by a conversation and clears the moment a different one claims it.
+     */
+    @Volatile private var owner: String = ""
+
+    /** Claims the anchor for [conversationId]; a different conversation starts with an empty one. */
+    @Synchronized
+    fun claim(conversationId: String) {
+        if (conversationId.isBlank() || conversationId == owner) return
+        owner = conversationId
+        ask = ""
+        lastLine = ""
+        actions.clear()
+    }
+
     @Volatile private var ask: String = ""
 
     /** The owner's last message when it carried no new request (a greeting, a ping). */

@@ -42,11 +42,14 @@ class EmptyReplyNoticeTest {
     }
 
     @Test
-    fun theTwiceInARowOutcomeKeepsItsCard() {
+    fun theTwiceInARowOutcomeIsLoggedNotDrawn() {
+        // 2026-12-28 (owner): the grey box is gone from every mode. The outcome is still recorded -
+        // appendRow writes every non-work notice to CopilotDiag - but it is no longer a bubble over
+        // the owner's work.
         val outcome = ChatRowModel.InfoNote(
             "The model returned an empty reply twice in a row, so the turn stopped without an answer.",
         )
-        assertTrue("an outcome the owner must act on stays visible", ChatRowGuard.isDrawnAsCard(outcome))
+        assertFalse("the outcome is recorded, not drawn", ChatRowGuard.isDrawnAsCard(outcome))
     }
 
     @Test

@@ -582,6 +582,9 @@ class ChatSession internal constructor(
         // a chat now claims it, and a turn re-claims it through AgentScope, so a background turn in a
         // cached chat cannot read another chat's goal either.
         com.codespace.ide.agent.goal.PlanState.claim(conversationId)
+        // 2026-12-28: the pinned ask is per conversation too, so a new chat can never inherit the
+        // previous chat's task (see RequestAnchor.claim).
+        com.codespace.ide.agent.RequestAnchor.claim(conversationId)
         if (transcripts == null) {
             restoreFinished = true
         } else {
@@ -3165,6 +3168,7 @@ class ChatSession internal constructor(
         } else ""
         // OWNER REPORT (2026-11-24): pin the owner's current message so a detour cannot become
         // the next step. Idempotent: the same ask does not reset the action list.
+        com.codespace.ide.agent.RequestAnchor.claim(conversationId)
         com.codespace.ide.agent.RequestAnchor.anchor(request)
         com.codespace.ide.agent.StuckDetector.reset()
         com.codespace.ide.chat.panel.PromptBudget.beginTurn()
@@ -3545,7 +3549,12 @@ class ChatSession internal constructor(
         runCatching {
             val (name, detail) = when (event) {
                 is TurnEvent.Started ->
+                    // 2026-12-28 (owner: "a new chat ... continued the work from the last session
+                    // which is a big leak"). Every turn line now names the CONVERSATION it ran in, so
+                    // a leak is provable from a log instead of inferred: two chats that share a
+                    // transcript, a goal or a plan board show the same id here.
                     "TURN_STARTED" to "turn=" + event.turnId.take(8) +
+                        " conv=" + conversationId +
                         " client=" + (event.clientTurnId ?: "-")
                 is TurnEvent.Completed ->
                     "TURN_COMPLETED" to "turn=" + event.turnId.take(8) +
@@ -3665,6 +3674,17 @@ class ChatSession internal constructor(
         val safe = if (row is ChatRowModel.Failed)
             row.copy(detail = com.codespace.ide.engine.Redaction.sanitize(row.detail))
         else row
+        // 2026-12-28 (owner): the grey notice box is gone from every mode, so the fact it carried is
+        // written HERE, once, as it arrives. Nothing is lost and nothing is drawn over his work.
+        if (safe is ChatRowModel.InfoNote && safe.kind != ChatRowModel.NoticeKind.WORK_STEP) {
+            runCatching {
+                com.codespace.ide.agent.CopilotDiag.record(
+                    com.codespace.ide.agent.CopilotDiag.Kind.RETRIEVAL,
+                    selection.value.providerId, false,
+                    "notice(" + safe.kind.name.lowercase() + "): " + safe.text,
+                )
+            }
+        }
         ui.value = ui.value.copy(rows = ui.value.rows + listOf(safe))
     }
 
