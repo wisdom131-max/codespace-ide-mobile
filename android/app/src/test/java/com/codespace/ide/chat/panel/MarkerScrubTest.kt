@@ -23,10 +23,24 @@ class MarkerScrubTest {
     }
 
     @Test
-    fun aFencedExampleIsStillRemovedFromWhatHeReads() {
-        val shown = AgentToolWire.scrubMarkers("Write it like this:\n```\n<task_complete/>\n```\nThat is all.")
-        assertFalse("the marker never reaches the reader", shown.contains("task_complete"))
-        assertTrue(shown.contains("That is all."))
+    fun anExplanationKeepsItsSubject() {
+        // 2026-12-28 (owner: "what if I ask for something like that like an explanation... and he
+        // strips it off"). A fenced example and a sentence ABOUT the marker are his subject, so they
+        // survive. Only a declaration, which stands alone, is noise.
+        val fenced = "Write it like this:\n```\n<task_complete/>\n```\nThat is all."
+        assertTrue("a fenced example survives", AgentToolWire.scrubMarkers(fenced).contains("<task_complete/>"))
+
+        val prose = "The task_complete flag is a marker I no longer print."
+        assertTrue("prose about it survives", AgentToolWire.scrubMarkers(prose).contains("task_complete"))
+
+        val inline = "Call it `task_complete` when you are done."
+        assertTrue("an inline span survives", AgentToolWire.scrubMarkers(inline).contains("task_complete"))
+    }
+
+    @Test
+    fun aDeclarationOnItsOwnLineIsRemovedButTheAnswerStays() {
+        val shown = AgentToolWire.scrubMarkers("The build is green.\ntask_complete\n")
+        assertEquals("The build is green.", shown)
     }
 
     @Test
@@ -44,8 +58,7 @@ class MarkerScrubTest {
     @Test
     fun theDecisionStillComesFromTheNarrowTrailingTest() {
         // Mid-sentence is prose for the DECISION (no refusal, no continuation), but never shown.
-        val shown = AgentToolWire.scrubMarkers("The task_complete flag is a marker I no longer print.")
-        assertFalse(shown.contains("task_complete"))
-        assertTrue("the sentence survives", shown.contains("flag is a marker I no longer print"))
+        val reply = "The task_complete flag is a marker I no longer print."
+        assertEquals("a sentence about the marker is prose, so it is untouched", reply, AgentToolWire.scrubMarkers(reply))
     }
 }
