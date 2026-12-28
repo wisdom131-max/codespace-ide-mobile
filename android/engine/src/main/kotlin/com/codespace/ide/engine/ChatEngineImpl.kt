@@ -253,9 +253,19 @@ class ChatEngineImpl(
         // A fixed message window decides what leaves the prompt, so "turn eleven" is when the first
         // turn is summarised, every time, whatever the messages weigh. The budget stays as the second
         // bound. What leaves is still summarised by the ledger below, so nothing is lost silently.
-        val splice = ContextSplice.plan(eligible)
-        val windowed = splice.messages
         val fixedChars = fixedRequestChars(config)
+        // 2026-12-28 (owner: "the codex's shape exactly like replica"). CODEX TRIMS ON TOKENS AND
+        // COMPACTS ON OVERFLOW; it has no fixed message window. Ours spliced at a fixed message
+        // count before the budget was even consulted, which is why a normal conversation lost its
+        // first exchanges ("forgets within three lines") while the window was nearly empty. The
+        // splice is now CONDITIONAL, exactly like Codex's compaction trigger: the whole thread
+        // travels until the token limit is reached, and only then does the oldest leave and get
+        // summarised.
+        val limitTokens = TokenBudget.limitFor(config.maxPayloadChars / TokenBudget.CHARS_PER_TOKEN)
+        val usedTokens = TokenBudget.tokensFor(eligible.sumOf { it.text.length })
+        val historyOverLimit = TokenBudget.shouldTrim(usedTokens, limitTokens)
+        val splice = if (historyOverLimit) ContextSplice.plan(eligible) else ContextSplice.Plan(eligible, 0, false)
+        val windowed = splice.messages
         val fit = HistoryBudget.fit(windowed, mode, systemChars = fixedChars, budgetChars = budgetChars)
         // PROJECT NINE 9.42 (catalog 91 WIRED): every turn files a readable trace at the one point
         // where the answer exists. "Why did it forget what I said" was previously unanswerable
