@@ -24,7 +24,10 @@ class H(http.server.BaseHTTPRequestHandler):
         state["n"] += 1
         if mode == "slow" and state["n"] == 1:
             import time; time.sleep(3)
-        code = 503 if state["n"] <= warm else 200
+        if mode == "throttle":
+            code = 429
+        else:
+            code = 503 if state["n"] <= warm else 200
         self.send_response(code); self.send_header("Content-Length", "0"); self.end_headers()
     def log_message(self, *a): pass
 socketserver.TCPServer.allow_reuse_address = True
@@ -48,6 +51,10 @@ run_case "a cold start is survived by retrying" 18082 2 ok 0 3
 run_case "a backend that never recovers still fails" 18083 99 ok 1 2
 run_case "a 503 is never reported as healthy" 18084 99 ok 1 1
 run_case "a slow first response inside the timeout passes" 18085 0 slow 0 2
+# 2026-12-28: the exact shape of CI run 52333350460 - Render answered 429 three times and the probe
+# called a live backend an outage. A rate limit is the service answering, so it must pass.
+run_case "a 429 is the service answering, not an outage" 18086 0 throttle 0 3
+run_case "a 500 is still a failure" 18087 99 ok 1 1
 
 # An unreachable host must fail, not silently pass.
 PROBE_URL="http://127.0.0.1:18099/health" PROBE_ATTEMPTS=2 PROBE_TIMEOUT=3 PROBE_SLEEP=0 \

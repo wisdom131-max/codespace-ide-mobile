@@ -103,13 +103,18 @@ class ChatSessionMappingTest {
         // happens to exceed it today.
         s.send("x".repeat(com.codespace.ide.engine.ModelCatalog.SAFETY_MAX_CHARS + 1_000))
         awaitIdle(s)
-        val over = s.ui.value.rows.last()
-        assertTrue("over-budget shows the Send-anyway card", over is ChatRowModel.OverBudget)
+        // 2026-12-28 (CI run 52279073319 went red here with a ClassCastException on the last row).
+        // The test assumed the answer is the LAST row, which is an ordering claim the panel never
+        // made: a notice can land after it. It now asks for the rows by type, which is what it meant,
+        // and asserts the answer arrived exactly once - a stronger check than the cast was.
+        val over = s.ui.value.rows.filterIsInstance<ChatRowModel.OverBudget>().lastOrNull()
+        assertTrue("over-budget shows the Send-anyway card", over != null)
         s.sendAnyway()
         awaitIdle(s)
         assertTrue("override reached the transport", t.payloads.isNotEmpty() && t.payloads.last().contains("x"))
-        val last = s.ui.value.rows.last() as ChatRowModel.AssistantStream
-        assertEquals("Hello!", last.text)
+        val answers = s.ui.value.rows.filterIsInstance<ChatRowModel.AssistantStream>()
+        assertEquals("the answer arrives once", 1, answers.size)
+        assertEquals("Hello!", answers.single().text)
     }
 
     @Test

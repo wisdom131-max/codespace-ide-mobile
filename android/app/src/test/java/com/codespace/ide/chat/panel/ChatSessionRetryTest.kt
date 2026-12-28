@@ -74,7 +74,14 @@ class ChatSessionRetryTest {
             .map { it.text }.firstOrNull { it.startsWith("Reconnecting...") }
         assertTrue("the reconnect says where it is: " + note, note == "Reconnecting... 1/5")
         // And the retry really happens: the provider is asked again without the owner pressing.
-        runBlocking { delay(1_400) }
+        // 2026-12-28 (CI run 52279073319 went red on the assertion below): a fixed 1.4s wait assumed
+        // the backoff had finished. Under CI load it had not, so the test reported a behaviour fault
+        // that was really a stopwatch. It now waits for the retry the way the owner does - up to a
+        // deadline - and still asserts the exact count, so a double send would fail just as loudly.
+        runBlocking {
+            var spins = 0
+            while (t.calls < 2 && spins < 1_000) { delay(10); spins++ }
+        }
         settle(s)
         assertEquals("the provider was asked again by itself", 2, t.calls)
         val answers = s.ui.value.rows.filterIsInstance<ChatRowModel.AssistantStream>()
