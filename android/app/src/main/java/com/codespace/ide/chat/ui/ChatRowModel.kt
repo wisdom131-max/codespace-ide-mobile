@@ -113,6 +113,7 @@ sealed interface ChatRowModel {
          * WarningLines holds the rules and their source lines.
          */
         WARNING,
+        /**
          * 2026-12-28 (owner: "I just sent hi and ... didn't give a reply at all"). An ending that
          * the reader MUST see: why a turn stopped, or why nothing came back. Process notes belong in
          * the log and work notes in the tree, but an outcome is not process - hiding it left a turn

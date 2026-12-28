@@ -28,7 +28,10 @@ class FinishRestorationTest {
 
     private fun eligibility(messages: List<StoredMessage>): ContinuationState {
         val stored = messages.lastOrNull { it.role == "assistant" }?.finish
-        return ChatSession.continuationStateForTest(FinishReason.fromStored(stored))
+        // 2026-12-28: this helper is about a transcript read back from disk, so it asks the RESTORED
+        // question. A live stream that ends with no reason is complete; a restored one is not, and
+        // that difference is the point of the state.
+        return ChatSession.continuationStateFor(FinishReason.fromStored(stored), restored = true)
     }
 
     @Test fun anOutputLimitedTurnSurvivesTheRoundTrip() {
