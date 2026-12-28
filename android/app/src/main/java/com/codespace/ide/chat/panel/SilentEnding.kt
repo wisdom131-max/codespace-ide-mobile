@@ -19,11 +19,15 @@ import com.codespace.ide.chat.ui.ChatRowModel
  */
 internal object SilentEnding {
 
-    const val VERDICT = "No reply came back"
+    /**
+     * 2026-12-28 (owner: "the no reply for previous message stuff is so annoying and since others
+     * don't have it I don't want it"). The first wording was mine: a headline plus advice to send
+     * again. Codex's shape is an error cell carrying the terminal error and nothing else, so this is
+     * one factual line with no advice, no "send again", and no claim about a previous message.
+     */
+    const val VERDICT = "The turn ended without text"
 
-    const val DETAIL =
-        "The model finished without any text, so there was nothing to show. " +
-            "Nothing was changed. Send again to retry, or switch model if it keeps happening."
+    const val DETAIL = "The model finished without any text in its reply, so nothing was shown."
 
     /**
      * The reason string for a terminal answer that carries no visible text, or null when the ending

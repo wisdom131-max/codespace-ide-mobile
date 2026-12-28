@@ -42,8 +42,16 @@ class ContinueBarStateTest {
         assertEquals(ContinuationState.COMPLETE, ChatSession.continuationStateForTest(FinishReason.NATURAL))
     }
 
-    @Test fun unknownMapsToUnknownNotToContinue() {
-        assertEquals(ContinuationState.UNKNOWN_OR_INTERRUPTED, ChatSession.continuationStateForTest(FinishReason.UNKNOWN))
+    @Test fun aLiveUnknownIsCompleteAndARestoredOneIsNot() {
+        // 2026-12-28 (owner: match the shapes that work). Codex never reads a finish reason; a turn
+        // ends because the response completed. A live stream that ended with no reason given is
+        // therefore complete. A restored transcript keeps the unknown state, because there we truly
+        // do not know, and it is what earns Continue rather than a claim of completion.
+        assertEquals(ContinuationState.COMPLETE, ChatSession.continuationStateForTest(FinishReason.UNKNOWN))
+        assertEquals(
+            ContinuationState.UNKNOWN_OR_INTERRUPTED,
+            ChatSession.continuationStateFor(FinishReason.UNKNOWN, restored = true),
+        )
     }
 
     @Test fun cancellationAndInterruptionNeverOfferContinue() {
