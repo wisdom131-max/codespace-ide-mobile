@@ -352,6 +352,26 @@ class ChatSession internal constructor(
     @Volatile private var requestInFlight = false
     @Volatile private var requestSilentSince = 0L
     @Volatile private var requestStallNoted = false
+    /**
+     * 2026-12-28 (owner: "the streaming button gets stuck sometimes even though the copilot is
+     * through with his work").
+     *
+     * [TurnLiveness.mayClearIndicator] refuses to clear the sign while a turn is OPEN - correct,
+     * because a tool round runs outside the request that asked for it. The consequence is that a
+     * turn left open by a path that issues no further work keeps the sign lit for ever. G34 deleted
+     * the repair pass on the reasoning that no such path existed; it does. Every decision that is
+     * not Answer or Refused (Empty, WrapUp, Incomplete) keeps the turn open by design, and when the
+     * work behind it does not materialise - an empty-retry budget that runs out, a wrap-up that was
+     * refused, a continuation that could not start - nothing closes the turn.
+     *
+     * This stamp is how the mirror loop tells "a turn with work behind it" from "a turn with
+     * nothing behind it": while any of the four producers is alive it stays 0, and once they are
+     * all gone it records when that became true.
+     */
+    @Volatile private var turnIdleSince = 0L
+    /** Two mirror ticks of grace, so the hand-off from a request to its tool round is never read
+     *  as an idle turn. Imperceptible to the reader; wider than the window it guards. */
+    private val orphanGraceMs = 2_500L
     private val publishChars = 512
     private var failoverAttempts = 0
     /** When the current retry wait began; 0 when not waiting. Banked into pausedMs on the next delta. */
@@ -3292,6 +3312,50 @@ class ChatSession internal constructor(
      * Clears ONLY when nothing can still be producing text: no live send job and no unfinalised
      * attempt. A running turn is never touched, so this cannot end a turn that is still working.
      */
+    /**
+     * 2026-12-28 (owner: "the streaming button gets stuck sometimes even though the copilot is
+     * through with his work").
+     *
+     * The one repair the turn lifecycle still needs, and it is deliberately narrow: it fires ONLY
+     * when all four things that can produce output for a turn are gone, and only after two mirror
+     * ticks of quiet. It cannot end a turn that is working, because a working turn always has at
+     * least one of them alive:
+     *
+     *  - [sendJob]      the request in flight (assigned before start, so it covers the launch gap)
+     *  - [turnJob]      the tool round and the continuation it issues
+     *  - [continuationInFlight] a continuation that has been launched but not yet claimed a job
+     *  - a current attempt that has not been finalised
+     *
+     * Codex needs no equivalent because every one of its turn paths emits TurnComplete exactly
+     * once from the task itself. Ours has several terminal decisions and several early returns, so
+     * the fact is checked here as well as emitted where it is known.
+     */
+    private fun closeOrphanedTurn() {
+        if (!turnOpen) { turnIdleSince = 0L; return }
+        val busy = sendJob?.isCompleted == false ||
+            turnJob?.isCompleted == false ||
+            continuationInFlight ||
+            attempts.current()?.isFinalized() == false
+        if (busy) { turnIdleSince = 0L; return }
+        val now = System.currentTimeMillis()
+        if (turnIdleSince == 0L) { turnIdleSince = now; return }
+        if (now - turnIdleSince < orphanGraceMs) return
+        val openTurn = turnLifecycle.currentTurnId ?: run { turnIdleSince = 0L; return }
+        turnIdleSince = 0L
+        runCatching {
+            com.codespace.ide.agent.CopilotDiag.record(
+                com.codespace.ide.agent.CopilotDiag.Kind.STREAM_STALLED,
+                selection.value.providerId, false,
+                "turn closed with no work behind it",
+            )
+        }
+        turnLifecycle.complete(
+            turnId = openTurn,
+            lastAgentMessage = null,
+            timeToFirstTokenMs = ui.value.firstDeltaMs.takeIf { it > 0L },
+        )?.let { event -> publishTurn(event) }
+    }
+
     private fun syncStreamingFromAttempts() {
         // H1: an active TOOL ROUND is work in progress, and it used to be invisible to the sign.
         // G34: that is no longer inferred here at all - the turn's own events say whether it is
@@ -3300,6 +3364,7 @@ class ChatSession internal constructor(
         // any more. Codex has no such pass either: its flag is driven by the turn's events from one
         // emitter, and a new turn closes any predecessor as REPLACED, so a turn is never left open.
         // This loop now only mirrors the events onto the sign, which is all a mirror should do.
+        closeOrphanedTurn()
         val wanted = TurnLiveness.indicatorWanted(turnOpen)
         if (ui.value.streaming != wanted) ui.value = ui.value.copy(streaming = wanted)
         checkStall()
@@ -4859,7 +4924,15 @@ class ChatSession internal constructor(
                 if (TurnClose.owed(
                         turnOpen = turnOpen,
                         continuationInFlight = continuationInFlight,
-                        attemptActive = sendJob?.isActive == true ||
+                        // 2026-12-28 (owner: "replies get cut short"). This read `isActive`, and a
+                        // continuation is launched LAZY: attemptSend assigns sendJob and then calls
+                        // start(), so there is a window in which the job exists but has not begun.
+                        // isActive is false in that window, the turn closed as if the work were
+                        // over, and the continuation that was already on its way had its reply
+                        // settled as cut off. `isCompleted == false` is the honest question - has
+                        // this work finished - and it is true from assignment until the job really
+                        // ends, so a continuation can no longer be mistaken for an idle turn.
+                        attemptActive = sendJob?.isCompleted == false ||
                             attempts.current()?.isFinalized() == false,
                     )
                 ) {

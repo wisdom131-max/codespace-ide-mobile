@@ -9038,3 +9038,35 @@ external credentials or a driver, and the code says so rather than pretending.
 | 2026-12-15 | Connector sign-in deadline. A raised Connect card had no expiry, so `use_connector` kept going out against a service nobody had finished connecting and came back as a bare 401. `ConnectorSignIn` records the service and start time when the card is raised, and after the 10-minute deadline (Hermes `tools/connectors/manage.py` uses the same bound) the call is refused with a message saying it expired, that nothing was called, and how to raise a fresh card. A live card does not block a call, so finishing the sign-in early still works. `ConnectorSignInTest` 6/6. |
 | 2026-12-16 | Connector state machine. `list_connectors` reported two booleans, so the copilot could not tell a service that was never set up from one waiting on a card it had already raised. `ConnectorState` derives one of five named states (not set up, ready, card open, card expired, connected) from those booleans plus the raised-card record, and `formatStatuses` now prints the state and that state's next step. Card fields are injectable so the output is pinned without waiting ten minutes; the trailing-lambda call sites still bind to `onDeviceConfigured` because the new parameters sit before it. `ConnectorStateTest` 6/6. |
 | 2026-12-16 | Typed credential kind and a data-use record, the last two connector gaps. `ConnectorCredential` answers what a service needs (OAuth page, personal token, or nothing configured) from the one token list the connect path already used, now internal instead of duplicated, and refuses a credential of the wrong kind the way OpenClaw pins one to the provider's declared auth mode. `ConnectorDataUse` records service, method, redacted path and outcome per call, capped at 400 lines, so "what did you read from my mail" survives the turn as Hermes `tools/connectors/data_use.py` intends; the query string is dropped and anything shaped like a credential is masked before it is written. Wired into the connect branch and into `useConnector`; recording runs inside `runCatching` so it can never break a call. `ConnectorCredentialTest` 5/5, `ConnectorDataUseTest` 5/5. |
+
+### [2026-12-28 08:05 WAT] — AI Agent: Superagent (Base44)
+**Commit:** (this one) | **CI Build:** pending
+**Tags:** [CHAT-FIX], [TURN-LIFECYCLE]
+
+**What was fixed:** Two turn-lifecycle defects behind the owner's reports
+"the streaming button gets stuck sometimes even though the copilot is through with his work"
+and "replies get cut short" (both reported 2026-12-28, affecting all modes).
+
+1. **The sign could never go out on a turn left open.** `TurnLiveness.mayClearIndicator` refuses to
+   clear the indicator while a turn is OPEN, which is correct because a tool round runs outside the
+   request that asked for it. The consequence is that any path leaving the turn open with no work
+   behind it keeps the sign lit for ever. G34 deleted the repair pass on the reasoning that no such
+   path existed; it does. Every decision that is not Answer or Refused (Empty, WrapUp, Incomplete)
+   keeps the turn open by design, and when the work behind it does not materialise - an empty-retry
+   budget that ran out, a wrap-up that was refused, a continuation that could not start - nothing
+   closed the turn. `closeOrphanedTurn()` now runs on the existing 700 ms mirror loop and closes the
+   turn ONLY when all four producers are gone (sendJob, turnJob, continuationInFlight, unfinalised
+   attempt) and it has been that way for two ticks (2.5 s). It cannot end a working turn.
+
+2. **A continuation could be mistaken for an idle turn, cutting the reply short.** The tool-round
+   `finally` asked `sendJob?.isActive == true` to decide whether work was still running.
+   `attemptSend` launches its job LAZY - it assigns `sendJob` and then calls `start()` - so there is
+   a window where the job exists but has not begun and `isActive` is false. The turn closed as if
+   the work were over and the continuation already on its way had its reply settled as cut off.
+   The question is now `sendJob?.isCompleted == false`, true from assignment until the job really
+   ends.
+
+**Files touched:** android/app/src/main/java/com/codespace/ide/chat/panel/ChatSession.kt
+**Next on roadmap:** device-verify both fixes; a genuinely HANGING tool (one that never returns) is
+still unbounded - the turn clock only covers requests, not tool execution. A tool timeout needs an
+owner decision because a blanket one would kill legitimate long builds.
