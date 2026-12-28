@@ -166,7 +166,10 @@ object NativeChatListRenderer : ChatListRenderer {
             is ChatRowModel.OverBudget -> OverBudgetCard(row.estimate, state.onSendAnyway, state.onCancel)
             // A work note is already in this turn's tree section; drawing it here as well is the
             // grey box the owner kept reporting. See ChatRowGuard.isDrawnAsCard.
-            is ChatRowModel.InfoNote -> if (ChatRowGuard.isDrawnAsCard(row)) InfoNoteRow(row.text)
+            is ChatRowModel.InfoNote -> if (ChatRowGuard.isDrawnAsCard(row)) {
+                if (row.kind == ChatRowModel.NoticeKind.OUTCOME) OutcomeLineRow(row.text)
+                else InfoNoteRow(row.text)
+            }
             // OWNER REQUEST (2026-12-03): the structured checkpoint is visible in the turn's tree.
             is ChatRowModel.Checkpoint -> InfoNoteRow(
                 "Checkpoint \u00b7 " + row.digest +

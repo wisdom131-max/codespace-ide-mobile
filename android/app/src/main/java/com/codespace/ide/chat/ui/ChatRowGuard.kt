@@ -35,7 +35,7 @@ internal object ChatRowGuard {
         // diagnostics log, and the conversation carries messages only. The FACT is never dropped -
         // appendRow records every non-work note in CopilotDiag as it arrives - so a failure is still
         // reported, in the place he asked for it, not as a bubble over his work.
-        is ChatRowModel.InfoNote -> false
+        is ChatRowModel.InfoNote -> row.kind == ChatRowModel.NoticeKind.OUTCOME
         else -> true
     }
 }
