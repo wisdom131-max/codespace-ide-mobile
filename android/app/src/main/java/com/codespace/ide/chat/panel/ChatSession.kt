@@ -1579,7 +1579,7 @@ class ChatSession internal constructor(
                         parametersJson = it.schema,
                     )
                 }
-                .plus(doneDeclaration())
+
         } else {
             emptyList()
         }
@@ -2569,15 +2569,6 @@ class ChatSession internal constructor(
      * unreachable. Called only from inside the sendTools branch, so a tool-less mode still
      * advertises nothing.
      */
-    private fun doneDeclaration(): List<com.codespace.ide.engine.ToolDeclaration> = listOf(
-        com.codespace.ide.engine.ToolDeclaration(
-            name = AgentToolWire.DONE_TOOL,
-            description = "Declare the request finished. Call only when nothing is left to do. " +
-                "Do NOT call it when you are blocked, out of steps or waiting on something - say " +
-                "in plain words what is unfinished instead.",
-        ),
-    )
-
     /**
      * PROJECT EIGHT 8.48 (catalog 89 wiring): one place to turn a behaviour off without a code
      * change. Defaults are ON because each was built to be used; the value is that a noisy guard
@@ -4048,17 +4039,29 @@ class ChatSession internal constructor(
                     decision is ToolDecision.Empty ||
                     decision is ToolDecision.WrapUp ||
                     decision is ToolDecision.Incomplete
+                // 2026-12-28 (owner: "I just sent hi and ... didn't give a reply at all"). An answer
+                // with no visible text used to end the turn as a blank row that the row guard drops,
+                // so the reader got a split-second button and nothing else. Codex carries the reason
+                // on the terminal event and keeps a failed turn in the transcript; this does both.
+                val silentEnding = if (decision is ToolDecision.Answer)
+                    SilentEnding.errorFor(isAnswer = true, visibleText = shown) else null
                 if (!continuesTurn) {
                     turnLifecycle.currentTurnId?.let { openTurn ->
                         turnLifecycle.complete(
                             turnId = openTurn,
                             lastAgentMessage = (decision as? ToolDecision.Answer)?.text,
+                            error = silentEnding,
                             timeToFirstTokenMs = ui.value.firstDeltaMs.takeIf { it > 0L },
                         )?.let { publishTurn(it) }
                     }
                 }
+                val endingRows = if (silentEnding == null) rowsWithSources + claimNotice else
+                    // The blank answer row is dropped and the verdict takes its place, so the last
+                    // thing on screen is a reason the reader can act on.
+                    rowsWithSources.filterNot { it is ChatRowModel.AssistantStream && it.text.isBlank() } +
+                        claimNotice + listOf(SilentEnding.row())
                 ui.value = st.copy(
-                    rows = rowsWithSources + claimNotice,
+                    rows = endingRows,
                     streaming = TurnLiveness.indicatorWanted(turnOpen),
                 )
                 // PHASE 2: the turn is genuinely over, so the queue may advance. Only here.
@@ -4226,6 +4229,7 @@ class ChatSession internal constructor(
                             appendRow(ChatRowModel.InfoNote(
                                 "The model returned an empty reply twice in a row, so the turn " +
                                     "stopped without an answer. Nothing was changed. Send again to retry.",
+                                ChatRowModel.NoticeKind.OUTCOME,
                             ))
                             endStream(gen)
                         }
