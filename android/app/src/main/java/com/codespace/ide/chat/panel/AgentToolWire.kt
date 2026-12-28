@@ -132,12 +132,39 @@ internal object AgentToolWire {
      */
     fun scrubMarkers(text: String): String {
         if (text.isBlank()) return ""
-        var out = DONE_MARKER.replace(text, "")
-        // A fenced or inline example of the marker is still the marker to a reader.
-        out = out.replace(Regex("`{1,3}\\s*`{1,3}"), " ")
-        return out.replace(Regex("[ \\t]+\\n"), "\n")
-            .replace(Regex("\\n{3,}"), "\n\n")
-            .trim()
+        val hits = DONE_MARKER.findAll(text).toList()
+        if (hits.isEmpty()) return text
+        var out = text
+        // Remove from the END backwards so earlier offsets stay valid.
+        for (m in hits.reversed()) {
+            val start = m.range.first
+            val end = m.range.last + 1
+            // 2026-12-28 (owner: "if the chat strips it what if I ask for something like that like an
+            // explanation of how something works and he strips it off"). He is right, and the first
+            // version of this was wrong: it removed EVERY occurrence, so an explanation lost its
+            // subject. A declaration is a STATEMENT, and a statement stands alone:
+            //   - inside a fence or an inline span it is an EXAMPLE, and it is his subject;
+            //   - mid-sentence it is prose about the marker, and it is his subject;
+            //   - at the end of the text, or alone on its own line, it is the declaration itself.
+            // Only the last kind is noise. Cline's own parser draws the same line: a completion is
+            // a structured call, never a word inside a sentence.
+            if (insideCode(out, start)) continue
+            val lineStart = out.lastIndexOf('\n', start).let { if (it < 0) 0 else it + 1 }
+            val lineEnd = out.indexOf('\n', end).let { if (it < 0) out.length else it }
+            val atEnd = out.substring(end).isBlank()
+            val aloneOnLine = out.substring(lineStart, start).isBlank() &&
+                out.substring(end, lineEnd).isBlank()
+            if (!atEnd && !aloneOnLine) continue
+            out = if (aloneOnLine && !atEnd) {
+                // The whole line was the declaration: drop the line, keep everything else.
+                val tail = if (lineEnd < out.length) out.substring(lineEnd + 1) else ""
+                out.substring(0, lineStart) + tail
+            } else {
+                // The declaration trails the answer: drop it and the space before it.
+                out.substring(0, start).trimEnd() + out.substring(end)
+            }
+        }
+        return out.replace(Regex("\\n{3,}"), "\n\n").trim()
     }
 
     private fun insideCode(text: String, at: Int): Boolean {
