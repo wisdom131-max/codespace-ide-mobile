@@ -117,6 +117,29 @@ internal object AgentToolWire {
         return if (insideCode(text, m.range.first)) null else m.range
     }
 
+    /**
+     * 2026-12-28 (owner: "sometimes the copilot leaks task complete out in the chat").
+     *
+     * RECOGNISING a declaration and SHOWING the marker are two different jobs, and they were one.
+     * [trailingDoneMarker] is deliberately narrow (trailing, not in code, not an echo) so prose is
+     * never read as done - his own rule. But nothing ever REMOVED the marker from the text he reads,
+     * so every shape the narrow test rejects stayed in the reply: a bare one mid-sentence, one inside
+     * a fence, one after a full stop. Codex has no such token in prose at all, so the marker is
+     * always noise to a reader.
+     *
+     * This scrubs every standalone occurrence from the visible text. It never decides anything; the
+     * decision still comes from the narrow test alone.
+     */
+    fun scrubMarkers(text: String): String {
+        if (text.isBlank()) return ""
+        var out = DONE_MARKER.replace(text, "")
+        // A fenced or inline example of the marker is still the marker to a reader.
+        out = out.replace(Regex("`{1,3}\\s*`{1,3}"), " ")
+        return out.replace(Regex("[ \\t]+\\n"), "\n")
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
+    }
+
     private fun insideCode(text: String, at: Int): Boolean {
         val before = text.substring(0, at)
         if (Regex("```").findAll(before).count() % 2 == 1) return true

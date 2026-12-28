@@ -1330,6 +1330,23 @@ class ChatSession internal constructor(
                     "not eligible: " + plan.state.name,
                 )
             }
+            // 2026-12-28 (owner: "sometimes it make a message unfinished and the streaming button still
+            // running even though the work is done... a blue cursor-like stuff shows at the end").
+            // CODEX'S SHAPE: a turn ALWAYS ends with exactly one terminal event, and that event carries
+            // the reason even when the turn was unsuccessful (TurnComplete with error). Ours had the
+            // information and no way to use it: an unknown or non-continuable finish skipped the
+            // continuation AND left the turn open, so the reply row kept its cursor and the composer
+            // stayed live after the text had visibly stopped. The turn now closes with the reason
+            // recorded, and Continue stays a button rather than a live turn.
+            if (plan.state == ContinuationState.UNKNOWN_OR_INTERRUPTED && streamBuf.isNotEmpty()) {
+                runCatching {
+                    com.codespace.ide.agent.CopilotDiag.record(
+                        com.codespace.ide.agent.CopilotDiag.Kind.STREAM_STALLED, "turn", true,
+                        "closed: stream ended with finish " + lastFinish.name + " and is not continuable",
+                    )
+                }
+                endStream(closesTurn = true)
+            }
             return plan.state
         }
         runCatching {
