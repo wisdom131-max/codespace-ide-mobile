@@ -1750,7 +1750,7 @@ class ChatSession internal constructor(
             // STAGE 3: the attempt carries the reply it is writing, so a stale attempt can be told
             // apart from the one that now owns that reply.
             attempt.replyId = replyId
-            newRows.add(ChatRowModel.User(userText))
+            newRows.add(ChatRowModel.User(userText, turnTreeId))
             // F1: the plan opens the turn's thinking tree, so the owner sees the same plan the
             // copilot is working from instead of a progress line that only appears when the board
             // happens to change.
@@ -3912,9 +3912,14 @@ class ChatSession internal constructor(
                             else shown.contains(it.text.trim())
                     }
                 } else st.rows
+                // 2026-12-28: the answer is stamped with its turn, so the tree is anchored by identity.
                 val rows = if (baseRows.lastOrNull() is ChatRowModel.AssistantStream)
-                    baseRows.dropLast(1) + listOf(ChatRowModel.AssistantStream(shown, false, kind, replyId))
-                else baseRows + listOf(ChatRowModel.AssistantStream(shown, false, kind, replyId))
+                    baseRows.dropLast(1) + listOf(
+                        ChatRowModel.AssistantStream(shown, false, kind, replyId, turnId = turnTreeId),
+                    )
+                else baseRows + listOf(
+                    ChatRowModel.AssistantStream(shown, false, kind, replyId, turnId = turnTreeId),
+                )
                 val allSources = com.codespace.ide.agent.research.SourceLedger.all()
                 val turnSources = if (decision is ToolDecision.Answer && allSources.size > ledgerMark)
                     com.codespace.ide.agent.research.ResearchSources

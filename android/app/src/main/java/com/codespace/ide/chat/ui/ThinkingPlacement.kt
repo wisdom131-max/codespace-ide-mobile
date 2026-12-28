@@ -115,6 +115,33 @@ internal object ThinkingPlacement {
         // section holding every stored turn, which is the merge the owner reported. The turns that
         // can be paired are still paired in order; a run with no partner is left as loose rows by
         // apply(), so a count drift costs a section, never the whole history.
+        // 2026-12-28 (owner: "the thinking tree doesn't stay to what belongs to it"). IDENTITY FIRST.
+        // A row stamped with its turn id is matched to that turn and to nothing else, so one drift can
+        // no longer shift every later section. Codex has no placement step at all because every item
+        // in its rollout carries the sequence it belongs to; this is the same idea kept in a
+        // transcript that has two kinds of row.
+        val stamped = rows.withIndex()
+            .filter { (_, r) -> r is ChatRowModel.AssistantStream && r.turnId.isNotBlank() }
+            .associate { (i, r) -> (r as ChatRowModel.AssistantStream).turnId to i }
+        val byIdentity = finishedGroups.map { group ->
+            val id = group.firstOrNull()?.turnId?.takeIf { it.isNotBlank() }
+                ?: return@map null
+            // A turn WITH a reply sits on its own answer. A turn with NO reply sits where its own work
+            // ended - after its own message - never on the next message from the owner.
+            val at = stamped[id] ?: run {
+                val own = rows.indexOfFirst { it is ChatRowModel.User && it.turnId == id }
+                if (own < 0) return@map null
+                var i = own + 1
+                while (i < rows.size && isWork(rows[i])) i++
+                i
+            }
+            Section(at, group)
+        }
+        // Identity is used only when EVERY finished turn resolved: a half-matched plan would place
+        // some sections by id and others by count, which is the drift this exists to remove.
+        if (byIdentity.all { it != null }) return byIdentity.filterNotNull()
+
+        // FALLBACK, only for a transcript written before rows carried ids: the old ordinal pairing.
         val pairs = minOf(finishedRuns.size, finishedGroups.size)
         return (0 until pairs).mapNotNull { k ->
             val anchor = anchorFor(rows, finishedRuns[k])

@@ -5,7 +5,17 @@ package com.codespace.ide.chat.ui
  * session state into these; the renderer never sees transport details.
  */
 sealed interface ChatRowModel {
-    data class User(val text: String) : ChatRowModel
+    data class User(
+        val text: String,
+        /**
+         * 2026-12-28 (owner: "the thinking tree doesn't stay to what belongs to it"). The turn this
+         * message opened. The panel used to work that out by COUNTING turns against messages, which
+         * drifts by one the moment a turn produces no reply or a transcript is trimmed. Codex's shape
+         * is identity, never position: every item in its rollout carries the sequence it belongs to.
+         * Empty on a row restored from an older transcript; the planner then falls back to counting.
+         */
+        val turnId: String = "",
+    ) : ChatRowModel
 
     /**
      * OWNER REQUEST (2026-12-03): "structured checkpoints should be visible in the thinking tree".
@@ -38,6 +48,8 @@ sealed interface ChatRowModel {
          * same answer being extended, a different id means a different answer.
          */
         val replyId: String = "",
+        /** The turn this answer belongs to; empty on an older transcript (see [User.turnId]). */
+        val turnId: String = "",
         /**
          * STAGE 8 (Checkpoint 0.5): this reply did not end on its own terms.
          *
