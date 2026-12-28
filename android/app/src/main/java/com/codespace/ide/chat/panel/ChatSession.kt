@@ -3456,11 +3456,16 @@ class ChatSession internal constructor(
      * and then a failure with nothing in between.
      */
     private fun checkStall() {
+        // 2026-12-28 (owner: "how does their streaming button know to stop or wait"). Silence is
+        // only evidence of a stall when NOTHING is running. While a tool is executing, or while a
+        // retry wait is already open and explained on screen, the clock must not speak: that is
+        // Claude's third argument to its stall detector, and OpenHands' pattern-not-clock rule.
+        if (!StallPolicy.mayCount(ui.value.runningTool, pausedSinceMs > 0L)) return
         val now = System.currentTimeMillis()
         val live = attempts.current()
         if (live != null && !live.finished && !live.sealed) {
             val silent = live.watchdog.silentForMs(now)
-            if (silent >= StallNotice.SOFT_SILENCE_MS && !live.stallNoted) {
+            if (StallPolicy.softDue(silent, live.stallNoted)) {
                 live.stallNoted = true
                 ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)))
             }
@@ -3472,13 +3477,11 @@ class ChatSession internal constructor(
         // request, and the same two edges apply: one soft row, then the hard stop.
         if (!requestInFlight || requestSilentSince <= 0L) return
         val silent = now - requestSilentSince
-        if (silent >= StallNotice.SOFT_SILENCE_MS && !requestStallNoted) {
+        if (StallPolicy.softDue(silent, requestStallNoted)) {
             requestStallNoted = true
             ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)))
         }
-        if (silent >= com.codespace.ide.chat.panel.StreamProgressWatchdog.spanMs()) {
-            onRequestStalled(silent)
-        }
+        if (StallPolicy.hardDue(silent)) onRequestStalled(silent)
     }
 
     /** G95: the request clock's three writers. One place each, so no request can miss its clock. */
