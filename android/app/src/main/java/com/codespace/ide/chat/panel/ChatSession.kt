@@ -3433,13 +3433,52 @@ class ChatSession internal constructor(
     private fun onRequestStalled(silentMs: Long) {
         markRequestDone()
         ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, null))
-        appendRow(ChatRowModel.InfoNote(StallNotice.hardText(silentMs), ChatRowModel.NoticeKind.ENGINE_NOTICE))
         runCatching {
             com.codespace.ide.agent.CopilotDiag.record(
                 com.codespace.ide.agent.CopilotDiag.Kind.STREAM_STALLED,
                 selection.value.providerId, true, "request silent " + silentMs + "ms",
             )
         }
+        // G96 (2026-12-28). WHAT THIS USED TO DO, and why it was the "stops mid turn" bug: it closed
+        // the turn with a card and never cancelled the request, so the work stopped and the request
+        // was left running. Codex does the opposite with the same silence: the stream reader raises
+        // `ApiError::Stream("idle timeout waiting for SSE")` and the RETRY ladder handles it, inside
+        // the same turn, resetting the idle clock each attempt. That is what happens here now.
+        //
+        // The request is cancelled first, so the old collect cannot deliver text into the retry.
+        val attempt = attempts.current()
+        attempt?.cancelRequested = true
+        attempt?.job?.cancel()
+        val err = com.codespace.ide.engine.ChatError.Network(
+            "no output for " + StallNotice.duration(silentMs) + " (stream stalled)",
+        )
+        val retry = com.codespace.ide.engine.ErrorShape.autoRetry(
+            err = err,
+            attempt = autoRetryAttempt + 1,
+            retryAfterSec = null,
+            previousDelayMs = autoRetryDelayMs,
+        )
+        if (retry.allowed) {
+            autoRetryAttempt = retry.attempt
+            autoRetryDelayMs = com.codespace.ide.engine.ErrorShape.nextConnectionDelay(retry.delayMs)
+            showReconnectNotice(retry.notice)
+            runCatching {
+                com.codespace.ide.agent.CopilotDiag.record(
+                    com.codespace.ide.agent.CopilotDiag.Kind.RETRY_SCHEDULED,
+                    selection.value.providerId, true,
+                    "stall: " + retry.notice + " in " + retry.delayMs + "ms",
+                )
+            }
+            endStream(requestGate.current, closesTurn = false)
+            scope.launch {
+                kotlinx.coroutines.delay(retry.delayMs)
+                retry()
+            }
+            return
+        }
+        // Retries are spent: this is the one place the turn ends on a stall, and it ends visibly.
+        showReconnectNotice(null)
+        appendRow(ChatRowModel.InfoNote(StallNotice.hardText(silentMs), ChatRowModel.NoticeKind.ENGINE_NOTICE))
         endStream(requestGate.current, closesTurn = true, error = StallNotice.hardText(silentMs))
     }
 
@@ -3533,6 +3572,11 @@ class ChatSession internal constructor(
         }
         val attempt = attempts.of(gen)
         attempt?.let { it.finished = true; it.watchdog.disarm() }
+        // G96 (2026-12-28): closing a stream used to leave the request itself running, so a stop, a
+        // stall give-up or an error could still be followed by text arriving from a request nobody
+        // wanted. A real close cancels it. A request that ended on its own terms is already done, so
+        // this is a no-op there.
+        if (closesTurn) attempt?.job?.cancel()
         // G3 (2026-12-19): a turn that FAILED or was cut off left its reply row blinking with no
         // marker, so a dead stream looked like it was still arriving. Those two verdicts settle the
         // row: cursor off, "cut off" said under the text, which is what a reopened transcript
@@ -4215,7 +4259,13 @@ class ChatSession internal constructor(
                             retry.notice + " in " + retry.delayMs + "ms",
                         )
                     }
-                    endStream(gen)
+                    // G96 (2026-12-28): the retry used to close the turn (endStream's default is
+                    // closesTurn = true), and retry() then opened a NEW one. So every reconnect
+                    // finished one turn and started another: the turn id changed, the tree
+                    // fragmented, the turn-scoped counters reset and the copilot re-derived what to
+                    // do from the last message. Codex retries INSIDE the turn (responses_retry.rs),
+                    // and so do we now: a retry is a REQUEST event, not a turn event.
+                    endStream(gen, closesTurn = false)
                     scope.launch {
                         kotlinx.coroutines.delay(retry.delayMs)
                         retry()

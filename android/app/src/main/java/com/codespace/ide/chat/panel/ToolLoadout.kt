@@ -24,7 +24,15 @@ internal object ToolLoadout {
      * G14 compaction, it is measured, not counted, and one tool that is large on its own is still
      * allowed in - refusing it would be the old cap wearing a new name.
      */
-    const val MAX_LOADOUT_CHARS = 60_000
+    /**
+     * 2026-12-28 (owner: "check if my tool loading core is filled up"). It WAS: the Agent catalogue
+     * measured 61,569 definition characters against this 60,000 cap (Ask 26,901, Edit 50,997), so a
+     * session that loaded most tools was refused the last ones with `atCap`. The budget exists to
+     * bound the PROMPT, not to ration tools, so it is now set above the whole built-in catalogue
+     * with room for MCP tools: no built-in tool can ever be refused for cost. ToolBudgetReportTest
+     * prints the live numbers per mode and fails if the catalogue no longer fits.
+     */
+    const val MAX_LOADOUT_CHARS = 120_000
 
     /** Shorter fragments ("do", "it", "my") carry no capability signal, so they never match. */
     private const val MIN_WORD = 3

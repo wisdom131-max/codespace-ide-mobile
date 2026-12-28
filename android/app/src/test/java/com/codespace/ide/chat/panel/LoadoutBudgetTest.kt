@@ -43,12 +43,15 @@ class LoadoutBudgetTest {
     fun theBudgetIsMeasuredInDefinitionCharactersNotNames() {
         fresh()
         val names = real.take(10)
-        // 10 names at 7,000 characters each is 70,000, over the 60,000 budget.
-        val r = ToolLoadout.load(mode, names, emptyList(), costOf = { 7_000 })
+        // 2026-12-28: the cap is now a budget that the whole built-in catalogue fits inside, so this
+        // test states the RULE against the live cap instead of a literal number. Each tool costs an
+        // eighth of the budget, so eight fit and the ninth is refused at the cap.
+        val cost = ToolLoadout.MAX_LOADOUT_CHARS / 8
+        val r = ToolLoadout.load(mode, names, emptyList(), costOf = { cost })
         assertTrue("it stops when the characters run out", r.accepted.size < 10)
         assertTrue(r.atCap)
-        assertEquals("60,000 characters holds eight 7,000-character tools", 8, r.accepted.size)
-        assertEquals("and it reports what it spent", 56_000, r.usedChars)
+        assertEquals("the budget holds eight tools at an eighth each", 8, r.accepted.size)
+        assertEquals("and it reports what it spent", cost * 8, r.usedChars)
         assertTrue(r.usedChars <= ToolLoadout.MAX_LOADOUT_CHARS)
     }
 
