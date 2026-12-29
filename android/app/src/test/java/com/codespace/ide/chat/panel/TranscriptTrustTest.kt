@@ -28,10 +28,7 @@ class TranscriptTrustTest {
 
     @Test
     fun `a provider failure is not disguised as an output limit`() {
-        // 2026-12-28: UNKNOWN left this list because it is not a provider FAILURE - it is the provider
-        // giving no reason at all. Every stated failure keeps its meaning and still never offers
-        // Continue.
-        for (f in listOf(FinishReason.INTERRUPTED, FinishReason.CONTENT_FILTER, FinishReason.FAILED, FinishReason.CANCELLED)) {
+        for (f in listOf(FinishReason.INTERRUPTED, FinishReason.CONTENT_FILTER, FinishReason.UNKNOWN)) {
             assertEquals(ContinuationState.UNKNOWN_OR_INTERRUPTED, ChatSession.continuationStateForTest(f))
             assertFalse(f.continuable)
         }
@@ -39,15 +36,8 @@ class TranscriptTrustTest {
 
     @Test
     fun `an incomplete tool call is not a finished answer`() {
-        assertFalse("the enum's own flag is unchanged", FinishReason.UNKNOWN.complete)
-        // A live stream that ended with no reason given is the turn's own end (Codex never reads a
-        // finish reason), but it is never an output limit and never offers Continue.
-        assertFalse(FinishReason.UNKNOWN.continuable)
-        assertEquals(ContinuationState.COMPLETE, ChatSession.continuationStateForTest(FinishReason.UNKNOWN))
-        assertEquals(
-            ContinuationState.UNKNOWN_OR_INTERRUPTED,
-            ChatSession.continuationStateFor(FinishReason.UNKNOWN, restored = true),
-        )
+        assertFalse(FinishReason.UNKNOWN.complete)
+        assertEquals(ContinuationState.UNKNOWN_OR_INTERRUPTED, ChatSession.continuationStateForTest(FinishReason.UNKNOWN))
     }
 
     @Test

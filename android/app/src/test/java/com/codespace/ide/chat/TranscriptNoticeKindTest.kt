@@ -22,9 +22,7 @@ class TranscriptNoticeKindTest {
             StoredMessage(role = "note", text = "t-" + kind.name, complete = true, atMs = 1L, noteKind = kind.name)
         }
         val notes = roundTrip(saved).filterIsInstance<ChatRowModel.InfoNote>()
-        // 2026-12-28: counted from the enum, not a magic 3, so a new kind is covered by this test the
-        // day it is added instead of failing it (OUTCOME was the kind that caught the hardcode).
-        assertEquals(ChatRowModel.NoticeKind.entries.size, notes.size)
+        assertEquals(3, notes.size)
         assertEquals(ChatRowModel.NoticeKind.entries.toList(), notes.map { it.kind })
     }
 

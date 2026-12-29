@@ -54,13 +54,8 @@ object ChatHandoff {
     fun deliverAnswer(text: String): Boolean {
         val p = pending ?: return false
         pending = null
-        // 2026-12-28 (owner: "sometimes the copilot leaks task complete out in the chat"): every
-        // answer reaches the owner through THIS door, so the declaration marker is scrubbed here
-        // once. Recognition stays where it was, in AgentToolWire's narrow trailing test; this only
-        // decides what a reader is allowed to see.
-        val shown = AgentToolWire.scrubMarkers(text)
-        if (shown.isBlank()) return false
-        p.onReply(shown)
+        if (text.isBlank()) return false
+        p.onReply(text)
         return true
     }
 

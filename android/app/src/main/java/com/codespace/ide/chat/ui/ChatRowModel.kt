@@ -106,14 +106,6 @@ sealed interface ChatRowModel {
         ENGINE_NOTICE,
         /** Real work: a tool plan, a tool verdict, a refusal, a skip. Only these become steps. */
         WORK_STEP,
-        /**
-         * 2026-12-28 (owner: "I just sent hi and ... didn't give a reply at all"). An ending that
-         * the reader MUST see: why a turn stopped, or why nothing came back. Process notes belong in
-         * the log and work notes in the tree, but an outcome is not process - hiding it left a turn
-         * that ended with no explanation on screen at all. Drawn as a plain transcript line, never
-         * the grey bubble he asked to be rid of.
-         */
-        OUTCOME,
     }
 
     data class InfoNote(

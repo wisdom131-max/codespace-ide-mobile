@@ -70,29 +70,15 @@ class SilentStopGateTest {
     }
 
     @Test
-    fun theWordNoLongerChangesHowAStopIsTreated() {
-        // 2026-12-28: this used to assert that a DECLARATION was worded differently from a silent
-        // stop. There is no such difference any more - the declaration is not read at all - so the
-        // assertion that matters is that the two are identical, which is what this now pins.
-        val declared = AgentToolWire.decide(
+    fun aDeclaredDoneIsStillWordedAsADeclaration() {
+        val d = AgentToolWire.decide(
             ChatMode.AGENT,
             "All done.<tool_call>{\"name\":\"task_complete\",\"arguments\":{}}</tool_call>",
             round = 3,
             openPlanSteps = openPlan,
         )
-        val silent = AgentToolWire.decide(
-            ChatMode.AGENT,
-            "All done.",
-            round = 3,
-            openPlanSteps = openPlan,
-        )
-        assertTrue(declared is ToolDecision.Incomplete)
-        assertTrue(silent is ToolDecision.Incomplete)
-        assertEquals(
-            "the evidence decides, so the word makes no difference",
-            (silent as ToolDecision.Incomplete).reason,
-            (declared as ToolDecision.Incomplete).reason,
-        )
+        assertTrue(d is ToolDecision.Incomplete)
+        assertFalse("a declaration is not a silent stop", (d as ToolDecision.Incomplete).silentStop)
     }
 
     @Test

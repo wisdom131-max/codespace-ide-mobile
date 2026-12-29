@@ -698,7 +698,7 @@ class ChatSession internal constructor(
     private fun restoreFinish(messages: List<com.codespace.ide.chat.StoredMessage>) {
         val stored = messages.lastOrNull { it.role == "assistant" }?.finish
         lastFinish = com.codespace.ide.engine.FinishReason.fromStored(stored)
-        _continuationUi.value = continuationStateFor(lastFinish, restored = true)
+        _continuationUi.value = continuationStateFor(lastFinish)
         // PHASE 2b: the stored `complete = false` of the last assistant row is the evidence that
         // a turn was still in flight when the process died. That earns an explicit Resume; a
         // conversation whose last reply finished never offers one.
@@ -952,28 +952,9 @@ class ChatSession internal constructor(
         /** Test seam: the composer's mapping, without building a session. */
         internal fun continuationStateForTest(
             finish: com.codespace.ide.engine.FinishReason,
-        ): ContinuationState = continuationStateFor(finish)
-
-        /**
-         * 2026-12-28 (owner: "check codex and the others ... everything that relies on theirs to work
-         * compared to ours"). Codex never reads a finish reason: zero files in codex-rs match
-         * `finish_reason`, and a turn ends because the response completed. Ours classified every
-         * reason into complete / continuable / unknown, and an unknown one marked the reply
-         * interrupted and left the turn's fate undecided. A LIVE stream that ends is therefore
-         * complete, whatever the provider said about why: only an explicit length stop continues. A
-         * RESTORED transcript keeps the unknown state, because there we genuinely do not know, and
-         * Continue is the honest offer.
-         */
-        internal fun continuationStateFor(
-            finish: com.codespace.ide.engine.FinishReason,
-            restored: Boolean = false,
         ): ContinuationState = when {
-            finish.continuable -> ContinuationState.NEEDS_CONTINUATION
             finish.complete -> ContinuationState.COMPLETE
-            // A provider that gave NO reason at all is not a failure: the live stream ended, so the
-            // reply is whatever arrived. Every stated failure keeps its meaning.
-            finish == com.codespace.ide.engine.FinishReason.UNKNOWN && !restored ->
-                ContinuationState.COMPLETE
+            finish.continuable -> ContinuationState.NEEDS_CONTINUATION
             else -> ContinuationState.UNKNOWN_OR_INTERRUPTED
         }
 
@@ -1324,23 +1305,6 @@ class ChatSession internal constructor(
                     "not eligible: " + plan.state.name,
                 )
             }
-            // 2026-12-28 (owner: "sometimes it make a message unfinished and the streaming button still
-            // running even though the work is done... a blue cursor-like stuff shows at the end").
-            // CODEX'S SHAPE: a turn ALWAYS ends with exactly one terminal event, and that event carries
-            // the reason even when the turn was unsuccessful (TurnComplete with error). Ours had the
-            // information and no way to use it: an unknown or non-continuable finish skipped the
-            // continuation AND left the turn open, so the reply row kept its cursor and the composer
-            // stayed live after the text had visibly stopped. The turn now closes with the reason
-            // recorded, and Continue stays a button rather than a live turn.
-            if (plan.state == ContinuationState.UNKNOWN_OR_INTERRUPTED && streamBuf.isNotEmpty()) {
-                runCatching {
-                    com.codespace.ide.agent.CopilotDiag.record(
-                        com.codespace.ide.agent.CopilotDiag.Kind.STREAM_STALLED, "turn", true,
-                        "closed: stream ended with finish " + lastFinish.name + " and is not continuable",
-                    )
-                }
-                endStream(closesTurn = true)
-            }
             return plan.state
         }
         runCatching {
@@ -1573,7 +1537,7 @@ class ChatSession internal constructor(
                         parametersJson = it.schema,
                     )
                 }
-
+                .plus(doneDeclaration())
         } else {
             emptyList()
         }
@@ -2563,6 +2527,15 @@ class ChatSession internal constructor(
      * unreachable. Called only from inside the sendTools branch, so a tool-less mode still
      * advertises nothing.
      */
+    private fun doneDeclaration(): List<com.codespace.ide.engine.ToolDeclaration> = listOf(
+        com.codespace.ide.engine.ToolDeclaration(
+            name = AgentToolWire.DONE_TOOL,
+            description = "Declare the request finished. Call only when nothing is left to do. " +
+                "Do NOT call it when you are blocked, out of steps or waiting on something - say " +
+                "in plain words what is unfinished instead.",
+        ),
+    )
+
     /**
      * PROJECT EIGHT 8.48 (catalog 89 wiring): one place to turn a behaviour off without a code
      * change. Defaults are ON because each was built to be used; the value is that a noisy guard
@@ -3466,16 +3439,11 @@ class ChatSession internal constructor(
      * and then a failure with nothing in between.
      */
     private fun checkStall() {
-        // 2026-12-28 (owner: "how does their streaming button know to stop or wait"). Silence is
-        // only evidence of a stall when NOTHING is running. While a tool is executing, or while a
-        // retry wait is already open and explained on screen, the clock must not speak: that is
-        // Claude's third argument to its stall detector, and OpenHands' pattern-not-clock rule.
-        if (!StallPolicy.mayCount(ui.value.runningTool, pausedSinceMs > 0L)) return
         val now = System.currentTimeMillis()
         val live = attempts.current()
         if (live != null && !live.finished && !live.sealed) {
             val silent = live.watchdog.silentForMs(now)
-            if (StallPolicy.softDue(silent, live.stallNoted)) {
+            if (silent >= StallNotice.SOFT_SILENCE_MS && !live.stallNoted) {
                 live.stallNoted = true
                 ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)))
             }
@@ -3487,17 +3455,13 @@ class ChatSession internal constructor(
         // request, and the same two edges apply: one soft row, then the hard stop.
         if (!requestInFlight || requestSilentSince <= 0L) return
         val silent = now - requestSilentSince
-        if (StallPolicy.softDue(silent, requestStallNoted)) {
+        if (silent >= StallNotice.SOFT_SILENCE_MS && !requestStallNoted) {
             requestStallNoted = true
             ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, StallNotice.softText(silent)))
         }
-        // 2026-12-28 (owner: "it doesn't reply and when it does it takes time and by then the
-        // streaming button may have long been off"). This used to CANCEL the request at the hard
-        // edge, so a provider that was simply thinking lost its work and the turn closed while the
-        // answer was still coming. Codex has no progress timer at all: the HTTP client's own idle
-        // read timeout is the only bound (ChatTransport.kt:43, "readTimeout is the MAX IDLE between
-        // bytes", 120s), and its expiry arrives as a real transport error through the retry ladder.
-        // We already have that timeout, so the second, invented kill is gone. The soft row stays.
+        if (silent >= com.codespace.ide.chat.panel.StreamProgressWatchdog.spanMs()) {
+            onRequestStalled(silent)
+        }
     }
 
     /** G95: the request clock's three writers. One place each, so no request can miss its clock. */
@@ -3505,7 +3469,6 @@ class ChatSession internal constructor(
         requestSilentSince = System.currentTimeMillis()
         requestStallNoted = false
         requestInFlight = true
-        ChatTrace.record("request", "issued", true, "provider=" + selection.value.providerId + " model=" + selection.value.modelId)
     }
 
     private fun markRequestProgress() {
@@ -3524,9 +3487,8 @@ class ChatSession internal constructor(
      * which request of the turn went quiet - only that it did.
      */
     private fun onRequestStalled(silentMs: Long) {
-        ChatTrace.record("request", "silent", false, "no bytes for " + silentMs + "ms")
-        // 2026-12-28: recorded, never acted on. The transport's read timeout ends the request, and
-        // the error it raises is what the retry ladder handles. Nothing here cancels or closes.
+        markRequestDone()
+        ui.value = ui.value.copy(rows = StallNotice.apply(ui.value.rows, null))
         runCatching {
             com.codespace.ide.agent.CopilotDiag.record(
                 com.codespace.ide.agent.CopilotDiag.Kind.STREAM_STALLED,
@@ -3582,9 +3544,6 @@ class ChatSession internal constructor(
      * profile, any future consumer) is a subscriber.
      */
     private fun publishTurn(event: TurnEvent) {
-        // 2026-12-29: the chat channel now carries the turn's own terminal record, so the Output
-        // tab can say when a turn opened, how it ended and why without anyone guessing.
-        ChatTrace.turn(event)
         turnBus.publish(event)
     }
 
@@ -3934,13 +3893,6 @@ class ChatSession internal constructor(
                 val shown = citation.text
                 // PROGRESS when the turn is about to run tools: that narration is part of the
                 // task's work, so it belongs INSIDE the tree. An answer stays a turn-level row.
-                // 2026-12-29: one line per decision, so a "no reply" can be told apart from a
-                // "reply the panel refused" in the log instead of from memory.
-                ChatTrace.decision(
-                    decision::class.simpleName ?: "Decision",
-                    shown.length,
-                    (decision as? ToolDecision.Run)?.calls?.size ?: 0,
-                )
                 val kind = if (decision is ToolDecision.Run) ChatRowModel.StreamKind.PROGRESS
                 else ChatRowModel.StreamKind.ANSWER
                 // STAGE 4.8 (found by a runtime test): a continuation re-sends what was already
@@ -4012,29 +3964,17 @@ class ChatSession internal constructor(
                     decision is ToolDecision.Empty ||
                     decision is ToolDecision.WrapUp ||
                     decision is ToolDecision.Incomplete
-                // 2026-12-28 (owner: "I just sent hi and ... didn't give a reply at all"). An answer
-                // with no visible text used to end the turn as a blank row that the row guard drops,
-                // so the reader got a split-second button and nothing else. Codex carries the reason
-                // on the terminal event and keeps a failed turn in the transcript; this does both.
-                val silentEnding = if (decision is ToolDecision.Answer)
-                    SilentEnding.errorFor(isAnswer = true, visibleText = shown) else null
                 if (!continuesTurn) {
                     turnLifecycle.currentTurnId?.let { openTurn ->
                         turnLifecycle.complete(
                             turnId = openTurn,
                             lastAgentMessage = (decision as? ToolDecision.Answer)?.text,
-                            error = silentEnding,
                             timeToFirstTokenMs = ui.value.firstDeltaMs.takeIf { it > 0L },
                         )?.let { publishTurn(it) }
                     }
                 }
-                val endingRows = if (silentEnding == null) rowsWithSources + claimNotice else
-                    // The blank answer row is dropped and the verdict takes its place, so the last
-                    // thing on screen is a reason the reader can act on.
-                    rowsWithSources.filterNot { it is ChatRowModel.AssistantStream && it.text.isBlank() } +
-                        claimNotice + listOf(SilentEnding.row())
                 ui.value = st.copy(
-                    rows = endingRows,
+                    rows = rowsWithSources + claimNotice,
                     streaming = TurnLiveness.indicatorWanted(turnOpen),
                 )
                 // PHASE 2: the turn is genuinely over, so the queue may advance. Only here.
@@ -4182,7 +4122,6 @@ class ChatSession internal constructor(
                         }
                     }
                     is ToolDecision.Empty -> {
-                        ChatTrace.record("reply", "empty", false, "the model returned no text; retries so far=" + emptyReplyRetries)
                         // One retry, then the truth. A silent empty reply read as "it stopped".
                         if (emptyReplyRetries < 1) {
                             emptyReplyRetries++
@@ -4199,11 +4138,11 @@ class ChatSession internal constructor(
                                 cfg, slotName, EMPTY_REPLY_NUDGE, emptyList(), confirmOverBudget, gen,
                             )
                         } else {
-                            // 2026-12-28 (owner: "the no reply for previous message stuff is so
-                            // annoying and since others don't have it I don't want it"). The notice
-                            // is gone. An unsuccessful turn ends as the turn's own verdict, carrying
-                            // its reason, which is Codex's shape: one terminal event, no advice row.
-                            endStream(gen, error = SilentEnding.DETAIL)
+                            appendRow(ChatRowModel.InfoNote(
+                                "The model returned an empty reply twice in a row, so the turn " +
+                                    "stopped without an answer. Nothing was changed. Send again to retry.",
+                            ))
+                            endStream(gen)
                         }
                     }
                     is ToolDecision.WrapUp -> {

@@ -117,56 +117,6 @@ internal object AgentToolWire {
         return if (insideCode(text, m.range.first)) null else m.range
     }
 
-    /**
-     * 2026-12-28 (owner: "sometimes the copilot leaks task complete out in the chat").
-     *
-     * RECOGNISING a declaration and SHOWING the marker are two different jobs, and they were one.
-     * [trailingDoneMarker] is deliberately narrow (trailing, not in code, not an echo) so prose is
-     * never read as done - his own rule. But nothing ever REMOVED the marker from the text he reads,
-     * so every shape the narrow test rejects stayed in the reply: a bare one mid-sentence, one inside
-     * a fence, one after a full stop. Codex has no such token in prose at all, so the marker is
-     * always noise to a reader.
-     *
-     * This scrubs every standalone occurrence from the visible text. It never decides anything; the
-     * decision still comes from the narrow test alone.
-     */
-    fun scrubMarkers(text: String): String {
-        if (text.isBlank()) return ""
-        val hits = DONE_MARKER.findAll(text).toList()
-        if (hits.isEmpty()) return text
-        var out = text
-        // Remove from the END backwards so earlier offsets stay valid.
-        for (m in hits.reversed()) {
-            val start = m.range.first
-            val end = m.range.last + 1
-            // 2026-12-28 (owner: "if the chat strips it what if I ask for something like that like an
-            // explanation of how something works and he strips it off"). He is right, and the first
-            // version of this was wrong: it removed EVERY occurrence, so an explanation lost its
-            // subject. A declaration is a STATEMENT, and a statement stands alone:
-            //   - inside a fence or an inline span it is an EXAMPLE, and it is his subject;
-            //   - mid-sentence it is prose about the marker, and it is his subject;
-            //   - at the end of the text, or alone on its own line, it is the declaration itself.
-            // Only the last kind is noise. Cline's own parser draws the same line: a completion is
-            // a structured call, never a word inside a sentence.
-            if (insideCode(out, start)) continue
-            val lineStart = out.lastIndexOf('\n', start).let { if (it < 0) 0 else it + 1 }
-            val lineEnd = out.indexOf('\n', end).let { if (it < 0) out.length else it }
-            val atEnd = out.substring(end).isBlank()
-            val aloneOnLine = out.substring(lineStart, start).isBlank() &&
-                out.substring(end, lineEnd).isBlank()
-            if (!atEnd && !aloneOnLine) continue
-            out = if (aloneOnLine && !atEnd) {
-                // The whole line was the declaration: drop the line, keep everything else.
-                val tail = if (lineEnd < out.length) out.substring(lineEnd + 1) else ""
-                out.substring(0, lineStart) + tail
-            } else {
-                // The declaration trails the answer: drop it and the space before it.
-                out.substring(0, start).trimEnd() + out.substring(end)
-            }
-        }
-        return out.replace(Regex("\\n{3,}"), "\n\n").trim()
-    }
-
     private fun insideCode(text: String, at: Int): Boolean {
         val before = text.substring(0, at)
         if (Regex("```").findAll(before).count() % 2 == 1) return true
@@ -198,17 +148,8 @@ internal object AgentToolWire {
      */
     fun doneInstruction(): String = buildString {
         append("## FINISHING\n")
-        // 2026-12-28 (owner: "the permanent fix that other projects are actually adopting, never a
-        // workaround they are moving away from"). The marker is RETIRED here, at its source. It
-        // existed because a turn that stops talking and a turn that finished look identical from
-        // outside, and a word was supposed to tell them apart. Every project that tried that is now
-        // dropping it: Cline keeps its attempt_completion only for old transcripts and completes on
-        // a structured submit_and_exit, Codex has no marker at all (one TurnComplete event carrying
-        // the reason), Gemini CLI ends a turn when the reply holds no tool call, and Claude Code
-        // clears its indicator on a type:"result" event. So the turn ends the way all four end it:
-        // the reply has no tool call. What decides whether that is FINISHED or GAVE UP is evidence
-        // (the board and the last tool result), never a word the model wrote about itself.
-        append("When the request is fully done, stop. A reply with no tool call ends the turn.\n")
+        append("When the request is fully done, call ").append(DONE_TOOL)
+        append(" with no arguments, instead of simply stopping.\n")
         // A5 (2026-12-19, owner: "it seems to forget what we are talking about ... the continue
         // word breaks it"). The old ending handed the model a legitimate, cheap exit: "say in plain
         // words what is unfinished". One sentence of prose costs nothing, so a small model took it
@@ -566,13 +507,20 @@ internal object AgentToolWire {
         // not stop those calls running, so only the declaration is removed and the rest proceed.
         // A declaration that was actually parsed (not masked, not an echo) is remembered before it
         // is removed, so "finished" can be judged against the turn's own evidence below.
-        // 2026-12-28: a declaration is no longer READ. The old line decided whether the turn was
-        // finished by looking for the model's word for it, which made a self-report the gate on real
-        // evidence - and a model that simply stopped never reached the evidence at all. The word is
-        // still removed from the reply when a legacy model emits it (it is not work), and nothing
-        // else here consults it. Evidence decides, exactly as in Codex and Claude Code.
+        val declaredDone = calls.any { it.name == DONE_TOOL } ||
+            (trailingDoneMarker(reply)?.let { r ->
+                val said = reply.substring(r.first, r.last + 1)
+                turnContext.none { it.contains(said) }
+            } ?: false)
         calls.removeAll { it.name == DONE_TOOL }
         if (calls.isEmpty()) {
+            if (declaredDone && lastToolFailed) {
+                return ToolDecision.Incomplete(
+                    visible,
+                    "The model declared the task complete, but the last tool it ran had failed, " +
+                        "so the declaration was not accepted. Continuing once to resolve it.",
+                )
+            }
             // I4: the plan the model wrote this turn is not finished, so neither is the task. The
             // reason names the steps, because "you are not done" without them is just a delay.
             // 2026-12-25 (owner: "exactly Codex's shape"): this gate used to need the model to SAY
@@ -592,21 +540,19 @@ internal object AgentToolWire {
                     ),
                 )
             }
-            // Silence is not an answer. Blank means the provider returned an empty completion:
-            // nothing to execute, nothing to read, and no declaration of being finished.
-            if (reply.isBlank()) return ToolDecision.Empty(visible)
-            // 2026-12-28: ORDER MATTERS and it is unchanged from the old pair of gates - a failed
-            // tool is the FIRST reason, because it is the concrete thing to fix, and the board is
-            // the second. What changed is only that neither waits for the model to say a word.
-            if (mode != ChatMode.ASK && lastToolFailed) {
+            if (declaredDone && openPlanSteps.isNotEmpty()) {
                 return ToolDecision.Incomplete(
                     visible,
-                    "The last tool this turn ran had failed, so the turn was not finished. " +
-                        "Continuing once to fix the cause: read the failure, change the argument " +
-                        "or the approach, and if it cannot be done, say what blocked it in one line.",
-                    silentStop = true,
+                    "The model declared the task complete, but the plan on the board still has " +
+                        openPlanSteps.size + " open step(s): " + openPlanSteps.joinToString("; ") +
+                        ". Continuing once to finish them, or to say which are blocked. If the plan " +
+                        "is left over from earlier work and no longer applies, update it with " +
+                        "manage_todo_list first and then declare done - do not just say done again.",
                 )
             }
+            // Silence is not an answer. Blank means the provider returned an empty completion:
+            // nothing to execute, nothing to read, and no declaration of being finished.
+            if (!declaredDone && reply.isBlank()) return ToolDecision.Empty(visible)
             // G32 (2026-12-21). A model that stops TALKING is, from the loop's side, identical to
             // one that finished: both send no tool call. The gate above only catches a model that
             // SAYS it is done, so a silent stop over an open plan walked straight out as an answer
@@ -620,14 +566,14 @@ internal object AgentToolWire {
             // this is the mechanism that does not depend on the model obeying.
             // Ask is exempt: it answers questions and never runs the plan, so a board left over
             // from earlier work must not turn a read-and-answer into a continuation.
-            if (mode != ChatMode.ASK && openPlanSteps.isNotEmpty() && round > 1) {
+            if (!declaredDone && mode != ChatMode.ASK && openPlanSteps.isNotEmpty() && round > 1) {
                 return ToolDecision.Incomplete(
                     visible,
-                    "The turn ended with " + openPlanSteps.size + " open step(s) on the board: " +
-                        openPlanSteps.joinToString("; ") +
-                        ". Continuing once to finish them, or to say which are blocked. If the plan " +
-                        "is left over from earlier work and no longer applies, update it with " +
-                        "manage_todo_list first and then stop - do not just stop again.",
+                    "The reply stopped with " + openPlanSteps.size +
+                        " step(s) still open on the board: " + openPlanSteps.joinToString("; ") +
+                        ". Continuing once to finish them, or to say which are blocked. If the " +
+                        "plan is left over from earlier work and no longer applies, update it with " +
+                        "manage_todo_list first.",
                     silentStop = true,
                 )
             }
@@ -638,6 +584,15 @@ internal object AgentToolWire {
             // answer. Codex needs no board: its prompt says keep going until the problem is solved,
             // and the failure is in its context. This is that rule as a mechanism: a stop that
             // follows a failed call is a stop mid-problem, so it is continued once.
+            if (mode != ChatMode.ASK && lastToolFailed) {
+                return ToolDecision.Incomplete(
+                    visible,
+                    "The last tool this turn ran had failed, so the turn was not finished. " +
+                        "Continuing once to fix the cause: read the failure, change the argument " +
+                        "or the approach, and if it cannot be done, say what blocked it in one line.",
+                    silentStop = true,
+                )
+            }
             return ToolDecision.Answer(visible)
         }
 
