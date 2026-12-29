@@ -366,6 +366,20 @@ fun OverBudgetCard(
     }
 }
 
+/**
+ * One warning line, Codex's shape: text in the conversation, no chip, no surface, no icon.
+ */
+@Composable
+fun WarningLine(text: String, modifier: Modifier = Modifier) {
+    val c = ChatTokens.LocalChatColors.current
+    Text(
+        text,
+        color = c.textSecondary,
+        fontSize = ChatTokens.FONT_SMALL.sp,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
 /** WP6: honest visible system note - muted, same family as the trim row. */
 @Composable
 fun InfoNoteRow(text: String, modifier: Modifier = Modifier) {

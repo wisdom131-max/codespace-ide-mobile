@@ -35,7 +35,9 @@ internal object ChatRowGuard {
         // diagnostics log, and the conversation carries messages only. The FACT is never dropped -
         // appendRow records every non-work note in CopilotDiag as it arrives - so a failure is still
         // reported, in the place he asked for it, not as a bubble over his work.
-        is ChatRowModel.InfoNote -> false
+        // 2026-12-29: Codex draws its warning family in history (new_warning_event), so a WARNING
+        // notice is the one kind that is shown. Every other note stays in the log and the tree.
+        is ChatRowModel.InfoNote -> row.kind == ChatRowModel.NoticeKind.WARNING
         else -> true
     }
 }

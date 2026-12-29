@@ -560,6 +560,17 @@ class ChatSession internal constructor(
     /** P1.3: true while a confirmed over-budget retry owns the turn. */
     private val confirmInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /**
+     * 2026-12-29: Codex's warning bookkeeping, per conversation. `seenWarnings` is the dedupe set
+     * (warnings.rs:44-48), `startupWarnings` is the pre-startup coalescing list, and
+     * `startupCellText` is the one cell it keeps rewriting rather than appending to
+     * (protocol.rs:436-447). All three die with the session, which is Codex's thread scoping.
+     */
+    private val seenWarnings = linkedSetOf<String>()
+    private val startupWarnings = mutableListOf<String>()
+    private var startupCellText: String? = null
+    private var startupComplete = false
+
     @Volatile internal var lastFinish: com.codespace.ide.engine.FinishReason =
         com.codespace.ide.engine.FinishReason.UNKNOWN
 
@@ -3330,6 +3341,32 @@ class ChatSession internal constructor(
      * network is back"). Null removes it; a string updates it in place. The fact of every attempt is
      * kept by CopilotDiag, which is where a permanent record belongs.
      */
+    /**
+     * One warning, Codex's way: deduped, coalesced before startup completes, drawn as a plain line
+     * in history, and always recorded in the chat log. Nothing here is a card and nothing is silent.
+     */
+    internal fun emitWarning(message: String) {
+        val text = message.trim()
+        if (!WarningLines.shouldDisplay(text, seenWarnings)) return
+        seenWarnings.add(text)
+        ChatTrace.record("warning", "shown", true, text.take(80))
+        if (!startupComplete) {
+            startupWarnings.add(text)
+            val coalesced = WarningLines.coalesced(startupWarnings)
+            val previous = startupCellText
+            val kept = if (previous == null) ui.value.rows
+            else ui.value.rows.filterNot {
+                it is ChatRowModel.InfoNote && it.kind == ChatRowModel.NoticeKind.WARNING && it.text == previous
+            }
+            startupCellText = coalesced
+            ui.value = ui.value.copy(
+                rows = kept + ChatRowModel.InfoNote(coalesced, ChatRowModel.NoticeKind.WARNING),
+            )
+        } else {
+            appendRow(ChatRowModel.InfoNote(text, ChatRowModel.NoticeKind.WARNING))
+        }
+    }
+
     private fun showReconnectNotice(text: String?) {
         // A retry wait is time the reader spends waiting, not work: it opens a paused span here and
         // the first delta after it banks the span into pausedMs.
@@ -3477,6 +3514,9 @@ class ChatSession internal constructor(
         requestStallNoted = false
         requestInFlight = true
         ChatTrace.record("request", "issued", true, "provider=" + selection.value.providerId + " model=" + selection.value.modelId)
+        // Codex flips startup_complete once the conversation is live; the first issued request is
+        // that moment for us, so warnings stop coalescing into one cell from here on.
+        startupComplete = true
     }
 
     private fun markRequestProgress() {

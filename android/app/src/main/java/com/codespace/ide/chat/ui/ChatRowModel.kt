@@ -106,6 +106,13 @@ sealed interface ChatRowModel {
         ENGINE_NOTICE,
         /** Real work: a tool plan, a tool verdict, a refusal, a skip. Only these become steps. */
         WORK_STEP,
+        /**
+         * 2026-12-29: Codex's warning family (Warning / GuardianWarning / ConfigWarning /
+         * StrictReviewRequired / DeprecationNotice / AuthRecoveryCompleted). Codex draws these in
+         * history as their own cell, so this is the one notice kind the reader is meant to see.
+         * WarningLines holds the rules and their source lines.
+         */
+        WARNING,
     }
 
     data class InfoNote(
