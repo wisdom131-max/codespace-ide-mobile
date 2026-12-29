@@ -584,7 +584,11 @@ class ChatSession internal constructor(
      */
     @Volatile private var disposed = false
 
+    /** 2026-12-29: the warning bus's sink for THIS conversation. Detached in close(). */
+    private val warningSink: (String) -> Unit = { line -> emitWarning(line) }
+
     init {
+        WarningBus.attach(warningSink)
         // 2026-12-28, FOUND BY THE BENCH: this loop is the ONLY caller of syncStreamingFromAttempts,
         // and with it checkStall, the only caller of the stall clock. It used to sit inside
         // `if (transcripts == null)`, so a session built WITH a transcript store - the normal case -
