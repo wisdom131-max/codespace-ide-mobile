@@ -30,6 +30,26 @@ internal object WarningLines {
 
     const val AUTH_RECOVERED_MARK = "\u2713 "
 
+
+    /** Codex: FALLBACK_MODEL_METADATA_WARNING_PREFIX (tui/src/chatwidget/warnings.rs:13). */
+    const val FALLBACK_METADATA_PREFIX = "Model metadata for `"
+
+    /** Codex: FALLBACK_MODEL_METADATA_WARNING_SUFFIX (warnings.rs:14-15). */
+    const val FALLBACK_METADATA_SUFFIX =
+        "` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."
+
+    /** Codex's own warning for a model whose metadata it cannot find, word for word. */
+    fun fallbackModelMetadata(modelId: String): String =
+        FALLBACK_METADATA_PREFIX + modelId + FALLBACK_METADATA_SUFFIX
+
+    /** The model name between prefix and suffix, or null when this is not that warning. */
+    fun slugOf(message: String): String? {
+        val t = message.trim()
+        if (!t.startsWith(FALLBACK_METADATA_PREFIX)) return null
+        if (!t.endsWith(FALLBACK_METADATA_SUFFIX)) return null
+        return t.removePrefix(FALLBACK_METADATA_PREFIX).removeSuffix(FALLBACK_METADATA_SUFFIX)
+    }
+
     fun composed(summary: String, details: String?): String =
         if (details.isNullOrBlank()) summary else summary + ": " + details
 
@@ -38,8 +58,24 @@ internal object WarningLines {
 
     fun authRecovered(message: String): String = AUTH_RECOVERED_MARK + message
 
-    fun shouldDisplay(message: String, seen: Set<String>): Boolean =
-        message.isNotBlank() && message !in seen
+    /**
+     * Codex's dedupe, both halves (tui/src/chatwidget/warnings.rs:44-48): the message must not have
+     * been shown before, and a fallback-metadata warning is additionally suppressed once per MODEL,
+     * so the same model repeated is not shown twice while a different model is not swallowed.
+     */
+    fun shouldDisplay(
+        message: String,
+        seen: Set<String>,
+        // A caller that does not track slugs still gets the message half; only the per-model half
+        // needs state, so the default cannot silently suppress an ordinary warning.
+        seenSlugs: MutableSet<String> = linkedSetOf(),
+    ): Boolean {
+        val text = message.trim()
+        if (text.isEmpty()) return false
+        if (text in seen) return false
+        val slug = slugOf(text) ?: return true
+        return seenSlugs.add(slug)
+    }
 
     fun coalesced(startup: List<String>): String =
         startup.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")

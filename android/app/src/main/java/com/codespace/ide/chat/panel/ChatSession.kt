@@ -567,6 +567,8 @@ class ChatSession internal constructor(
      * (protocol.rs:436-447). All three die with the session, which is Codex's thread scoping.
      */
     private val seenWarnings = linkedSetOf<String>()
+    /** Codex's second dedupe half: one fallback-metadata warning per model. */
+    private val seenWarningSlugs = linkedSetOf<String>()
     private val startupWarnings = mutableListOf<String>()
     private var startupCellText: String? = null
     private var startupComplete = false
@@ -3347,7 +3349,7 @@ class ChatSession internal constructor(
      */
     internal fun emitWarning(message: String) {
         val text = message.trim()
-        if (!WarningLines.shouldDisplay(text, seenWarnings)) return
+        if (!WarningLines.shouldDisplay(text, seenWarnings, seenWarningSlugs)) return
         seenWarnings.add(text)
         ChatTrace.record("warning", "shown", true, text.take(80))
         if (!startupComplete) {
