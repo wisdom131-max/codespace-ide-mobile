@@ -3505,6 +3505,7 @@ class ChatSession internal constructor(
         requestSilentSince = System.currentTimeMillis()
         requestStallNoted = false
         requestInFlight = true
+        ChatTrace.record("request", "issued", true, "provider=" + selection.value.providerId + " model=" + selection.value.modelId)
     }
 
     private fun markRequestProgress() {
@@ -3523,6 +3524,7 @@ class ChatSession internal constructor(
      * which request of the turn went quiet - only that it did.
      */
     private fun onRequestStalled(silentMs: Long) {
+        ChatTrace.record("request", "silent", false, "no bytes for " + silentMs + "ms")
         // 2026-12-28: recorded, never acted on. The transport's read timeout ends the request, and
         // the error it raises is what the retry ladder handles. Nothing here cancels or closes.
         runCatching {
@@ -3580,6 +3582,9 @@ class ChatSession internal constructor(
      * profile, any future consumer) is a subscriber.
      */
     private fun publishTurn(event: TurnEvent) {
+        // 2026-12-29: the chat channel now carries the turn's own terminal record, so the Output
+        // tab can say when a turn opened, how it ended and why without anyone guessing.
+        ChatTrace.turn(event)
         turnBus.publish(event)
     }
 
@@ -3929,6 +3934,13 @@ class ChatSession internal constructor(
                 val shown = citation.text
                 // PROGRESS when the turn is about to run tools: that narration is part of the
                 // task's work, so it belongs INSIDE the tree. An answer stays a turn-level row.
+                // 2026-12-29: one line per decision, so a "no reply" can be told apart from a
+                // "reply the panel refused" in the log instead of from memory.
+                ChatTrace.decision(
+                    decision::class.simpleName ?: "Decision",
+                    shown.length,
+                    (decision as? ToolDecision.Run)?.calls?.size ?: 0,
+                )
                 val kind = if (decision is ToolDecision.Run) ChatRowModel.StreamKind.PROGRESS
                 else ChatRowModel.StreamKind.ANSWER
                 // STAGE 4.8 (found by a runtime test): a continuation re-sends what was already
@@ -4170,6 +4182,7 @@ class ChatSession internal constructor(
                         }
                     }
                     is ToolDecision.Empty -> {
+                        ChatTrace.record("reply", "empty", false, "the model returned no text; retries so far=" + emptyReplyRetries)
                         // One retry, then the truth. A silent empty reply read as "it stopped".
                         if (emptyReplyRetries < 1) {
                             emptyReplyRetries++
