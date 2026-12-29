@@ -57,6 +57,14 @@ data class ChatPanelUiState(
     val pausedMs: Long = 0L,
     /** True until the first visible character of this attempt arrives. */
     val awaitingFirstWord: Boolean = false,
+    /**
+     * 2026-12-29 (owner: "1/5 is a dialog we removed ... I think the code still exists"). Codex
+     * carries the retry counter as EventMsg::StreamError and draws it in the BOTTOM PANE status line
+     * (tui/src/chatwidget/streaming.rs:525-536, set_status), never as a transcript item. Ours was a
+     * row in ui.rows, which is why it outlived the turn, appeared in session previews and survived a
+     * restore. It is panel state now: drawn once at render time, never stored, never history.
+     */
+    val retryStatus: String = "",
     /** Messages queued behind the running turn, for the waiting line. */
     val queuedCount: Int = 0,
     /** Board steps still open, and whether a goal is active: the two facts the idle nudge needs. */
@@ -3326,7 +3334,14 @@ class ChatSession internal constructor(
         // A retry wait is time the reader spends waiting, not work: it opens a paused span here and
         // the first delta after it banks the span into pausedMs.
         if (text != null && pausedSinceMs == 0L) pausedSinceMs = System.currentTimeMillis()
-        ui.value = ui.value.copy(rows = com.codespace.ide.chat.panel.ReconnectNotice.apply(ui.value.rows, text))
+        // The attempt is recorded for good in the chat log, and shown in the panel's status area,
+        // but it is never written into the transcript.
+        ChatTrace.record("retry", if (text == null) "recovered" else "attempt", text == null, text ?: "")
+        ui.value = ui.value.copy(
+            retryStatus = text ?: "",
+            // A row written by an older build is stripped rather than left to age in the transcript.
+            rows = com.codespace.ide.chat.panel.ReconnectNotice.apply(ui.value.rows, null),
+        )
     }
 
     private fun endStream(

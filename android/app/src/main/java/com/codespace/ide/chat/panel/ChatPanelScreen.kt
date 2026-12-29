@@ -70,6 +70,16 @@ private fun withResearchLine(
     line: String,
 ): List<ChatRowModel> = if (line.isBlank()) rows else rows + ChatRowModel.InfoNote(line)
 
+/**
+ * 2026-12-29: the retry counter, injected at render time the same way the research line is, so it
+ * lives exactly as long as the state says so and never becomes history. Codex draws this in the
+ * bottom pane; this is our status area.
+ */
+private fun withRetryLine(
+    rows: List<ChatRowModel>,
+    line: String,
+): List<ChatRowModel> = if (line.isBlank()) rows else rows + ChatRowModel.InfoNote(line)
+
 @Composable
 fun ChatPanelScreen(
     projectId: String,
@@ -495,7 +505,7 @@ private fun ChatBody(
                 // recorded in the diagnostics log where the tool name changes (ChatSession).
                 // modelLabelNow / openSteps still feed the state, so nothing else moves.
 
-                rows = withResearchLine(rows, researchLine)
+                rows = withRetryLine(withResearchLine(rows, researchLine), state.retryStatus)
                 // Batch 3: follow the newest content while the user is at the bottom, and
                 // never fight them once they scroll up. Emits nothing.
                 TranscriptAutoScroll(scroll, transcriptGrowthKey(rows), follow)

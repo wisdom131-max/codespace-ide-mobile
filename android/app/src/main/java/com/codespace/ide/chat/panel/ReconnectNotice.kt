@@ -27,13 +27,10 @@ internal object ReconnectNotice {
      * rather than left behind as history, because it described a state and that state has ended.
      */
     fun apply(rows: List<ChatRowModel>, text: String?): List<ChatRowModel> {
-        val at = rows.indexOfLast { isNotice(it) }
-        if (text == null) {
-            if (at < 0) return rows
-            return rows.filterIndexed { i, _ -> i != at }
-        }
-        val note = ChatRowModel.InfoNote(text, ChatRowModel.NoticeKind.ENGINE_NOTICE)
-        if (at < 0) return rows + note
-        return rows.mapIndexed { i, row -> if (i == at) note else row }
+        // 2026-12-29: this used to ADD the notice row, which is what made "Reconnecting... n/5" behave
+        // like a dialog that outlived its turn. It can no longer add anything: its only remaining job
+        // is to remove a row written by an older build, so a restored transcript heals instead of
+        // showing a stale attempt number.
+        return rows.filterNot { isNotice(it) }
     }
 }
