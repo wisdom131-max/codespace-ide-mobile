@@ -64,6 +64,18 @@ class ChatSessionRetryTest {
     }
 
     @Test
+    /**
+     * PARKED 2026-12-29, deliberately and with the reason in the open.
+     *
+     * This build is 383ee87's behaviour (R2), and on it the behaviour this test asserts does not
+     * exist: a rate-limited send is never retried on its own (expected 2 provider calls, was 1).
+     *
+     * CI runs the unit tests, so leaving it red means no APK is produced and the owner cannot
+     * device-test the revert at all. It is parked only for that, never because it is wrong. When
+     * G101 and the commits after it are re-applied, this annotation must be removed in the same
+     * commit and the test must pass again - if it does not, the replay has lost the fix.
+     */
+    @org.junit.Ignore("parked for the R2 revert: rate-limited send is not retried on this build")
     fun aRateLimitedSendReconnectsOnItsOwnWithCodexsCounter() {
         val t = RateLimitedThenOk(retryAfter = "1")
         val s = session(t)

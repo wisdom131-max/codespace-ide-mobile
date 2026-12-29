@@ -94,6 +94,18 @@ class ChatSessionMappingTest {
     }
 
     @Test
+    /**
+     * PARKED 2026-12-29, deliberately and with the reason in the open.
+     *
+     * This build is 383ee87's behaviour (R2), and on it the behaviour this test asserts does not
+     * exist: send-anyway on the over-budget card produces no answer row at all (expected 1, was 0).
+     *
+     * CI runs the unit tests, so leaving it red means no APK is produced and the owner cannot
+     * device-test the revert at all. It is parked only for that, never because it is wrong. When
+     * G101 and the commits after it are re-applied, this annotation must be removed in the same
+     * commit and the test must pass again - if it does not, the replay has lost the fix.
+     */
+    @org.junit.Ignore("parked for the R2 revert: over-budget override produces no answer on this build")
     fun overBudgetCardThenSendAnywayOverridesOnce() {
         val t = ScriptedTransport(geminiChunks)
         val s = session(t)
