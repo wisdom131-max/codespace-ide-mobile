@@ -39,11 +39,9 @@ class HistoryModeCycleTest {
 
     @Test
     fun theDescriptionNamesTheWindowRatherThanTheEnum() {
-        // 2026-12-28: the row no longer describes a message count (there is none); it describes how
-        // much of the model's real context window the mode allows, which is Codex's one number.
         assertTrue(HistoryMode.describe("COMPACT").startsWith("Compact"))
-        assertTrue(HistoryMode.describe("COMPACT").contains("60%"))
-        assertTrue(HistoryMode.describe("BALANCED").contains("85%"))
-        assertTrue(HistoryMode.describe("FULL").contains("100%"))
+        assertTrue(HistoryMode.describe("COMPACT").contains("12 messages"))
+        assertTrue(HistoryMode.describe("FULL").contains("80 messages"))
+        assertTrue(HistoryMode.describe("BALANCED").contains("40 messages"))
     }
 }

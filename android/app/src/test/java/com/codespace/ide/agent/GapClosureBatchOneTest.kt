@@ -18,16 +18,16 @@ import org.junit.Test
 class GapClosureBatchOneTest {
 
     @Test
-    fun noModeCutsTheThreadAndEachChoosesAShareOfTheWindow() {
-        // 2026-12-28 (owner: "if it's not [helpful] match codex's own"). There is no message window
-        // any more: Codex keeps the whole rollout and bounds it with ONE token limit. The three modes
-        // choose that limit as a share of the model's real window, smallest first.
-        assertEquals(60, HistoryMode.COMPACT.limitPercent)
-        assertEquals(85, HistoryMode.BALANCED.limitPercent)
-        assertEquals(100, HistoryMode.FULL.limitPercent)
+    fun theWindowIsWideEnoughThatANormalConversationNeverHitsIt() {
+        // Codex keeps the whole rollout. 12 messages was about three exchanges, and it was the
+        // real cause of the copilot losing the thread.
+        assertEquals(40, HistoryMode.BALANCED.keepMessages)
+        assertEquals(96_000, HistoryMode.BALANCED.maxChars)
+        assertEquals(80, HistoryMode.FULL.keepMessages)
+        assertEquals(200_000, HistoryMode.FULL.maxChars)
         assertTrue(
-            "compact must still be the small one",
-            HistoryMode.COMPACT.limitPercent < HistoryMode.BALANCED.limitPercent,
+            "a compact window must still be the small one",
+            HistoryMode.COMPACT.keepMessages < HistoryMode.BALANCED.keepMessages,
         )
     }
 

@@ -3169,18 +3169,7 @@ class ChatSession internal constructor(
         // OWNER REPORT (2026-11-24): pin the owner's current message so a detour cannot become
         // the next step. Idempotent: the same ask does not reset the action list.
         com.codespace.ide.agent.RequestAnchor.claim(conversationId)
-        // 2026-12-28 (Codex's shape, item 97): while a goal is ACTIVE the objective lives in the goal
-        // object, not in the newest sentence. Codex re-pins nothing, which is why a follow-up question
-        // never becomes the task; here the anchor stops replacing the ask and the goal's objective is
-        // pinned instead. No goal, or a finished one: the message is the ask, exactly as before.
-        val goalNow = appContext?.filesDir?.let { dir ->
-            runCatching { com.codespace.ide.agent.GoalContext.load(dir, conversationId) }.getOrNull()
-        }
-        if (goalNow != null && goalNow.isActive) {
-            com.codespace.ide.agent.RequestAnchor.pinObjective(goalNow.objective)
-        } else {
-            com.codespace.ide.agent.RequestAnchor.anchor(request)
-        }
+        com.codespace.ide.agent.RequestAnchor.anchor(request)
         com.codespace.ide.agent.StuckDetector.reset()
         com.codespace.ide.chat.panel.PromptBudget.beginTurn()
         // OWNER REQUEST (2026-12-03): the identity notes the owner edits are read into every prompt,

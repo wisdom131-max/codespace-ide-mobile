@@ -261,10 +261,7 @@ class ChatEngineImpl(
         // splice is now CONDITIONAL, exactly like Codex's compaction trigger: the whole thread
         // travels until the token limit is reached, and only then does the oldest leave and get
         // summarised.
-        // The mode is a SHARE of the resolved limit (Compact 60%, Balanced 85%, Full 100%): Codex's
-        // one configurable number, with his existing setting choosing it.
         val limitTokens = TokenBudget.limitFor(config.maxPayloadChars / TokenBudget.CHARS_PER_TOKEN)
-            .let { if (it <= 0) 0 else (it.toLong() * mode.limitPercent / 100).toInt() }
         val usedTokens = TokenBudget.tokensFor(eligible.sumOf { it.text.length })
         val historyOverLimit = TokenBudget.shouldTrim(usedTokens, limitTokens)
         val splice = if (historyOverLimit) ContextSplice.plan(eligible) else ContextSplice.Plan(eligible, 0, false)

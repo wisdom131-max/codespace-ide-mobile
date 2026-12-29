@@ -25,15 +25,11 @@ class HistoryBudgetTest {
 
     private fun msg(id: String, len: Int) = ChatMessage(id, ChatRole.USER, "m".repeat(len))
 
-    @Test fun `no mode cuts the thread by a message count`() {
-        // 2026-12-28 (owner: "if it's not [helpful] match codex's own"). A count cut dropped a
-        // conversation at 12 messages whatever the tokens weighed, which was the forgetting he
-        // reported. Codex has no count: the whole thread travels until the TOKEN limit is reached.
+    @Test fun `compact keeps the newest twelve`() {
+        // 2026-12-24: the compact window moved 6 -> 12 with the rest of the widening.
         val h = (1..20).map { msg("$it", 10) }
-        for (mode in HistoryMode.entries) {
-            val sel = HistoryBudget.select(h, mode)
-            assertEquals("$mode keeps the whole thread", h.map { it.id }, sel.map { it.id })
-        }
+        val sel = HistoryBudget.select(h, HistoryMode.COMPACT)
+        assertEquals((9..20).map { "$it" }, sel.map { it.id })
     }
 
     @Test fun `short list returned as-is`() {
@@ -41,12 +37,10 @@ class HistoryBudgetTest {
         assertTrue(HistoryBudget.select(h, HistoryMode.COMPACT) === h)
     }
 
-    @Test fun `the hard request budget still drops oldest first and keeps the newest`() {
-        // A different bound, and a real one: what a provider will accept. Unchanged by the mode work.
-        val h = (1..10).map { msg("$it", 3_000) }
-        val fit = HistoryBudget.fit(h, HistoryMode.COMPACT, systemChars = 0, budgetChars = 24_000)
-        assertEquals("newest always survives", "10", fit.messages.last().id)
-        assertTrue("older turns were dropped to fit", fit.droppedMessages > 0)
+    @Test fun `char cap drops oldest first, newest always survives`() {
+        val h = (1..10).map { msg("$it", 3_000) } // 30k chars, COMPACT cap 24k
+        val sel = HistoryBudget.select(h, HistoryMode.COMPACT)
+        assertEquals((3..10).map { "$it" }, sel.map { it.id })
     }
 
     @Test fun `unknown mode name falls back to balanced`() {
