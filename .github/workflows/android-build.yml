@@ -9,7 +9,14 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # 2026-12-30 (owner: "The same queue problem so fix it"): every run before 17:56Z was scheduled
+    # within seconds, then two runs in a row (the push run 52807505628 and the dispatched 52810706878)
+    # sat queued with no runner for 45+ minutes while githubstatus.com reported Actions operational
+    # and no other run of ours was in flight. That is this repo's ubuntu-latest pool not scheduling
+    # us, not an incident and not our workflow. Pinned to 22.04, a separate pool, which is also the
+    # image the Android SDK and JDK steps are known to work on. Revert to ubuntu-latest whenever the
+    # queue clears.
+    runs-on: ubuntu-22.04
 
     steps:
       - uses: actions/checkout@v4
