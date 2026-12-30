@@ -9,14 +9,23 @@ on:
 
 jobs:
   build:
-    # 2026-12-30 (owner: "The same queue problem so fix it"): every run before 17:56Z was scheduled
-    # within seconds, then two runs in a row (the push run 52807505628 and the dispatched 52810706878)
-    # sat queued with no runner for 45+ minutes while githubstatus.com reported Actions operational
-    # and no other run of ours was in flight. That is this repo's ubuntu-latest pool not scheduling
-    # us, not an incident and not our workflow. Pinned to 22.04, a separate pool, which is also the
-    # image the Android SDK and JDK steps are known to work on. Revert to ubuntu-latest whenever the
-    # queue clears.
-    runs-on: ubuntu-22.04
+    # 2026-12-30 (owner: "The same queue problem so fix it"). Evidence chain, all checked today:
+    # the ubuntu-latest run at 17:13Z scheduled and passed, the two runs after it (17:56Z push,
+    # 18:14Z push) sat queued with no runner for 45+ minutes, this pin to ubuntu-22.04 was added at
+    # 19:03Z, and that run then sat queued for 40 minutes with no runner too. A fresh
+    # workflow_dispatch at 19:39Z queued on 22.04 as well, while githubstatus.com reported Actions
+    # operational and backend-keepalive on ubuntu-latest had completed at 13:58Z. So neither
+    # ubuntu-latest nor ubuntu-22.04 was handing this repo a runner, which is a pool problem rather
+    # than a workflow problem. 24.04 is a third pool, and it is the image the SDK and JDK steps are
+    # built against now. Revert to ubuntu-latest once its queue clears.
+    runs-on: ubuntu-24.04
+    # A run that never gets a runner used to sit forever and block the next push behind it. These
+    # two lines bound that: a newer push cancels the wedged run in the same group, and a job that
+    # does start is killed after 45 minutes instead of hanging.
+    timeout-minutes: 45
+    concurrency:
+      group: android-build-${{ github.ref }}
+      cancel-in-progress: true
 
     steps:
       - uses: actions/checkout@v4
