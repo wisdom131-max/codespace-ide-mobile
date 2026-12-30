@@ -395,24 +395,6 @@ fun InfoNoteRow(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * 2026-12-28 (owner: "didn't give a reply at all"). An OUTCOME note drawn as a plain transcript line.
- *
- * It exists because the grey chip is gone in every mode by his order, and hiding the note with it
- * left a stopped turn with no explanation on screen. This is the same fact with no surface, no
- * border and no chip: ordinary secondary text, the way Codex states a turn's error in the transcript.
- */
-@Composable
-fun OutcomeLineRow(text: String, modifier: Modifier = Modifier) {
-    val c = ChatTokens.LocalChatColors.current
-    Text(
-        text,
-        color = c.textSecondary,
-        fontSize = ChatTokens.FONT_MICRO.sp,
-        modifier = modifier.fillMaxWidth(),
-    )
-}
-
-/**
  * One compact attachment chip with an explicit remove control.
  *
  * Owner item 5: "attachment chips have no individual remove control". Correct - the whole chip used

@@ -167,11 +167,9 @@ object NativeChatListRenderer : ChatListRenderer {
             // A work note is already in this turn's tree section; drawing it here as well is the
             // grey box the owner kept reporting. See ChatRowGuard.isDrawnAsCard.
             is ChatRowModel.InfoNote -> if (ChatRowGuard.isDrawnAsCard(row)) {
-                // Neither carries a chip or a surface: both are lines of text in the conversation,
-                // which is what the owner asked for (no grey box in any mode). WARNING is Codex's
-                // warning cell; OUTCOME is an ending the reader must see.
+                // Codex's warning cell carries no chip and no surface: it is a line of text in the
+                // conversation, which is also what the owner asked for (no grey box in any mode).
                 if (row.kind == ChatRowModel.NoticeKind.WARNING) WarningLine(row.text)
-                if (row.kind == ChatRowModel.NoticeKind.OUTCOME) OutcomeLineRow(row.text)
                 else InfoNoteRow(row.text)
             }
             // OWNER REQUEST (2026-12-03): the structured checkpoint is visible in the turn's tree.

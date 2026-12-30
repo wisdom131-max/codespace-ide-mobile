@@ -96,10 +96,7 @@ class Area56LifecycleTest {
 
     @Test
     fun cancellationAndInterruptionNeverOfferContinue() {
-        // 2026-12-28: UNKNOWN is not a cancellation or an interruption - it is no reason given at
-        // all, and a live stream that ended is complete (Codex reads no finish reason). It is still
-        // never continuable, which the last assertion below keeps proving for every reason here.
-        listOf(FinishReason.CANCELLED, FinishReason.INTERRUPTED, FinishReason.CONTENT_FILTER, FinishReason.FAILED)
+        listOf(FinishReason.CANCELLED, FinishReason.INTERRUPTED, FinishReason.CONTENT_FILTER, FinishReason.UNKNOWN)
             .forEach {
                 val state = ChatSession.continuationStateForTest(it)
                 assertEquals("$it", ContinuationState.UNKNOWN_OR_INTERRUPTED, state)

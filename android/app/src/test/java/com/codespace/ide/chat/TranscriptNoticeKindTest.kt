@@ -22,8 +22,7 @@ class TranscriptNoticeKindTest {
             StoredMessage(role = "note", text = "t-" + kind.name, complete = true, atMs = 1L, noteKind = kind.name)
         }
         val notes = roundTrip(saved).filterIsInstance<ChatRowModel.InfoNote>()
-        // 2026-12-30: counted from the enum, not a magic number, so a new kind is covered the day
-        // it is added. WARNING and OUTCOME were both caught by this hardcode.
+        // 2026-12-29: counted from the enum, not a magic 3. WARNING was the kind that caught it.
         assertEquals(ChatRowModel.NoticeKind.entries.size, notes.size)
         assertEquals(ChatRowModel.NoticeKind.entries.toList(), notes.map { it.kind })
     }
