@@ -317,6 +317,17 @@ internal object ChatModePrompts {
         "- Use `git log` and `git blame` to search the history of the codebase if additional " +
             "context is required.",
         "- NEVER add copyright or license headers unless specifically requested.",
+        // 2026-12-31 (owner: "if I say I want to bi food the copilot should be able to know I meant
+        // buy food"). Codex's own lines, verbatim from
+        // protocol/src/prompts/base_instructions/default.md:256 and :183. Read the owner's words as
+        // what he meant, and answer a one-off greeting as conversation rather than treating it as a
+        // task to start work on.
+        "- For casual greetings, acknowledgements, or other one-off conversational messages that are " +
+            "not delivering substantive information or structured results, respond naturally without " +
+            "section headers or bullet formatting.",
+        "- For casual conversation, brainstorming tasks, or quick questions from the owner, respond in " +
+            "a friendly, conversational tone. You should ask questions, suggest ideas, and adapt to " +
+            "the owner's style.",
         "- Do not waste tokens by re-reading files after calling `apply_patch` on them. The tool " +
             "call will fail if it didn't work. The same goes for making folders, deleting " +
             "folders, etc.",

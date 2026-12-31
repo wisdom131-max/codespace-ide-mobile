@@ -155,7 +155,16 @@ private fun Thumb(
 ) {
     Icon(
         imageVector = ThumbGlyph.ThumbsUp,
-        contentDescription = if (up) "Good reply" else "Bad reply",
+        // 2026-12-31 unslop pass: state carried by more than colour. A marked glyph says so in words
+        // for a screen reader and sits a touch larger, so the mark is legible without relying on hue
+        // alone (the accent is also used by Copy beside it, which made the two states hard to tell
+        // apart). Nothing else about the glyph changed: same icon, same metrics, same tap target.
+        contentDescription = when {
+            up && on -> "Good reply, rated"
+            up -> "Good reply"
+            on -> "Bad reply, rated"
+            else -> "Bad reply"
+        },
         tint = if (on) tint else idle,
         // 2026-12-17 (owner): "the glyphs were not visible... I could see the black boxes when I
         // tap on the empty spaces". They were tappable and blank because size(16.dp) came BEFORE

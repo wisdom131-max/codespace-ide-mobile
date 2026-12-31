@@ -507,9 +507,7 @@ private fun ChatBody(
 
                 // 2026-12-31: the day dividers are derived here, from the messages' own times, so
                 // they exist only while drawing and can never be stored or restored.
-                rows = ChatDayDivider.withDividers(
-                    withRetryLine(withResearchLine(rows, researchLine), state.retryStatus),
-                )
+                rows = ChatDayDivider.withDividers(withResearchLine(rows, researchLine))
                 // Batch 3: follow the newest content while the user is at the bottom, and
                 // never fight them once they scroll up. Emits nothing.
                 TranscriptAutoScroll(scroll, transcriptGrowthKey(rows), follow)
@@ -713,6 +711,17 @@ private fun ChatBody(
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { editingQueued = null }) { Text("Cancel") }
             },
+        )
+    }
+    // 2026-12-31 (owner: the retry counter should not live in the conversation). Codex carries this
+    // as EventMsg::StreamError and draws it in the bottom pane, so here it sits directly above the
+    // composer, transient and outside the transcript.
+    if (state.retryStatus.isNotBlank()) {
+        androidx.compose.material3.Text(
+            state.retryStatus,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = ChatTokens.FONT_MICRO.sp,
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
         )
     }
     ChatInputComposer(

@@ -4037,11 +4037,11 @@ class ChatSession internal constructor(
                 // times, never appeared either. The time of the answer's FIRST chunk is carried here;
                 // a genuinely new answer with no earlier row falls back to now, and an absorbed
                 // continuation keeps the time it started at.
-                val answerStartedAt =
-                    answerRowsOfTurn.firstOrNull { replyId.isNotBlank() && it.replyId == replyId }
-                        ?.atMs?.takeIf { it > 0L }
-                        ?: (if (carried) answerRowsOfTurn.lastOrNull { it.atMs > 0L }?.atMs else null)
-                        ?: System.currentTimeMillis()
+                // 2026-12-31: the rule lives in AnswerTime so it can be pinned by a test; it is the
+                // line that silently dropped the clock when the turn settled.
+                val answerStartedAt = AnswerTime.startedAt(
+                    st.rows, replyId, carried, System.currentTimeMillis(),
+                )
                 // 2026-12-28: the answer is stamped with its turn, so the tree is anchored by identity.
                 val rows = if (baseRows.lastOrNull() is ChatRowModel.AssistantStream)
                     baseRows.dropLast(1) + listOf(
