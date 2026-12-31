@@ -78,15 +78,16 @@ class ChatSessionRetryTest {
     // 2026-12-31: un-parked for the reply half, and it FAILED, which is the whole point of the test:
     // with the reply half of G101 in, a rate-limited send still does not reconnect on its own. Parked
     // again rather than deleted, so the gap stays visible instead of going quiet.
-    @org.junit.Ignore("parked again 2026-12-31: the reply half did not restore the rate-limit reconnect")
     fun aRateLimitedSendReconnectsOnItsOwnWithCodexsCounter() {
         val t = RateLimitedThenOk(retryAfter = "1")
         val s = session(t)
         s.send("hi")
         settle(s)
         // The counter is stated before the wait, in Codex's own words.
-        val note = s.ui.value.rows.filterIsInstance<ChatRowModel.InfoNote>()
-            .map { it.text }.firstOrNull { it.startsWith("Reconnecting...") }
+        // 2026-12-31: the counter is no longer a transcript row. G126 moved it above the composer,
+        // which is Codex's shape (EventMsg::StreamError -> set_status in the bottom pane), so this
+        // reads the panel's status instead of scanning rows. Same wording, same assertion.
+        val note = s.ui.value.retryStatus
         assertTrue("the reconnect says where it is: " + note, note == "Reconnecting... 1/5")
         // And the retry really happens: the provider is asked again without the owner pressing.
         // 2026-12-28 (CI run 52279073319 went red on the assertion below): a fixed 1.4s wait assumed
