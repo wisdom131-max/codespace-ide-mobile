@@ -1822,6 +1822,16 @@ class ChatSession internal constructor(
             // STAGE 7: a new ask is a new reply. Continuation and retry fall outside this branch,
             // so they keep the id of the answer they are extending.
             replyId = java.util.UUID.randomUUID().toString()
+            // 2026-12-31 (owner: asking again in the same chat makes "the old thinking tree that
+            // belonged to the old reply" start streaming). settleOpenReplies is the one function that
+            // closes a row still marked live, and it was only reached from a stop. A row abandoned by
+            // any other path kept its cursor and animated through the NEXT turn. Closing every open
+            // reply when a new ask starts means only the row this turn owns can ever blink.
+            run {
+                val settled = settleOpenReplies(newRows)
+                newRows.clear()
+                newRows.addAll(settled)
+            }
             // STAGE 3: the attempt carries the reply it is writing, so a stale attempt can be told
             // apart from the one that now owns that reply.
             attempt.replyId = replyId
@@ -2286,7 +2296,7 @@ class ChatSession internal constructor(
      * text is never touched: a half answer is evidence. Only cursorOn and interrupted change, so the
      * reader is told the reply stopped instead of watching a cursor blink on a dead stream.
      */
-    private fun settleOpenReplies(rows: List<ChatRowModel>): List<ChatRowModel> =
+    internal fun settleOpenReplies(rows: List<ChatRowModel>): List<ChatRowModel> =
         rows.map { row ->
             if (row is ChatRowModel.AssistantStream && row.cursorOn)
                 row.copy(cursorOn = false, interrupted = true)
