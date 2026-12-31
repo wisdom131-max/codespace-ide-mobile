@@ -258,4 +258,31 @@ class ThinkingPlacementTest {
         assertEquals("the note moved into the section", 0, workRows)
         assertTrue("the section is still drawn", out.any { it is ChatRowModel.Thinking })
     }
+
+    /**
+     * 2026-12-31 (owner: "Do it", "eliminate all limitations"). PER GROUP, NOT ALL OR NOTHING.
+     * One transcript written before rows carried ids used to drag the WHOLE plan back to counting,
+     * losing the identity of every turn that did have one. Each group now resolves on its own.
+     */
+    @Test
+    fun oneLegacyTurnNoLongerDragsTheWholePlanBackToCounting() {
+        val rows = listOf(
+            user("first").copy(turnId = "t1"),
+            work("Done - a"),
+            reply("done").copy(turnId = "t1", replyId = "r1"),
+            user("second"),
+            work("Done - b"),
+            reply("done too"),
+        )
+        val stored = listOf(
+            step("a1", "t1", "zip_list"),
+            step("b1", "", "list_files"),
+        )
+        val plan = ThinkingPlacement.plan(rows, stored, running = false)
+        assertEquals(2, plan.size)
+        // The turn that carries an id sits on its OWN answer, never on a counted run.
+        assertEquals(2, plan[0].anchor)
+        // The legacy turn still lands, after its own work, rather than costing the other its id.
+        assertTrue(plan[1].anchor > 2)
+    }
 }

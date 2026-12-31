@@ -123,30 +123,43 @@ internal object ThinkingPlacement {
         val stamped = rows.withIndex()
             .filter { (_, r) -> r is ChatRowModel.AssistantStream && r.turnId.isNotBlank() }
             .associate { (i, r) -> (r as ChatRowModel.AssistantStream).turnId to i }
-        val byIdentity = finishedGroups.map { group ->
+        val byIdentity = finishedGroups.mapIndexed { gi, group ->
             val id = group.firstOrNull()?.turnId?.takeIf { it.isNotBlank() }
-                ?: return@map null
+                ?: return@mapIndexed null
             // A turn WITH a reply sits on its own answer. A turn with NO reply sits where its own work
             // ended - after its own message - never on the next message from the owner.
             val at = stamped[id] ?: run {
                 val own = rows.indexOfFirst { it is ChatRowModel.User && it.turnId == id }
-                if (own < 0) return@map null
+                if (own < 0) return@mapIndexed null
                 var i = own + 1
                 while (i < rows.size && isWork(rows[i])) i++
                 i
             }
             Section(at, group)
         }
-        // Identity is used only when EVERY finished turn resolved: a half-matched plan would place
-        // some sections by id and others by count, which is the drift this exists to remove.
-        if (byIdentity.all { it != null }) return byIdentity.filterNotNull()
-
-        // FALLBACK, only for a transcript written before rows carried ids: the old ordinal pairing.
-        val pairs = minOf(finishedRuns.size, finishedGroups.size)
-        return (0 until pairs).mapNotNull { k ->
-            val anchor = anchorFor(rows, finishedRuns[k])
-            if (anchor >= 0) Section(anchor, finishedGroups[k]) else null
+        // 2026-12-31 (owner: "Do it", "eliminate all limitations"). PER GROUP, NOT ALL OR NOTHING.
+        // Identity used to be taken only when EVERY finished turn resolved, so one transcript written
+        // before rows carried ids dragged the whole plan back to counting and threw away the identity
+        // of every turn that did have one. Now each group resolves on its own: the ones with ids keep
+        // them, and only the ones without fall back, paired in order against the runs that no identity
+        // section claimed. A legacy turn costs its own section and nothing else.
+        val placed = ArrayList<Section>()
+        val unresolved = ArrayList<Int>()
+        byIdentity.forEachIndexed { gi, section ->
+            if (section != null) placed.add(section) else unresolved.add(gi)
         }
+        if (unresolved.isEmpty()) return placed
+        val usedAnchors = placed.map { it.anchor }.toHashSet()
+        val freeRuns = finishedRuns.filter { r ->
+            val at = anchorFor(rows, r)
+            at >= 0 && at !in usedAnchors
+        }
+        unresolved.forEachIndexed { k, gi ->
+            val run = freeRuns.getOrNull(k) ?: return@forEachIndexed
+            val anchor = anchorFor(rows, run)
+            if (anchor >= 0) placed.add(Section(anchor, finishedGroups[gi]))
+        }
+        return placed.sortedBy { it.anchor }
     }
 
     /**
