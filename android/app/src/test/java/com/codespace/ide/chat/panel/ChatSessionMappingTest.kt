@@ -105,7 +105,6 @@ class ChatSessionMappingTest {
      * G101 and the commits after it are re-applied, this annotation must be removed in the same
      * commit and the test must pass again - if it does not, the replay has lost the fix.
      */
-    @org.junit.Ignore("parked for the R2 revert: over-budget override produces no answer on this build")
     fun overBudgetCardThenSendAnywayOverridesOnce() {
         val t = ScriptedTransport(geminiChunks)
         val s = session(t)

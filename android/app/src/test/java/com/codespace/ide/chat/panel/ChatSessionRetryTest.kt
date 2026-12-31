@@ -75,7 +75,10 @@ class ChatSessionRetryTest {
      * G101 and the commits after it are re-applied, this annotation must be removed in the same
      * commit and the test must pass again - if it does not, the replay has lost the fix.
      */
-    @org.junit.Ignore("parked for the R2 revert: rate-limited send is not retried on this build")
+    // 2026-12-31: un-parked for the reply half, and it FAILED, which is the whole point of the test:
+    // with the reply half of G101 in, a rate-limited send still does not reconnect on its own. Parked
+    // again rather than deleted, so the gap stays visible instead of going quiet.
+    @org.junit.Ignore("parked again 2026-12-31: the reply half did not restore the rate-limit reconnect")
     fun aRateLimitedSendReconnectsOnItsOwnWithCodexsCounter() {
         val t = RateLimitedThenOk(retryAfter = "1")
         val s = session(t)
