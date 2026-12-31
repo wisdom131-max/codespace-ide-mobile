@@ -65,6 +65,11 @@ data class ChatPanelUiState(
      * restore. It is panel state now: drawn once at render time, never stored, never history.
      */
     val retryStatus: String = "",
+    /**
+     * 2026-12-31: the reason beside the reconnect counter, so the reader can tell a rate limit from a
+     * dropped connection. Panel state, drawn at render time, never stored.
+     */
+    val retryDetail: String = "",
     /** Messages queued behind the running turn, for the waiting line. */
     val queuedCount: Int = 0,
     /** Board steps still open, and whether a goal is active: the two facts the idle nudge needs. */
@@ -3413,7 +3418,7 @@ class ChatSession internal constructor(
         }
     }
 
-    private fun showReconnectNotice(text: String?) {
+    private fun showReconnectNotice(text: String?, detail: String = "") {
         // A retry wait is time the reader spends waiting, not work: it opens a paused span here and
         // the first delta after it banks the span into pausedMs.
         if (text != null && pausedSinceMs == 0L) pausedSinceMs = System.currentTimeMillis()
@@ -3422,6 +3427,7 @@ class ChatSession internal constructor(
         ChatTrace.record("retry", if (text == null) "recovered" else "attempt", text == null, text ?: "")
         ui.value = ui.value.copy(
             retryStatus = text ?: "",
+            retryDetail = if (text == null) "" else detail,
             // A row written by an older build is stripped rather than left to age in the transcript.
             rows = com.codespace.ide.chat.panel.ReconnectNotice.apply(ui.value.rows, null),
         )
@@ -3618,13 +3624,17 @@ class ChatSession internal constructor(
         val retry = com.codespace.ide.engine.ErrorShape.autoRetry(
             err = err,
             attempt = autoRetryAttempt + 1,
+            // 2026-12-31: the provider's own ceiling (Codex model-provider-info), not a constant 5.
+            maxRetries = com.codespace.ide.chat.provider.ProviderCatalogue
+                .byId(selection.value.providerId)?.effectiveStreamMaxRetries()
+                ?: com.codespace.ide.engine.ErrorShape.DEFAULT_MAX_RETRIES,
             retryAfterSec = null,
             previousDelayMs = autoRetryDelayMs,
         )
         if (retry.allowed) {
             autoRetryAttempt = retry.attempt
             autoRetryDelayMs = com.codespace.ide.engine.ErrorShape.nextConnectionDelay(retry.delayMs)
-            showReconnectNotice(retry.notice)
+            showReconnectNotice(retry.notice, retry.detail)
             runCatching {
                 com.codespace.ide.agent.CopilotDiag.record(
                     com.codespace.ide.agent.CopilotDiag.Kind.RETRY_SCHEDULED,
@@ -4465,6 +4475,10 @@ class ChatSession internal constructor(
                 val retry = com.codespace.ide.engine.ErrorShape.autoRetry(
                     err = err,
                     attempt = autoRetryAttempt + 1,
+                    // 2026-12-31: the provider's own ceiling, not a constant 5.
+                    maxRetries = com.codespace.ide.chat.provider.ProviderCatalogue
+                        .byId(selection.value.providerId)?.effectiveStreamMaxRetries()
+                        ?: com.codespace.ide.engine.ErrorShape.DEFAULT_MAX_RETRIES,
                     retryAfterSec = (err as? com.codespace.ide.engine.ChatError.RateLimited)?.retryAfterSec,
                     previousDelayMs = autoRetryDelayMs,
                 )
@@ -4475,7 +4489,7 @@ class ChatSession internal constructor(
                     // The counter is a note, not a failure card: the turn is still alive. ONE note:
                     // the next attempt replaces its text instead of adding a fifth box, and a
                     // recovered connection removes it (the attempts stay in CopilotDiag).
-                    showReconnectNotice(retry.notice)
+                    showReconnectNotice(retry.notice, retry.detail)
                     runCatching {
                         com.codespace.ide.agent.CopilotDiag.record(
                             com.codespace.ide.agent.CopilotDiag.Kind.RETRY_SCHEDULED,

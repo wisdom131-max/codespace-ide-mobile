@@ -30,12 +30,28 @@ data class ModelProfile(
     val label: String get() = "$providerId/$modelId"
 }
 
+/** Codex: model-provider-info/src/lib.rs:76, the default when a provider states none. */
+private const val STREAM_DEFAULT_MAX_RETRIES = 5
+
+/** Codex: model-provider-info/src/lib.rs:82, the ceiling no provider can exceed. */
+private const val STREAM_MAX_RETRIES = 100
+
 data class ProviderProfile(
     val providerId: String,
     val displayName: String,
     val models: List<ModelProfile>,
     val verified: Boolean,
+    /**
+     * 2026-12-31: Codex's per-provider stream retry ceiling
+     * (model-provider-info/src/lib.rs:569-573): null means the default of 5, and no provider can
+     * exceed 100. Ours was a constant 5 for every provider, which is Codex's default but not its
+     * shape.
+     */
+    val streamMaxRetries: Int? = null,
 ) {
+    /** Codex's exact arithmetic: default 5, clamped at 100. */
+    fun effectiveStreamMaxRetries(): Int =
+        (streamMaxRetries ?: STREAM_DEFAULT_MAX_RETRIES).coerceAtMost(STREAM_MAX_RETRIES)
     /** A provider restriction worth surfacing, e.g. "no tool calls on this model". */
     fun restrictions(): List<String> = models.flatMap { m -> m.notes.map { "${m.modelId}: $it" } }
 }
@@ -102,6 +118,10 @@ object ProviderCatalogue {
         provider(providerId)?.models?.firstOrNull { it.modelId == modelId }
 
     /** Everything the catalogue is willing to say about an id it has never seen: nothing. */
+    /** 2026-12-31: the profile for a provider id, or null for a custom endpoint nobody characterised. */
+    fun byId(providerId: String): ProviderProfile? =
+        providers.firstOrNull { it.providerId == providerId }
+
     fun unknown(providerId: String, modelId: String): ModelProfile = ModelProfile(
         providerId = providerId, modelId = modelId,
         limits = ModelLimits(contextTokens = null, maxOutputTokens = null),

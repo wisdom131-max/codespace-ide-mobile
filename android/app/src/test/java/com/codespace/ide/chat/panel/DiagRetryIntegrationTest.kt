@@ -25,11 +25,19 @@ class DiagRetryIntegrationTest {
     @Before fun setUp() { CopilotDiag.detach(); CopilotDiag.clear() }
     @After fun tearDown() { CopilotDiag.detach(); CopilotDiag.clear() }
 
-    private class RateLimitedThenOk(private val failTimes: Int = 1) : ChatTransport {
+    private class RateLimitedThenOk(
+        private val failTimes: Int = 1,
+        /** 2026-12-31: a 429 retries only against the server's own deadline (Codex ServerDirected). */
+        private val retryAfter: String? = null,
+    ) : ChatTransport {
         var calls = 0
         override fun stream(url: String, headers: Map<String, String>, payloadJson: String): Flow<String> = flow {
             calls++
-            if (calls <= failTimes) throw TransportHttpException(429, emptyMap(), "slow down")
+            if (calls <= failTimes) throw TransportHttpException(
+                429,
+                if (retryAfter != null) mapOf("Retry-After" to retryAfter) else emptyMap(),
+                "slow down",
+            )
             emit("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"recovered\"}]}]}}\n\n")
             emit("data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n")
         }
@@ -53,7 +61,10 @@ class DiagRetryIntegrationTest {
      * claim that a retry already succeeded, and that a terminal failure emits none.
      */
     @Test fun `a retryable first failure schedules a retry and says so`() {
-        val s = session(RateLimitedThenOk())
+        // 2026-12-31: a 429 is retryable only against the server's own deadline (Codex
+        // RetryPolicy::ServerDirected, protocol/src/error.rs:584-586), so the fixture now states one.
+        // A 429 with no deadline surfaces at once, which ChatSessionRetryTest pins separately.
+        val s = session(RateLimitedThenOk(retryAfter = "1"))
         s.send("hi")
         settle(s)
         assertEquals(1, kinds().count { it == CopilotDiag.Kind.RETRY_SCHEDULED })

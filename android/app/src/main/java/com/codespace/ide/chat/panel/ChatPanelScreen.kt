@@ -717,12 +717,23 @@ private fun ChatBody(
     // as EventMsg::StreamError and draws it in the bottom pane, so here it sits directly above the
     // composer, transient and outside the transcript.
     if (state.retryStatus.isNotBlank()) {
-        androidx.compose.material3.Text(
-            state.retryStatus,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = ChatTokens.FONT_MICRO.sp,
-            modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
-        )
+        androidx.compose.foundation.layout.Column {
+            androidx.compose.material3.Text(
+                state.retryStatus,
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = ChatTokens.FONT_MICRO.sp,
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+            )
+            // 2026-12-31: the reason, one quiet line under the counter.
+            if (state.retryDetail.isNotBlank()) {
+                androidx.compose.material3.Text(
+                    state.retryDetail,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = ChatTokens.FONT_MICRO.sp,
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
     ChatInputComposer(
             value = input,

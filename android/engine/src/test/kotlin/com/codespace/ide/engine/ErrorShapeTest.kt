@@ -91,8 +91,12 @@ class ErrorShapeTest {
     }
 
     @Test
-    fun aCapacityOrServerFaultIsRetried() {
-        assertTrue(ErrorShape.autoRetry(ChatError.Capacity("overloaded"), 1).allowed)
+    fun aCapacitySurfacesAtOnceAndAServerFaultIsRetried() {
+        // 2026-12-31, corrected to Codex: ServerOverloaded is RetryPolicy::ServerDirected
+        // (protocol/src/error.rs:584-586), and ServerDirected with no server deadline is NOT retried
+        // (core/src/responses_retry.rs:145-147). Our Capacity carries no deadline, so it surfaces.
+        assertFalse(ErrorShape.autoRetry(ChatError.Capacity("overloaded"), 1).allowed)
+        // InternalServerError stays Backoff in Codex, so a plain 500 still walks the ladder.
         assertTrue(ErrorShape.autoRetry(ChatError.Server(500), 1).allowed)
     }
 

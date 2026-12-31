@@ -97,7 +97,14 @@ object ErrorShape {
      * which shows the error and a Retry button and never retries by itself). The owner has since
      * ordered Codex's shape, and Codex retries, so this is the decision it retries on.
      */
-    data class AutoRetry(val allowed: Boolean, val delayMs: Long, val notice: String, val attempt: Int)
+    data class AutoRetry(
+        val allowed: Boolean,
+        val delayMs: Long,
+        val notice: String,
+        val attempt: Int,
+        /** 2026-12-31: the typed reason, carried beside the counter (Codex's StreamError). */
+        val detail: String = "",
+    )
 
     /** Codex's default stream retry ceiling when a provider states none. */
     const val DEFAULT_MAX_RETRIES = 5
@@ -122,6 +129,14 @@ object ErrorShape {
         // A provider's own wait wins, and is never shortened to "go faster". It is read from the
         // error itself when the caller did not pass it, so the rule cannot be bypassed by omission.
         val wait = retryAfterSec ?: (err as? ChatError.RateLimited)?.retryAfterSec
+        // 2026-12-31 (owner: "it's supposed to popup instantly if I'm rate limited not hide behind
+        // the 5 of 5 stuff"). Codex's ServerDirected policy: ServerOverloaded, PolicyCapacityUnavailable
+        // and RetryLimit (an HTTP 429) are retried against the SERVER's own deadline, and when the
+        // server gave none there is no retry at all - responses_retry.rs:145-147 returns the error
+        // straight away instead of inventing a backoff. Our RateLimited and Capacity are those two.
+        if (serverDirected(err) && (wait == null || wait <= 0)) {
+            return AutoRetry(false, 0L, "", attempt, retryDetail(err))
+        }
         val delay = if (wait != null && wait > 0) {
             wait.toLong() * 1000L
         } else if (err is ChatError.Network) {
@@ -129,7 +144,30 @@ object ErrorShape {
         } else {
             previousDelayMs.coerceIn(CONNECTION_INITIAL_MS, CONNECTION_MAX_MS)
         }
-        return AutoRetry(true, delay, retryNotice(attempt, ceiling), attempt)
+        return AutoRetry(true, delay, retryNotice(attempt, ceiling), attempt, retryDetail(err))
+    }
+
+    /**
+     * 2026-12-31: Codex's ServerDirected set (protocol/src/error.rs:584-586). Retried only against the
+     * server's own deadline; with no deadline the error surfaces immediately.
+     */
+    fun serverDirected(err: ChatError): Boolean = when (err) {
+        is ChatError.RateLimited -> true
+        is ChatError.Capacity -> true
+        else -> false
+    }
+
+    /**
+     * 2026-12-31: the reason Codex carries beside the counter, so a 429 and a dead socket never read
+     * the same. Codex sends it as StreamError.codex_error_info with additional_details
+     * (core/src/responses_retry.rs:206-227), never folded into the counter text itself.
+     */
+    fun retryDetail(err: ChatError): String = when (err) {
+        is ChatError.RateLimited -> "rate limited"
+        is ChatError.Capacity -> "model at capacity"
+        is ChatError.Network -> "network"
+        is ChatError.Server -> "provider error"
+        else -> ""
     }
 
     fun terminalForNewGeneration(err: ChatError): Boolean = when (err) {
