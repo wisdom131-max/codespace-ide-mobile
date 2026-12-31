@@ -210,6 +210,9 @@ internal object ChatTranscript {
                 // never written to the transcript, so it cannot be replayed as something the model
                 // said. The record itself lives in chat-checkpoints/.
                 is ChatRowModel.Checkpoint -> Unit
+                // 2026-12-31: a day divider is drawn from the times of the messages, so it is never
+                // a message of its own and is never written.
+                is ChatRowModel.DayDivider -> Unit
                 is ChatRowModel.User -> mapped.add(
                     StoredMessage("user", row.text, true, row.atMs.takeIf { it > 0 } ?: nowMs),
                 )

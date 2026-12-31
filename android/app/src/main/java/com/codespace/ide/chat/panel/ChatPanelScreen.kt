@@ -505,7 +505,11 @@ private fun ChatBody(
                 // recorded in the diagnostics log where the tool name changes (ChatSession).
                 // modelLabelNow / openSteps still feed the state, so nothing else moves.
 
-                rows = withRetryLine(withResearchLine(rows, researchLine), state.retryStatus)
+                // 2026-12-31: the day dividers are derived here, from the messages' own times, so
+                // they exist only while drawing and can never be stored or restored.
+                rows = ChatDayDivider.withDividers(
+                    withRetryLine(withResearchLine(rows, researchLine), state.retryStatus),
+                )
                 // Batch 3: follow the newest content while the user is at the bottom, and
                 // never fight them once they scroll up. Emits nothing.
                 TranscriptAutoScroll(scroll, transcriptGrowthKey(rows), follow)

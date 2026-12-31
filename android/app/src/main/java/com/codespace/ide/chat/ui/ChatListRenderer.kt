@@ -120,6 +120,7 @@ object NativeChatListRenderer : ChatListRenderer {
         index: Int = -1,
     ) {
         when (row) {
+            is ChatRowModel.DayDivider -> DayDividerRow(row.label)
             is ChatRowModel.User -> Column {
                 UserBubble(
                     text = row.text,

@@ -367,6 +367,22 @@ fun OverBudgetCard(
 }
 
 /**
+ * 2026-12-31: the dated line that opens a new day, centred and quiet. No rule above or below it: the
+ * space around it is what separates the days, and a line would read as a table.
+ */
+@Composable
+fun DayDividerRow(label: String, modifier: Modifier = Modifier) {
+    val c = ChatTokens.LocalChatColors.current
+    Text(
+        label,
+        color = c.textSecondary,
+        fontSize = ChatTokens.FONT_MICRO.sp,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = modifier.fillMaxWidth().padding(vertical = ChatTokens.PAD_VERTICAL.dp),
+    )
+}
+
+/**
  * 2026-12-31: the time under a message, quiet and small. Nothing is drawn for an unknown time, so a
  * restored record written before times existed shows no clock rather than a false one.
  */

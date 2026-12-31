@@ -33,6 +33,13 @@ sealed interface ChatRowModel {
     data class Checkpoint(val digest: String, val detail: List<String> = emptyList()) : ChatRowModel
 
     /**
+     * 2026-12-31: the dated line that opens a new day in the conversation. It is drawn, never stored:
+     * it is derived from the messages' own times, so it cannot be restored, counted as a message or
+     * survive a change of clock.
+     */
+    data class DayDivider(val label: String) : ChatRowModel
+
+    /**
      * What a stream row IS, which the tree needs and the transcript did not say before.
      *
      * PROGRESS is the narration a model writes before it acts ("Reading the manifest"). ANSWER is
