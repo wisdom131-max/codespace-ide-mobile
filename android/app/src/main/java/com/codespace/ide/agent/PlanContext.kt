@@ -93,6 +93,17 @@ internal object PlanContext {
         }
         sb.append(plan.progress().summary()).append('\n')
         sb.append("Mark it with the plan tool as you go; a step is only done with evidence.")
+        // 2026-12-31 (cluster D, ported from the products' own rules, read at line level). Claude
+        // Code's plan tool carries the two rules that keep a blocked turn honest, and we had
+        // neither: "in_progress: Currently working on (limit to ONE task at a time)" (2.1.100,
+        // cli.pretty.js:308108) and "If you encounter errors, blockers, or cannot finish, keep the
+        // task as in_progress" (:308124). Codex's update_plan has the same three statuses and no
+        // such rule, so Claude's wording is the one that closes it. It belongs in the block the
+        // model reads EVERY turn, which is persistent state, not a one-off instruction.
+        sb.append(" At most one step is in_progress at a time.")
+        sb.append(" If you hit an error or a blocker, or you cannot finish a step, keep that step")
+        sb.append(" in_progress and say in your reply what blocked it and what you need. Never end a")
+        sb.append(" turn with a step still in_progress and no word about why.")
         return sb.toString()
     }
 
