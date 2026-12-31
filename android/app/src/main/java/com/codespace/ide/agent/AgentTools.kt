@@ -3455,7 +3455,14 @@ You can use multiple tools in sequence. When done, give a final summary.
     /** Keeps a tool answer inside its character ceiling without pretending it is complete. */
     private fun trimTo(text: String, max: Int): String =
         if (text.length <= max) text
-        else text.take(max - 60) + "\n[... truncated " + (text.length - max + 60) + " chars]"
+        else text.take(max - 60) +
+            // 2026-12-31 (owner: the copilot "stopped mid turn" after a size limit and never said so).
+            // A cut result used to read like a finished one, so the model concluded it had the whole
+            // answer and stopped in silence. The marker now states the incompleteness in the result
+            // itself, which is the one place the model is guaranteed to read.
+            "\n[... this result is INCOMPLETE: " + (text.length - max + 60) +
+            " characters were not returned. Do not treat it as the whole answer: say that it is " +
+            "incomplete and fetch the rest with a narrower range.]"
 
     private fun archiveListing(raw: String, listing: ArchiveEngine.Listing): String {
         val kind = listing.kind.name.lowercase().replace('_', '.')

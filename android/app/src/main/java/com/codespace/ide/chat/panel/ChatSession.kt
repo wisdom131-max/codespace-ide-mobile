@@ -3941,6 +3941,22 @@ class ChatSession internal constructor(
                 continuationInFlight = false
                 if (wasContinuation) com.codespace.ide.agent.ContinuationDiag.completed(ev.finish.name)
                 _continuationUi.value = continuationStateFor(ev.finish)
+                // 2026-12-31 (owner: "the system only shows a limited amount of text per turn"). A
+                // reply that stopped at the output limit used to end in silence: the Continue bar that
+                // once offered to carry on was removed on his instruction that it lies, so nothing
+                // named the reason at all. Codex ends such a turn with an error event that names it
+                // ("Incomplete response returned, reason: {reason}", responses_retry.rs:70-81); this
+                // is that line as a plain transcript outcome, never a bar and never a grey box.
+                if (ev.finish.continuable) {
+                    appendRow(
+                        ChatRowModel.InfoNote(
+                            "This reply stopped at the output limit (" +
+                                ev.finish.name.lowercase() +
+                                "). Say continue and I will carry on from exactly where it stopped.",
+                            ChatRowModel.NoticeKind.OUTCOME,
+                        ),
+                    )
+                }
                 if (!ev.finish.complete) interruptedReplyPending = true
                 val st = ui.value
                 // Section 6: a finished reply is either an ANSWER or an ACTION request. The
