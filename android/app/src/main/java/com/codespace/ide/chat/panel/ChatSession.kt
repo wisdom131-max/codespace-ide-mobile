@@ -4031,13 +4031,28 @@ class ChatSession internal constructor(
                             else shown.contains(it.text.trim())
                     }
                 } else st.rows
+                // 2026-12-31 (owner: "the timestamps I don't see these at all"). The settled row used
+                // to be rebuilt WITHOUT a time, so the clock that the streaming row carried vanished
+                // the instant the turn ended, and the day divider, which is derived from the same
+                // times, never appeared either. The time of the answer's FIRST chunk is carried here;
+                // a genuinely new answer with no earlier row falls back to now, and an absorbed
+                // continuation keeps the time it started at.
+                val answerStartedAt =
+                    answerRowsOfTurn.firstOrNull { replyId.isNotBlank() && it.replyId == replyId }
+                        ?.atMs?.takeIf { it > 0L }
+                        ?: (if (carried) answerRowsOfTurn.lastOrNull { it.atMs > 0L }?.atMs else null)
+                        ?: System.currentTimeMillis()
                 // 2026-12-28: the answer is stamped with its turn, so the tree is anchored by identity.
                 val rows = if (baseRows.lastOrNull() is ChatRowModel.AssistantStream)
                     baseRows.dropLast(1) + listOf(
-                        ChatRowModel.AssistantStream(shown, false, kind, replyId, turnId = turnTreeId),
+                        ChatRowModel.AssistantStream(
+                            shown, false, kind, replyId, turnId = turnTreeId, atMs = answerStartedAt,
+                        ),
                     )
                 else baseRows + listOf(
-                    ChatRowModel.AssistantStream(shown, false, kind, replyId, turnId = turnTreeId),
+                    ChatRowModel.AssistantStream(
+                        shown, false, kind, replyId, turnId = turnTreeId, atMs = answerStartedAt,
+                    ),
                 )
                 val allSources = com.codespace.ide.agent.research.SourceLedger.all()
                 val turnSources = if (decision is ToolDecision.Answer && allSources.size > ledgerMark)
