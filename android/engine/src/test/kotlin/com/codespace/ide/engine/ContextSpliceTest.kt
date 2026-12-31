@@ -64,7 +64,7 @@ class ContextSpliceTest {
         val p = ContextSplice.plan(h)
         // 2026-12-31: the message-count window is gone, so nothing is dropped by number. NOTE: this
         // assertion is now vacuous and needs strengthening to compare against the input size.
-        assertTrue(p.messages.size <= Int.MAX_VALUE)
+        assertEquals("no message-count window: every message is kept", h.size, p.messages.size)
     }
 
     @Test
