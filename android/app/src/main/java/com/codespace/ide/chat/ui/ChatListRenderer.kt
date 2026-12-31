@@ -3,6 +3,7 @@ package com.codespace.ide.chat.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -81,15 +82,18 @@ object NativeChatListRenderer : ChatListRenderer {
             // still sitting in an old transcript is skipped rather than drawn as chat content, so
             // tool work only ever appears inside the turn's own section.
             val rows = state.rows
+            // 2026-12-31 (cluster C): every row is keyed by what it IS, never by where it sits, so a
+            // row inserted above cannot hand its composition slot to the row after it. See RowKeys.
+            val keys = RowKeys.keysFor(rows)
             var consumed = 0
             for (row in rows) {
                 if (row is ChatRowModel.ToolActivity) { consumed++; continue }
                 if (row is ChatRowModel.Sources) {
-                    if (row.items.isNotEmpty()) SourcesRow(row.items)
+                    if (row.items.isNotEmpty()) key(keys[consumed]) { SourcesRow(row.items) }
                 } else {
                     // 2026-12-23 (owner): the index travels with the row so a long press can name
                     // exactly which message is being edited.
-                    RenderRow(row, state, stepsAfter(rows, consumed), consumed)
+                    key(keys[consumed]) { RenderRow(row, state, stepsAfter(rows, consumed), consumed) }
                 }
                 consumed++
             }
