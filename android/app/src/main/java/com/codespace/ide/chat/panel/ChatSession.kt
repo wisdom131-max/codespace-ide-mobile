@@ -1007,6 +1007,15 @@ class ChatSession internal constructor(
             else -> ContinuationState.UNKNOWN_OR_INTERRUPTED
         }
 
+        /**
+         * 2026-12-31: the exact words a turn ends with when the provider stopped at its output limit.
+         * Pure and internal so it is pinned by a test rather than only read by eye, which is what was
+         * missing when this line first went in.
+         */
+        internal fun outputLimitNotice(finish: com.codespace.ide.engine.FinishReason): String =
+            "This reply stopped at the output limit (" + finish.name.lowercase() +
+                "). Say continue and I will carry on from exactly where it stopped."
+
         internal const val SEAM = "\n\n[continued after the output limit]\n\n"
 
         /** How many characters of accumulated tool output one turn may carry into the next call. */
@@ -3950,9 +3959,7 @@ class ChatSession internal constructor(
                 if (ev.finish.continuable) {
                     appendRow(
                         ChatRowModel.InfoNote(
-                            "This reply stopped at the output limit (" +
-                                ev.finish.name.lowercase() +
-                                "). Say continue and I will carry on from exactly where it stopped.",
+                            outputLimitNotice(ev.finish),
                             ChatRowModel.NoticeKind.OUTCOME,
                         ),
                     )

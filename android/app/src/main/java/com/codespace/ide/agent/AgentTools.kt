@@ -3453,16 +3453,17 @@ You can use multiple tools in sequence. When done, give a final summary.
      * list is partial, when the format is unsupported, and when only some entries were written.
      */
     /** Keeps a tool answer inside its character ceiling without pretending it is complete. */
-    private fun trimTo(text: String, max: Int): String =
-        if (text.length <= max) text
-        else text.take(max - 60) +
-            // 2026-12-31 (owner: the copilot "stopped mid turn" after a size limit and never said so).
-            // A cut result used to read like a finished one, so the model concluded it had the whole
-            // answer and stopped in silence. The marker now states the incompleteness in the result
-            // itself, which is the one place the model is guaranteed to read.
-            "\n[... this result is INCOMPLETE: " + (text.length - max + 60) +
+    internal fun trimTo(text: String, max: Int): String {
+        if (text.length <= max) return text
+        // 2026-12-31: the marker is long on purpose, so it is measured rather than assumed. The old
+        // version reserved a flat 60 characters for it and therefore overshot the ceiling it claims
+        // to keep, which the new test caught.
+        val marker = "\n[... this result is INCOMPLETE: " + (text.length) +
             " characters were not returned. Do not treat it as the whole answer: say that it is " +
             "incomplete and fetch the rest with a narrower range.]"
+        val room = (max - marker.length).coerceAtLeast(0)
+        return text.take(room) + marker
+    }
 
     private fun archiveListing(raw: String, listing: ArchiveEngine.Listing): String {
         val kind = listing.kind.name.lowercase().replace('_', '.')
