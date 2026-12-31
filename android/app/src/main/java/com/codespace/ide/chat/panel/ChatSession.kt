@@ -1811,7 +1811,9 @@ class ChatSession internal constructor(
             // STAGE 3: the attempt carries the reply it is writing, so a stale attempt can be told
             // apart from the one that now owns that reply.
             attempt.replyId = replyId
-            newRows.add(ChatRowModel.User(userText, turnTreeId))
+            newRows.add(
+                ChatRowModel.User(userText, turnTreeId, atMs = System.currentTimeMillis()),
+            )
             // F1: the plan opens the turn's thinking tree, so the owner sees the same plan the
             // copilot is working from instead of a progress line that only appears when the board
             // happens to change.
@@ -3872,7 +3874,9 @@ class ChatSession internal constructor(
                     // append a SECOND answer row, which is one turn showing two bubbles. The row is
                     // now found by its replyId wherever it sits, so it grows in place. PROGRESS rows
                     // are excluded: that narration is work and lives in the tree, never here.
-                    val rows = ReplyRowPlacement.extend(rowsNow, text, replyId)
+                    val rows = ReplyRowPlacement.extend(
+                        rowsNow, text, replyId, System.currentTimeMillis(),
+                    )
                     ui.value = st.copy(rows = rows,
                         firstDeltaMs = if (st.firstDeltaMs == 0L) nowMs else st.firstDeltaMs)
                 }

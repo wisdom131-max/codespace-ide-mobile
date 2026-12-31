@@ -120,10 +120,14 @@ object NativeChatListRenderer : ChatListRenderer {
         index: Int = -1,
     ) {
         when (row) {
-            is ChatRowModel.User -> UserBubble(
-                text = row.text,
-                onEdit = state.onEditMessage?.let { edit -> { edit(index) } },
-            )
+            is ChatRowModel.User -> Column {
+                UserBubble(
+                    text = row.text,
+                    onEdit = state.onEditMessage?.let { edit -> { edit(index) } },
+                )
+                // 2026-12-31: the time the message was sent, under the message.
+                MessageTime(row.atMs)
+            }
             // BATCH 7: assistant replies are Markdown. The streaming cursor still rides the
             // same row, so a growing reply keeps one identity and never re-lays out twice.
             is ChatRowModel.AssistantStream -> {
@@ -147,6 +151,8 @@ object NativeChatListRenderer : ChatListRenderer {
                     // Only once the reply has settled: a glyph under a growing message would
                     // move on every chunk and copy a half-finished answer.
                     if (!row.cursorOn) CopyIconRow(row.text)
+                    // 2026-12-31: when this answer started, under the answer.
+                    MessageTime(row.atMs)
                 }
             }
             is ChatRowModel.Thinking ->

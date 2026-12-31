@@ -367,6 +367,23 @@ fun OverBudgetCard(
 }
 
 /**
+ * 2026-12-31: the time under a message, quiet and small. Nothing is drawn for an unknown time, so a
+ * restored record written before times existed shows no clock rather than a false one.
+ */
+@Composable
+fun MessageTime(atMs: Long, modifier: Modifier = Modifier) {
+    val label = com.codespace.ide.chat.panel.ChatTimeLabel.format(atMs)
+    if (label.isEmpty()) return
+    val c = ChatTokens.LocalChatColors.current
+    Text(
+        label,
+        color = c.textSecondary,
+        fontSize = ChatTokens.FONT_MICRO.sp,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/**
  * One warning line, Codex's shape: text in the conversation, no chip, no surface, no icon.
  */
 @Composable

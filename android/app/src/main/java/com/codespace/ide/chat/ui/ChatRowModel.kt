@@ -15,6 +15,12 @@ sealed interface ChatRowModel {
          * Empty on a row restored from an older transcript; the planner then falls back to counting.
          */
         val turnId: String = "",
+        /**
+         * 2026-12-31 (owner: "I want one more feature... which day or time he had a conversation").
+         * Wall-clock when this message was sent. 0 means "unknown" (a row restored from a record
+         * written before the column existed), and an unknown time is never drawn.
+         */
+        val atMs: Long = 0L,
     ) : ChatRowModel
 
     /**
@@ -58,6 +64,8 @@ sealed interface ChatRowModel {
          * a half answer being shown as if it had finished.
          */
         val interrupted: Boolean = false,
+        /** 2026-12-31: when this answer started. 0 means unknown, and unknown is never drawn. */
+        val atMs: Long = 0L,
     ) : ChatRowModel
     /**
      * OWNER REPORT (2026-11-23): the thinking tree's body was ALWAYS empty. The row was built with

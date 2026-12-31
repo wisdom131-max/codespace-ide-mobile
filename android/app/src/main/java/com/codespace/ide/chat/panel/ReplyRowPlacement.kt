@@ -32,19 +32,40 @@ internal object ReplyRowPlacement {
      * The rows after [text] arrived for [replyId]. A matching row is updated where it sits, so the
      * reply keeps one row and one place in the transcript.
      */
-    fun extend(rows: List<ChatRowModel>, raw: String, replyId: String): List<ChatRowModel> {
+    fun extend(
+        rows: List<ChatRowModel>,
+        raw: String,
+        replyId: String,
+        /** 2026-12-31: when this answer started, so the row can show a time. */
+        atMs: Long = 0L,
+    ): List<ChatRowModel> {
         // 2026-12-23: a citation block (or half of one) is hidden while the answer streams, so the
         // tag never appears on screen even for a frame. The reply itself is unchanged.
         val text = com.codespace.ide.agent.facts.MemoryCitation.display(raw)
         val at = indexOf(rows, replyId)
         if (at >= 0) {
             return rows.toMutableList().also {
-                it[at] = ChatRowModel.AssistantStream(text, true, replyId = replyId)
+                val existing = it[at] as ChatRowModel.AssistantStream
+                it[at] = ChatRowModel.AssistantStream(
+                    text, true, replyId = replyId,
+                    atMs = existing.atMs.takeIf { t -> t > 0 } ?: atMs,
+                )
             }
         }
-        if (replyId.isBlank() && rows.lastOrNull() is ChatRowModel.AssistantStream) {
-            return rows.dropLast(1) + listOf(ChatRowModel.AssistantStream(text, true))
+        // 2026-12-31 (owner: "all the replies from the Hi's has been folded into one"). A blank id
+        // used to extend whatever answer happened to sit last, so the NEXT turn's first chunk was
+        // written over the PREVIOUS turn's finished reply: four greetings, one bubble, text running
+        // together and cut off mid-sentence. A row that is still streaming is the same answer and
+        // may be extended; a settled row belongs to a turn that is over and must never be touched.
+        if (replyId.isBlank()) {
+            val last = rows.lastOrNull()
+            if (last is ChatRowModel.AssistantStream && last.cursorOn) {
+                return rows.dropLast(1) + listOf(
+                    ChatRowModel.AssistantStream(text, true, atMs = last.atMs.takeIf { it > 0 } ?: atMs),
+                )
+            }
+            return rows + listOf(ChatRowModel.AssistantStream(text, true, atMs = atMs))
         }
-        return rows + listOf(ChatRowModel.AssistantStream(text, true, replyId = replyId))
+        return rows + listOf(ChatRowModel.AssistantStream(text, true, replyId = replyId, atMs = atMs))
     }
 }

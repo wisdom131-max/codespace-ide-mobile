@@ -210,10 +210,13 @@ internal object ChatTranscript {
                 // never written to the transcript, so it cannot be replayed as something the model
                 // said. The record itself lives in chat-checkpoints/.
                 is ChatRowModel.Checkpoint -> Unit
-                is ChatRowModel.User -> mapped.add(StoredMessage("user", row.text, true, nowMs))
+                is ChatRowModel.User -> mapped.add(
+                    StoredMessage("user", row.text, true, row.atMs.takeIf { it > 0 } ?: nowMs),
+                )
                 is ChatRowModel.AssistantStream -> mapped.add(
                     StoredMessage(
-                        role = "assistant", text = row.text, complete = true, atMs = nowMs,
+                        role = "assistant", text = row.text, complete = true,
+                        atMs = row.atMs.takeIf { it > 0 } ?: nowMs,
                         replyId = row.replyId,
                         // STAGE 8: the row knows only that it is streaming. A finished row's
                         // verdict is filled in below from the turn's authoritative finish reason.
@@ -296,7 +299,9 @@ internal object ChatTranscript {
         val rows = ArrayList<ChatRowModel>(messages.size)
         for (m in messages) {
             when (m.role) {
-                "user" -> if (m.text.isNotBlank()) rows.add(ChatRowModel.User(m.text))
+                "user" -> if (m.text.isNotBlank()) {
+                    rows.add(ChatRowModel.User(m.text, atMs = m.atMs))
+                }
                 "assistant" -> {
                     if (m.text.isNotBlank()) {
                         // cursorOn=false: nothing is streaming on a restored row, and a
@@ -314,6 +319,7 @@ internal object ChatTranscript {
                                 // STAGE 8: the stored verdict decides, not the fact that text
                                 // exists. A reply saved mid-stream comes back marked as cut off.
                                 interrupted = restoredState(m.state, m.complete) != STATE_DONE,
+                                atMs = m.atMs,
                             )
                         )
                         // Sources survive a reopen by being read back out of the answer text, so a
