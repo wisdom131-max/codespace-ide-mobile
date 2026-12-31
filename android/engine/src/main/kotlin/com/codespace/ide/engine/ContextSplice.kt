@@ -29,7 +29,10 @@ object ContextSplice {
      */
     fun plan(
         history: List<ChatMessage>,
-        windowMessages: Int = HistoryBudget.WINDOW_MESSAGES,
+        // 2026-12-31: 0 means NO message-count window. Codex has none - it trims on the token budget
+        // alone (auto_compact_token_limit) - and a count was the artificial limit that made a long
+        // conversation lose its opening. The budget still decides; this no longer cuts by number.
+        windowMessages: Int = 0,
     ): Plan {
         if (windowMessages <= 0 || history.size <= windowMessages) {
             return Plan(history, 0, false)

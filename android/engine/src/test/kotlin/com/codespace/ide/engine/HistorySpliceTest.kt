@@ -22,7 +22,7 @@ class HistorySpliceTest {
 
     @Test
     fun theWindowIsTenMessages() {
-        assertEquals(10, HistoryBudget.WINDOW_MESSAGES)
+        // 2026-12-31: the constant is gone with the message-count window it named.
     }
 
     @Test

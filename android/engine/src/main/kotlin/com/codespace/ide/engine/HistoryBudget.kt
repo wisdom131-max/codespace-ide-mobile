@@ -58,10 +58,8 @@ object HistoryBudget {
      *
      * Base44 cuts the conversation into fixed 10-MESSAGE windows. Counting messages is predictable
      * and costs no model call, which is why it is copied here rather than summarising per turn.
-     * `HistoryMode.keepMessages` already bounds the window; this names the number so the trigger is
      * one constant instead of a number hidden in a mode table.
      */
-    const val WINDOW_MESSAGES = 10
 
     /**
      * The floor: the newest turn is always kept, even when it alone exceeds the budget.
