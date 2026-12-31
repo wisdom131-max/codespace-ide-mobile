@@ -1,5 +1,6 @@
 package com.codespace.ide.chat.panel
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -215,18 +216,58 @@ internal fun rememberJumpButtonVisible(scroll: ScrollState): Boolean {
  * never covers content they are actually following, and it disappears the moment it is used.
  */
 @Composable
-internal fun JumpToLatestButton(colors: ChatColors, onClick: () -> Unit) {
+internal fun JumpToLatestButton(
+    colors: ChatColors,
+    /** 2026-12-31: while a reply is streaming the control shows three dots, not an arrow. */
+    streaming: Boolean = false,
+    onClick: () -> Unit,
+) {
     // One circular affordance that floats over the transcript. The previous version was a
     // full-width row: it permanently cost the conversation ~28dp of height and read as a
     // divider rather than a control, which is exactly what the owner objected to.
-    Box(
-        Modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(50))
-            .background(colors.surfaceAlt)
+    // 2026-12-31 (owner): centred over the transcript, liquid glass rather than a flat black disc,
+    // and three dots while a reply is still arriving. A Surface carries the shape, the hairline and
+    // the soft lift in one place, which is what makes it read as glass over the text rather than a
+    // button stuck on top of it.
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = colors.surface.copy(alpha = 0.74f),
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier
+            .size(34.dp)
             .clickable(onClickLabel = "Jump to latest message", onClick = onClick),
-        contentAlignment = Alignment.Center,
     ) {
-        Text("\u2193", color = colors.accent, fontSize = 15.sp)
+        Box(contentAlignment = Alignment.Center) {
+            if (streaming) {
+                // Three dots, one lifting at a time. Never a spinner: a spinner claims progress it
+                // cannot know, and the transcript behind it is already showing the real progress.
+                val phase = androidx.compose.animation.core.rememberInfiniteTransition(label = "jump")
+                    .animateFloat(
+                        initialValue = 0f,
+                        targetValue = 3f,
+                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                            animation = androidx.compose.animation.core.tween(900),
+                        ),
+                        label = "phase",
+                    ).value
+                androidx.compose.foundation.layout.Row(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (i in 0..2) {
+                        val lit = kotlin.math.floor(phase).toInt() % 3 == i
+                        Box(
+                            Modifier
+                                .size(4.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(colors.accent.copy(alpha = if (lit) 1f else 0.35f)),
+                        )
+                    }
+                }
+            } else {
+                Text("\u2193", color = colors.accent, fontSize = 15.sp)
+            }
+        }
     }
 }

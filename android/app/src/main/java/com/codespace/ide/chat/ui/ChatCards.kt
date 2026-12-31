@@ -105,6 +105,8 @@ fun UserBubble(
     text: String,
     modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
+    /** 2026-12-31: the clock rides the copy glyph's line, never a second line. */
+    atMs: Long = 0L,
 ) {
     val editMenu = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val c = ChatTokens.LocalChatColors.current
@@ -175,7 +177,15 @@ fun UserBubble(
         // Same glyph as a finished reply, so copying either side of the conversation is one
         // learned gesture rather than two. It copies the real text, never the mask.
         // 2026-12-21 (owner): this is the OWNER'S OWN message, so it gets Copy and no rating.
-        CopyIconRow(text, rate = false)
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            CopyIconRow(text, rate = false)
+            // 2026-12-31 (owner: "it's supposed to be in the same line with the copy button").
+            MessageTime(atMs, alignEnd = true, fill = false)
+        }
     }
 }
 
@@ -373,16 +383,30 @@ fun OverBudgetCard(
 @Composable
 fun DayDividerRow(label: String, modifier: Modifier = Modifier) {
     val c = ChatTokens.LocalChatColors.current
-    Text(
-        label,
-        color = c.textSecondary,
-        fontSize = ChatTokens.FONT_MICRO.sp,
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        // Quiet and never a table: a rule above or below would turn the day line into a divider
-        // widget. The space around it is what separates the days.
-        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-        modifier = modifier.fillMaxWidth().padding(vertical = ChatTokens.PAD_VERTICAL.dp),
-    )
+    // 2026-12-31 (owner): two short rules with gaps either side, so a day is findable at speed.
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            thickness = 1.dp,
+            color = c.textSecondary.copy(alpha = 0.22f),
+        )
+        Text(
+            label,
+            color = c.textSecondary,
+            fontSize = ChatTokens.FONT_MICRO.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+            modifier = Modifier.padding(horizontal = 10.dp),
+        )
+        androidx.compose.material3.HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            thickness = 1.dp,
+            color = c.textSecondary.copy(alpha = 0.22f),
+        )
+    }
 }
 
 /**
@@ -390,7 +414,13 @@ fun DayDividerRow(label: String, modifier: Modifier = Modifier) {
  * restored record written before times existed shows no clock rather than a false one.
  */
 @Composable
-fun MessageTime(atMs: Long, alignEnd: Boolean = false, modifier: Modifier = Modifier) {
+fun MessageTime(
+    atMs: Long,
+    alignEnd: Boolean = false,
+    /** False when it shares a line with the copy glyph. */
+    fill: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     val label = com.codespace.ide.chat.panel.ChatTimeLabel.format(atMs)
     if (label.isEmpty()) return
     val c = ChatTokens.LocalChatColors.current
@@ -406,7 +436,7 @@ fun MessageTime(atMs: Long, alignEnd: Boolean = false, modifier: Modifier = Modi
         // Tabular figures: 09:05 and 11:11 then occupy the same width, so the clock does not shift
         // as the minutes change.
         style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier),
     )
 }
 

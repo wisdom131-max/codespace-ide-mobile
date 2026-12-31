@@ -125,10 +125,8 @@ object NativeChatListRenderer : ChatListRenderer {
                 UserBubble(
                     text = row.text,
                     onEdit = state.onEditMessage?.let { edit -> { edit(index) } },
+                    atMs = row.atMs,
                 )
-                // 2026-12-31: the time the message was sent, under the message, on the message's
-                // own side.
-                MessageTime(row.atMs, alignEnd = true)
             }
             // BATCH 7: assistant replies are Markdown. The streaming cursor still rides the
             // same row, so a growing reply keeps one identity and never re-lays out twice.
@@ -152,9 +150,14 @@ object NativeChatListRenderer : ChatListRenderer {
                     }
                     // Only once the reply has settled: a glyph under a growing message would
                     // move on every chunk and copy a half-finished answer.
-                    if (!row.cursorOn) CopyIconRow(row.text)
-                    // 2026-12-31: when this answer started, under the answer.
-                    MessageTime(row.atMs)
+                    // 2026-12-31 (owner: "it's supposed to be in the same line with the copy
+                    // button"): one line holding the glyphs and the clock, as his screenshot shows.
+                    androidx.compose.foundation.layout.Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        if (!row.cursorOn) CopyIconRow(row.text)
+                        MessageTime(row.atMs, fill = false)
+                    }
                 }
             }
             is ChatRowModel.Thinking ->

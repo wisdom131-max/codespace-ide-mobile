@@ -21,6 +21,9 @@ internal object ChatTimeLabel {
         val t = Instant.ofEpochMilli(atMs).atZone(zone)
         val hh = if (t.hour < 10) "0" + t.hour else t.hour.toString()
         val mm = if (t.minute < 10) "0" + t.minute else t.minute.toString()
-        return hh + ":" + mm
+        // 2026-12-31 (owner: "mine doesn't have the am and pm stuff"): 12 hour with AM/PM.
+        val suffix = if (t.hour < 12) " AM" else " PM"
+        val h12 = when { t.hour == 0 -> 12; t.hour > 12 -> t.hour - 12; else -> t.hour }
+        return h12.toString() + ":" + mm + suffix
     }
 }

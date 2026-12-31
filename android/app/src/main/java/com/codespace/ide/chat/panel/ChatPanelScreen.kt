@@ -545,11 +545,15 @@ private fun ChatBody(
             // follow flag is false" which read as a permanently visible arrow.
             if (rememberJumpButtonVisible(scroll)) {
                 androidx.compose.foundation.layout.Box(
+                    // 2026-12-31 (owner): centred over the transcript instead of pinned to the
+                    // right edge, which is where his app shows it.
                     Modifier
-                        .align(androidx.compose.ui.Alignment.BottomEnd)
-                        .padding(end = 12.dp, bottom = 10.dp),
+                        .align(androidx.compose.ui.Alignment.BottomCenter)
+                        .padding(bottom = 10.dp),
                 ) {
-                    JumpToLatestButton(c) { jumpScope.launch { follow.jumpToLatest(scroll) } }
+                    JumpToLatestButton(c, streaming = state.streaming) {
+                        jumpScope.launch { follow.jumpToLatest(scroll) }
+                    }
                 }
             }
         }

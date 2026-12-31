@@ -63,7 +63,13 @@ class FoldedRepliesAndTimeTest {
     fun theTimeReadsAsHourAndMinuteAndNeverInventsOne() {
         val zone = ZoneId.of("Africa/Lagos")
         val at = java.time.ZonedDateTime.of(2026, 12, 31, 9, 5, 0, 0, zone).toInstant().toEpochMilli()
-        assertEquals("09:05", ChatTimeLabel.format(at, zone))
+        // 2026-12-31 (owner): "mine doesn't have the am and pm stuff" - 12 hour with AM/PM, his
+        // screenshot's shape. Morning is AM, and midnight reads 12 not 0.
+        assertEquals("9:05 AM", ChatTimeLabel.format(at, zone))
+        val noon = java.time.ZonedDateTime.of(2026, 12, 31, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals("12:00 PM", ChatTimeLabel.format(noon, zone))
+        val midnight = java.time.ZonedDateTime.of(2026, 12, 31, 0, 7, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals("12:07 AM", ChatTimeLabel.format(midnight, zone))
         assertEquals("unknown time draws nothing", "", ChatTimeLabel.format(0L, zone))
         assertTrue("a negative time is unknown too", ChatTimeLabel.format(-1L, zone).isEmpty())
     }
