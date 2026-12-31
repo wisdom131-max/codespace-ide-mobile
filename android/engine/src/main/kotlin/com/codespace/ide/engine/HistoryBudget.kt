@@ -7,14 +7,20 @@ package com.codespace.ide.engine
  * from the archived engine, rebuilt without its history-budget code.
  * The newest messages always survive; oldest are dropped first.
  */
-enum class HistoryMode(val keepMessages: Int, val maxChars: Int) {
+enum class HistoryMode(val limitPercent: Int) {
     // 2026-12-24 (owner: "close all the gaps"): 12 messages / 24,000 chars was about three
     // exchanges, and it was the real cause of "it forgot what we were discussing". Codex keeps the
     // whole rollout and compacts by token budget instead of by message count; until our compaction
     // runner exists, the window has to be wide enough that a normal conversation never hits it.
-    COMPACT(12, 24_000),
-    BALANCED(40, 96_000),
-    FULL(80, 200_000);
+    // 2026-12-28 (owner: "What does the history mode stuff do if it is helpful leave it if it's not
+    // match codex's own"). As a MESSAGE COUNT it was not helpful: it cut a conversation at 12/40/80
+    // messages whatever the tokens weighed, which is the forgetting he reported. Codex has no such
+    // setting; it has ONE limit - tokens used against `auto_compact_token_limit` - and that limit is
+    // configurable. So the three modes now choose the LIMIT as a share of the model's real window,
+    // which keeps his control, keeps the setting honest, and removes the artificial cap.
+    COMPACT(60),
+    BALANCED(85),
+    FULL(100);
 
     companion object {
         fun parse(name: String?): HistoryMode =
@@ -37,9 +43,9 @@ enum class HistoryMode(val keepMessages: Int, val maxChars: Int) {
         fun describe(name: String?): String {
             val m = parse(name)
             return when (m) {
-                COMPACT -> "Compact - newest " + m.keepMessages + " messages (smallest prompt)"
-                BALANCED -> "Balanced - newest " + m.keepMessages + " messages"
-                FULL -> "Full - newest " + m.keepMessages + " messages (largest prompt)"
+                COMPACT -> "Compact - use " + m.limitPercent + "% of the context window"
+                BALANCED -> "Balanced - use " + m.limitPercent + "% of the context window"
+                FULL -> "Full - use " + m.limitPercent + "% of the context window (largest prompt)"
             }
         }
     }
@@ -148,21 +154,12 @@ object HistoryBudget {
         return text.substring(0, keep).trimEnd() + TRIM_MARKER
     }
 
-    fun select(history: List<ChatMessage>, mode: HistoryMode): List<ChatMessage> {
-        val recent = if (history.size <= mode.keepMessages) history
-                     else history.takeLast(mode.keepMessages)
-        var total = recent.sumOf { it.text.length }
-        if (total <= mode.maxChars) return recent
-        // Over cap: keep from the newest backward, oldest dropped first.
-        val kept = ArrayList<ChatMessage>()
-        var chars = 0
-        for (i in recent.indices.reversed()) {
-            val m = recent[i]
-            if (chars + m.text.length > mode.maxChars && kept.isNotEmpty()) break
-            kept.add(m)
-            chars += m.text.length
-        }
-        kept.reverse()
-        return kept
-    }
+    /**
+     * 2026-12-28 (owner: "What does the history mode stuff do if it is helpful leave it if it's not
+     * match codex's own"). It is not helpful as a count, and it is gone: no message cut, no separate
+     * char cap per mode. The whole thread travels and the TOKEN limit decides what leaves
+     * (TokenBudget, Codex's single number). `fit` below still owns the hard request budget, which is a
+     * different and real bound - what a provider will actually accept.
+     */
+    fun select(history: List<ChatMessage>, mode: HistoryMode): List<ChatMessage> = history
 }
