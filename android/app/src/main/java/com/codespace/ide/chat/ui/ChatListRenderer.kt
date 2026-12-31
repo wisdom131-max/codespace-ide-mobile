@@ -126,8 +126,9 @@ object NativeChatListRenderer : ChatListRenderer {
                     text = row.text,
                     onEdit = state.onEditMessage?.let { edit -> { edit(index) } },
                 )
-                // 2026-12-31: the time the message was sent, under the message.
-                MessageTime(row.atMs)
+                // 2026-12-31: the time the message was sent, under the message, on the message's
+                // own side.
+                MessageTime(row.atMs, alignEnd = true)
             }
             // BATCH 7: assistant replies are Markdown. The streaming cursor still rides the
             // same row, so a growing reply keeps one identity and never re-lays out twice.

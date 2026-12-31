@@ -378,6 +378,9 @@ fun DayDividerRow(label: String, modifier: Modifier = Modifier) {
         color = c.textSecondary,
         fontSize = ChatTokens.FONT_MICRO.sp,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        // Quiet and never a table: a rule above or below would turn the day line into a divider
+        // widget. The space around it is what separates the days.
+        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
         modifier = modifier.fillMaxWidth().padding(vertical = ChatTokens.PAD_VERTICAL.dp),
     )
 }
@@ -387,7 +390,7 @@ fun DayDividerRow(label: String, modifier: Modifier = Modifier) {
  * restored record written before times existed shows no clock rather than a false one.
  */
 @Composable
-fun MessageTime(atMs: Long, modifier: Modifier = Modifier) {
+fun MessageTime(atMs: Long, alignEnd: Boolean = false, modifier: Modifier = Modifier) {
     val label = com.codespace.ide.chat.panel.ChatTimeLabel.format(atMs)
     if (label.isEmpty()) return
     val c = ChatTokens.LocalChatColors.current
@@ -395,6 +398,14 @@ fun MessageTime(atMs: Long, modifier: Modifier = Modifier) {
         label,
         color = c.textSecondary,
         fontSize = ChatTokens.FONT_MICRO.sp,
+        // 2026-12-31 unslop pass: the time belongs to the message it sits under, so it aligns with
+        // that message's own side. Filling the width put the clock at the far left under a
+        // right-aligned message, which reads as a stray label rather than part of the message.
+        textAlign = if (alignEnd) androidx.compose.ui.text.style.TextAlign.End
+        else androidx.compose.ui.text.style.TextAlign.Start,
+        // Tabular figures: 09:05 and 11:11 then occupy the same width, so the clock does not shift
+        // as the minutes change.
+        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
         modifier = modifier.fillMaxWidth(),
     )
 }
