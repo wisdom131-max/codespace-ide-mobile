@@ -116,6 +116,19 @@ object RequestAnchor {
         actions.clear()
     }
 
+    /**
+     * 2026-12-28: pin the GOAL's objective as the ask, without treating the newest message as a new
+     * task. Codex's shape: the objective lives in the thread's goal, and a follow-up question cannot
+     * replace it. Only an objective that is actually different is recorded, so a turn cannot churn it.
+     */
+    @Synchronized
+    fun pinObjective(objective: String) {
+        val clean = objective.trim().take(MAX)
+        if (clean.isBlank() || clean == ask) return
+        ask = clean
+        actions.clear()
+    }
+
     fun current(): String = ask
 
     /** The thing a call acts on, so two calls can be compared without comparing whole argument blobs. */
