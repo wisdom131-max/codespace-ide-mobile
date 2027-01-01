@@ -214,7 +214,9 @@ object ThinkingTreeStore {
     fun loadFrom(root: File, projectId: String, conversationId: String): List<Step> {
         val raw = loadRaw(root, projectId, conversationId)
         if (raw.isEmpty()) return raw
-        return order(raw, conversationId)
+        // 2027-01-01: a legacy step with no turn id joins the turn its checkpoint shows it belongs to,
+        // so the tree can be placed by identity instead of by counting.
+        return LegacyIds.forSteps(order(raw, conversationId))
     }
 
     /**

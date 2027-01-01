@@ -342,7 +342,10 @@ internal object ChatTranscript {
                 else -> Unit
             }
         }
-        return rows
+        // 2027-01-01 (owner: "I think I want all to have ids because I still see fall backs").
+        // A record written before rows carried ids is GIVEN them here, once, so placement never has
+        // to count turns. Deterministic, prefixed, and rows that already have an id are untouched.
+        return LegacyIds.forRows(rows)
     }
 
     // ---------------------------------------------------------------- format
