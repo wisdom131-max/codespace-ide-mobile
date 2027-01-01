@@ -340,13 +340,18 @@ private fun ChatBody(
     // Project 1.10: research progress. The search thread publishes what it is doing; this reads it
     // on a ticker so a multi-ask round is visible while it runs, and clears when it ends.
     var researchLine by remember { mutableStateOf("") }
+    // 2027-01-01: and what a silent-stop continuation is doing, through the same render-time line,
+    // so a working re-ask can never look like a hang again.
+    var workLine by remember { mutableStateOf("") }
     LaunchedEffect(state.streaming) {
         while (state.streaming) {
             researchLine = com.codespace.ide.agent.research.ResearchProgress.snapshot()
                 ?.line(System.currentTimeMillis()) ?: ""
+            workLine = com.codespace.ide.chat.panel.SilentContinuation.snapshot()
             delay(500)
         }
         researchLine = ""
+        workLine = ""
     }
     // PROJECT SEVEN 7.1D: the list is a scrolling Column with no follow logic, so a new message or a
     // growing reply could arrive entirely off-screen. Following unconditionally is worse: it yanks the
@@ -510,7 +515,9 @@ private fun ChatBody(
 
                 // 2026-12-31: the day dividers are derived here, from the messages' own times, so
                 // they exist only while drawing and can never be stored or restored.
-                rows = ChatDayDivider.withDividers(withResearchLine(rows, researchLine))
+                rows = ChatDayDivider.withDividers(
+                    withResearchLine(withRetryLine(rows, workLine), researchLine),
+                )
                 // Batch 3: follow the newest content while the user is at the bottom, and
                 // never fight them once they scroll up. Emits nothing.
                 TranscriptAutoScroll(scroll, transcriptGrowthKey(rows), follow)

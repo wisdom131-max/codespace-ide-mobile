@@ -2672,6 +2672,9 @@ class ChatSession internal constructor(
      */
     private var silentStopsWithoutProgress = 0
 
+    /** The last reply a silent stop produced, so an identical repeat counts as no progress. */
+    private var lastSilentReply: String = ""
+
     /** When the open turn started, so the goal's time_used_seconds is real and not invented. */
     @Volatile private var goalTurnStartedAt: Long = 0L
 
@@ -3759,6 +3762,8 @@ class ChatSession internal constructor(
     }
 
     private fun performEndStream(gen: Int, closesTurn: Boolean, error: String?) {
+        // The continuation line lives only while the continuation does.
+        SilentContinuation.ended()
         // G33: the turn closes here or it does not close at all. A request finishing inside a turn
         // arrives with closesTurn = false, so a tool round can no longer end the turn's sign.
         //
@@ -4399,14 +4404,23 @@ class ChatSession internal constructor(
                         // the turn is making progress, and ends only after a run of silences with
                         // nothing produced in between. Codex simply keeps going here; this is the
                         // same outcome without an unbounded loop.
+                        // 2027-01-01 (owner: "the stuck still happens"). A repeat is not progress.
+                        // If the continuation answers with materially the same words, asking again
+                        // buys nothing, so the turn ends now with the open-steps line below instead
+                        // of spending the rest of the run invisibly.
+                        val repeated = decision.silentStop &&
+                            SilentContinuation.isRepeat(lastSilentReply, decision.visibleText)
+                        if (decision.silentStop) lastSilentReply = decision.visibleText
                         val allowed = if (decision.silentStop) {
-                            silentStopsWithoutProgress < SILENT_STOP_RUN
+                            silentStopsWithoutProgress < SILENT_STOP_RUN && !repeated
                         } else {
                             incompleteDeclarations < 1
                         }
                         if (allowed) {
-                            if (decision.silentStop) silentStopsWithoutProgress++
-                            else incompleteDeclarations++
+                            if (decision.silentStop) {
+                                silentStopsWithoutProgress++
+                                SilentContinuation.began(silentStopsWithoutProgress, SILENT_STOP_RUN)
+                            } else incompleteDeclarations++
                             // I4: the nudge carries the model's own open steps, so the second
                             // attempt knows exactly what "done" was missing.
                             val open = com.codespace.ide.agent.PlanContext.openSteps(appContext, conversationId)
