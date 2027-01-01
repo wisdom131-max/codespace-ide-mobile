@@ -4712,6 +4712,32 @@ class ChatSession internal constructor(
      * continue. Nothing here invents success: a refusal is reported as skipped, a throw as
      * FAILED, and what is displayed is the real output.
      */
+    /**
+     * 2027-01-01 (owner: "being stuck affects all the tools so I don't think it's the problem").
+     *
+     * The tool window CLOSES here. Before this it never closed: runningTool was written once and
+     * cleared nowhere, because its only write site cannot produce an empty value (runTools only runs
+     * with a non-empty batch). StallPolicy.mayCount is `runningTool.isEmpty() && !retryWaiting`, so
+     * after the first tool call of a session mayCount returned false for good and checkStall()
+     * returned on its first line: the stall clock was dead in every mode, because runTools is shared.
+     * The safety net was disarmed by the very failure it exists to catch.
+     *
+     * Codex has no such flag to forget: has_active_turn() reads an owned slot
+     * (core/src/codex_thread.rs:1040). This is that ownership in Kotlin - the window is open only
+     * while the batch that opened it is alive, and every exit path closes it. Idempotent, so the
+     * normal path and the finally can both call it.
+     */
+    private fun closeToolWindow() {
+        if (ui.value.runningTool.isEmpty()) return
+        ui.value = ui.value.copy(runningTool = "")
+        runCatching {
+            com.codespace.ide.agent.CopilotDiag.record(
+                com.codespace.ide.agent.CopilotDiag.Kind.RETRIEVAL,
+                selection.value.providerId, false, "working: idle",
+            )
+        }
+    }
+
     private fun runTools(
         calls: List<ParsedToolCall>,
         cfg: EngineConfig,
@@ -5015,9 +5041,6 @@ class ChatSession internal constructor(
                 for (i in queued) noteAndRecord(i, outs.getValue(i))
             }
 
-            // G36: set when one tool has been refused so many times in this turn that continuing
-            // cannot help. The loop then stops and the turn is closed with a reason.
-            var gaveUpOnTool = false
             for (idx in planOrder) {
                 val call = calls[idx]
                 val summary = AgentToolWire.summary(call)
@@ -5201,14 +5224,9 @@ class ChatSession internal constructor(
                 flushReads()
                 noteAndRecord(idx, executeOnce(idx))
             }
-            if (gaveUpOnTool) {
-                // G36 (2026-12-21, owner: "It always gets stuck here and never past"). A turn that
-                // cannot make progress is not a turn that needs more attempts. It is closed here,
-                // through the one finaliser, so the sign goes out and the terminal turn event is
-                // published - instead of a Stop button and a blinking cursor for ever.
-                endStream(gen)
-                return@launch
-            }
+            // 2027-01-01: the batch is over. Closing here (not only at turn close) is what lets the
+            // stall clock count during the wait for the continuation's request.
+            closeToolWindow()
             flushReads()
             // Internal continuation: no user bubble, same key and model, no re-sent files.
             streamBuf.setLength(0)
@@ -5280,6 +5298,9 @@ class ChatSession internal constructor(
                 )
                 endStream(gen)
             } finally {
+                // 2027-01-01: a batch that threw or was cancelled must not leave the window open,
+                // because an open window switches the stall clock off for the rest of the session.
+                closeToolWindow()
                 // 2026-12-25 (owner: "the streaming button still doesn't stop when the work stops").
                 // This coroutine is the TURN's work, and it had no finally. The turn was closed only
                 // on a terminal decision, so a wrap-up that was refused, an empty-retry budget that
