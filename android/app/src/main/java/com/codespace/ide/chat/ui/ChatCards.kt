@@ -177,15 +177,11 @@ fun UserBubble(
         // Same glyph as a finished reply, so copying either side of the conversation is one
         // learned gesture rather than two. It copies the real text, never the mask.
         // 2026-12-21 (owner): this is the OWNER'S OWN message, so it gets Copy and no rating.
-        androidx.compose.foundation.layout.Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        ) {
-            CopyIconRow(text, rate = false)
-            // 2026-12-31 (owner: "it's supposed to be in the same line with the copy button").
-            MessageTime(atMs, alignEnd = true, fill = false)
-        }
+        CopyIconRow(
+            text,
+            rate = false,
+            timeLabel = com.codespace.ide.chat.panel.ChatTimeLabel.format(atMs),
+        )
     }
 }
 

@@ -56,6 +56,13 @@ fun CopyIconRow(
      * the caller that draws an owner's own message passes false and no thumb is drawn at all.
      */
     rate: Boolean = true,
+    /**
+     * 2027-01-01 (owner: "not even shown in the same line as the copy glyph I asked for").
+     * The clock is drawn INSIDE this row. It cannot be a sibling in a caller's Row: this Row fills
+     * the width, so a sibling was squeezed to zero width and vanished, and the extra row added the
+     * gap he saw between a message and its reply.
+     */
+    timeLabel: String = "",
 ) {
     val c = ChatTokens.LocalChatColors.current
     val clipboard = LocalClipboardManager.current
@@ -70,6 +77,15 @@ fun CopyIconRow(
             .padding(top = 2.dp),
         horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
     ) {
+        if (timeLabel.isNotEmpty()) {
+            androidx.compose.material3.Text(
+                timeLabel,
+                color = c.textSecondary,
+                fontSize = ChatTokens.FONT_MICRO.sp,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
         Box(
             // OWNER DECISION 2026-11-16: the 48dp expansion this branch added in checkpoint 5 was
             // REVERTED at the owner's explicit request. The Copy target stays the glyph's own

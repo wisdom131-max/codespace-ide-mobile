@@ -156,12 +156,10 @@ object NativeChatListRenderer : ChatListRenderer {
                     // move on every chunk and copy a half-finished answer.
                     // 2026-12-31 (owner: "it's supposed to be in the same line with the copy
                     // button"): one line holding the glyphs and the clock, as his screenshot shows.
-                    androidx.compose.foundation.layout.Row(
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    ) {
-                        if (!row.cursorOn) CopyIconRow(row.text)
-                        MessageTime(row.atMs, fill = false)
-                    }
+                    if (!row.cursorOn) CopyIconRow(
+                        row.text,
+                        timeLabel = com.codespace.ide.chat.panel.ChatTimeLabel.format(row.atMs),
+                    )
                 }
             }
             is ChatRowModel.Thinking ->
