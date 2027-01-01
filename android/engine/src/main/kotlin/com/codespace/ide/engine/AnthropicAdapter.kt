@@ -170,11 +170,17 @@ class AnthropicAdapter : ProviderAdapter {
      */
     internal fun maxTokensFor(config: EngineConfig, thinkingJson: String?): Int {
         val asked = config.maxResponseTokens
+        // 2027-01-01: Anthropic REQUIRES max_tokens, so "no ceiling" cannot be said by omitting it.
+        // 8192 is the largest value every current Claude model accepts, so an unset ceiling asks for
+        // the most that is safe instead of the app's old 4096.
+        if (asked <= 0) return ANTHROPIC_UNSET_MAX
         if (thinkingJson == null) return asked
         val budget = Regex("\"budget_tokens\":([0-9]+)").find(thinkingJson)
             ?.groupValues?.get(1)?.toIntOrNull() ?: return asked
         return if (asked <= budget) budget + 1024 else asked
     }
+
+    private val ANTHROPIC_UNSET_MAX = 8192
 
     internal fun thinkingJson(config: EngineConfig): String? {
         if (config.reasoningBudget <= 0) return null

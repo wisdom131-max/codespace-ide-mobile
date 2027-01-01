@@ -81,10 +81,13 @@ class TruncationTest {
     fun theDefaultOutputCeilingIsStated() {
         // What we actually send today, per provider, so a short answer has a number to blame.
         val defaults = EngineConfig(modelId = "m")
-        assertEquals("one flat default", 4096, defaults.maxResponseTokens)
+        // 2027-01-01 (owner: "can't it go past the limit"): the flat 4096 that cut his answers is gone.
+        // The default is the largest ceiling every provider accepts, and a reply that still stops there
+        // is continued automatically rather than left short.
+        assertEquals("one flat default", 8192, defaults.maxResponseTokens)
         val anthropic = AnthropicAdapter().payload(emptyList(), "hi",
             defaults.copy(providerId = "anthropic", baseUrl = "https://api.anthropic.com", apiKey = "k"))
         println("[cut] anthropic payload max_tokens: " + anthropic.take(120))
-        assertTrue(anthropic.contains("\"max_tokens\":4096"))
+        assertTrue(anthropic.contains("\"max_tokens\":8192"))
     }
 }

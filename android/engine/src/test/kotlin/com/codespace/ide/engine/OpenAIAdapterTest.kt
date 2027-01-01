@@ -52,7 +52,7 @@ class OpenAIAdapterTest {
             ChatMessage("2", ChatRole.ASSISTANT, "hello"),
             ChatMessage("3", ChatRole.USER, "again"),
         )
-        val expected = "{\"model\":\"m1\",\"stream\":true,\"max_tokens\":4096," +
+        val expected = "{\"model\":\"m1\",\"stream\":true,\"max_tokens\":8192," +
             "\"messages\":[{\"role\":\"user\",\"content\":\"hi there\"}," +
             "{\"role\":\"assistant\",\"content\":\"hello\"}," +
             "{\"role\":\"user\",\"content\":\"again\"}]}"

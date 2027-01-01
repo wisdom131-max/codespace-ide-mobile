@@ -42,7 +42,7 @@ class AnthropicAdapterTest {
             ChatMessage("2", ChatRole.ASSISTANT, "hello"),
             ChatMessage("3", ChatRole.USER, "again"),
         )
-        val expected = "{\"model\":\"claude-opus-5-5\",\"max_tokens\":4096," +
+        val expected = "{\"model\":\"claude-opus-5-5\",\"max_tokens\":8192," +
             "\"stream\":true,\"messages\":[" +
             "{\"role\":\"user\",\"content\":\"hi\"}," +
             "{\"role\":\"assistant\",\"content\":\"hello\"}," +

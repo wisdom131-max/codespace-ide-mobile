@@ -464,7 +464,7 @@ class ChatEngineImpl(
                 // 2026-12-07 (gap 5): attachments are sent, so they are counted. An image is an
                 // estimate; a text attachment is measured.
                 attachmentChars = ContextMeter.attachmentCharsOf(attachments),
-                reservedChars = config.maxResponseTokens * 4,
+                reservedChars = (if (config.maxResponseTokens > 0) config.maxResponseTokens else 4096) * 4,
             ),
             windowTokens = config.maxPayloadChars / 4,
         )

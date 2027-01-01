@@ -42,7 +42,14 @@ data class ChatAttachment(
 /** Per-send configuration: model id, request caps, budget knobs. */
 data class EngineConfig(
     val modelId: String,
-    val maxResponseTokens: Int = 4096,
+    /**
+     * 2027-01-01 (owner: "can't it go past the limit to give the full results, just check how others
+     * solves this and codex too"). Codex never sends an output ceiling on its Responses path, so the
+     * model answers up to its own maximum. The default is therefore the largest ceiling every provider
+     * accepts (8192, was 4096, which is what cut his long answers), and 0 means "ask for nothing", in
+     * which case the wire omits the field entirely. A value the owner sets is honoured exactly.
+     */
+    val maxResponseTokens: Int = 8192,
     /** Outgoing payload char cap (BudgetGuard). */
     val maxPayloadChars: Int = 48_000,
     /**

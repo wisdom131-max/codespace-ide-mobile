@@ -75,7 +75,7 @@ class OpenAIAdapter : ProviderAdapter {
         }
         val effort = reasoningEffort(config)
         return "{\"model\":\"" + escapeJson(config.modelId) + "\",\"stream\":true," +
-            "\"" + config.maxTokensField + "\":" + config.maxResponseTokens + "," + messagesJson(config, msgs) +
+            maxTokensJson(config) + messagesJson(config, msgs) +
             reasoningJson(config) + cacheKeyJson(config) + "}"
     }
 
@@ -149,8 +149,7 @@ class OpenAIAdapter : ProviderAdapter {
                 .append(escapeJson(combined + note)).append("\"}")
             val effortFlat = reasoningEffort(config)
             return "{\"model\":\"" + escapeJson(config.modelId) + "\",\"stream\":true," +
-                "\"" + config.maxTokensField + "\":" + config.maxResponseTokens +
-                "," + messagesJson(config, msgs) + reasoningJson(config) + "}"
+                maxTokensJson(config) + messagesJson(config, msgs) + reasoningJson(config) + "}"
         }
         if (combined.isNotEmpty()) parts.append("{\"type\":\"text\",\"text\":\"")
             .append(escapeJson(combined)).append("\"}")
@@ -167,9 +166,16 @@ class OpenAIAdapter : ProviderAdapter {
         msgs.append("{\"role\":\"user\",\"content\":[").append(parts).append("]}")
         val effort = reasoningEffort(config)
         return "{\"model\":\"" + escapeJson(config.modelId) + "\",\"stream\":true," +
-            "\"" + config.maxTokensField + "\":" + config.maxResponseTokens + "," + messagesJson(config, msgs) +
+            maxTokensJson(config) + messagesJson(config, msgs) +
             reasoningJson(config) + "}"
     }
+
+    /**
+     * 2027-01-01: the ceiling travels only when the owner set one. 0 means the provider's own maximum,
+     * which is Codex's shape (it sends no max_output_tokens at all).
+     */
+    private fun maxTokensJson(config: EngineConfig): String =
+        if (config.maxResponseTokens > 0) "\"" + config.maxTokensField + "\":" + config.maxResponseTokens + "," else ""
 
     internal fun attachmentSupported(mimeType: String): Boolean = mimeType.startsWith("image/")
 

@@ -1815,6 +1815,7 @@ class ChatSession internal constructor(
             incompleteDeclarations = 0
             silentStopsWithoutProgress = 0
             autoRetryAttempt = 0
+            autoContinuations = 0
             autoRetryDelayMs = com.codespace.ide.engine.ErrorShape.CONNECTION_INITIAL_MS
             wrapUpSpent = false
             lastToolFailed = false
@@ -2676,6 +2677,13 @@ class ChatSession internal constructor(
      * (verified in responses_retry.rs); the app had no automatic retry at all.
      */
     private var autoRetryAttempt = 0
+
+    /**
+     * 2027-01-01 (owner: "can't it go past the limit to give the full results"). Carrying on after a
+     * cut reply is bounded per turn, so a provider that always stops early cannot loop for ever.
+     */
+    private var autoContinuations = 0
+    private val maxAutoContinuations = 3
     private var autoRetryDelayMs = com.codespace.ide.engine.ErrorShape.CONNECTION_INITIAL_MS
 
     private var wrapUpSpent = false
@@ -3973,6 +3981,19 @@ class ChatSession internal constructor(
                             ChatRowModel.NoticeKind.OUTCOME,
                         ),
                     )
+                    // 2027-01-01: asking for the provider's own maximum is only half of "go past the
+                    // limit"; the other half is carrying on when a model still stops early. Codex has
+                    // no equivalent (an incomplete response is terminal there, responses_retry.rs:70),
+                    // so this is his app's own shape, and it is bounded per turn. The turn must be
+                    // closed before a continuation can be issued: mayStart refuses while anything is
+                    // streaming, so this waits for the close instead of racing it.
+                    if (autoContinuations < maxAutoContinuations) {
+                        autoContinuations++
+                        scope.launch {
+                            kotlinx.coroutines.delay(60)
+                            continueTurn()
+                        }
+                    }
                 }
                 if (!ev.finish.complete) interruptedReplyPending = true
                 val st = ui.value

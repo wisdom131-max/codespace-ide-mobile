@@ -104,11 +104,14 @@ class GeminiAdapter : ProviderAdapter {
      * before any per-model rule is coded.
      */
     internal fun generationConfigJson(config: EngineConfig): String {
-        val head = "{\"maxOutputTokens\":" + config.maxResponseTokens
+        // 2027-01-01: an unset ceiling is omitted so the model uses its own maximum.
+        val asked = config.maxResponseTokens > 0
+        val head = if (asked) "{\"maxOutputTokens\":" + config.maxResponseTokens else "{"
         // 0 is the app's "thinking off". A NEGATIVE value means "unknown", which the existing
         // contract maps to the bounded default 1024, so it still travels.
         if (config.reasoningBudget == 0) return head + "}"
-        return head + ",\"thinkingConfig\":{\"thinkingBudget\":" + thinkingBudget(config) + "}}"
+        val sep = if (asked) "," else ""
+        return head + sep + "\"thinkingConfig\":{\"thinkingBudget\":" + thinkingBudget(config) + "}}"
     }
 
     internal fun thinkingBudget(config: EngineConfig): Int =

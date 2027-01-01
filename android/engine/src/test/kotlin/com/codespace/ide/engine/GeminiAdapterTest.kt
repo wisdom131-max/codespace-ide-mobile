@@ -49,7 +49,7 @@ class GeminiAdapterTest {
         val expected = "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"hi\"}]}," +
             "{\"role\":\"model\",\"parts\":[{\"text\":\"hello\"}]}," +
             "{\"role\":\"user\",\"parts\":[{\"text\":\"again\"}]}]," +
-            "\"generationConfig\":{\"maxOutputTokens\":4096,\"thinkingConfig\":{\"thinkingBudget\":1024}}}"
+            "\"generationConfig\":{\"maxOutputTokens\":8192,\"thinkingConfig\":{\"thinkingBudget\":1024}}}"
         assertEquals(expected, a.payload(window, "again", EngineConfig("m")))
     }
 
