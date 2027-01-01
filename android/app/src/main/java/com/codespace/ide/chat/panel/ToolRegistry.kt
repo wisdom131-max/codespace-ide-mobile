@@ -560,6 +560,23 @@ internal object ToolRegistry {
                 "\"required\":[\"subagent_id\"]}",
             modes = WRITE_MODES,
         ),
+        /**
+         * 2027-01-01 (owner: "I want the copilot to be able to diagnose himself too so we can get to
+         * these bugs easier"). Verified in Codex: it shows its model only structured tool results and
+         * turn errors and has NO door onto its own logs, so this is his app's own shape rather than a
+         * port. It reads the bounded, already-redacted CopilotDiag ring: what the turn did, what
+         * stalled, what was retried, what was continued and why. Read only; it cannot change anything.
+         */
+        ToolSpec(
+            name = "read_diagnostics",
+            displayName = "Reading my own diagnostics",
+            description = "The recent record of what this app actually did while working: turns " +
+                "started and completed or aborted with the reason, tool starts and ends, retries, " +
+                "stalls, continuations and provider errors. Use it to answer why a turn stopped " +
+                "instead of guessing, and to report a fault with evidence.",
+            schema = OBJ + ",\"properties\":{\"limit\":{\"type\":\"integer\"}}}",
+            modes = READ_ALL,
+        ),
         ToolSpec(
             name = "get_context_remaining",
             displayName = "Checking the context window",

@@ -29,6 +29,8 @@ class ToolRegistryTest {
         "recall_context",
         "search_conversation",
         "tool_health",
+        // 2027-01-01 (owner): reading its own diagnostics changes nothing, so every mode may ask.
+        "read_diagnostics",
         // G40: asking how much context is left changes nothing, so every mode may ask.
         "get_context_remaining",
         "mcp_read_resource",
@@ -114,10 +116,10 @@ class ToolRegistryTest {
         // 2026-12-21 (owner): generate_image, list_available_plugins_to_install and
         // request_plugin_install, so 161.
         // 2026-12-23: 164 - install_skills_from joined the registry (Codex's SKILL.md walk).
-        assertEquals("every registered tool is listed exactly once", 181, ToolRegistry.names().size)
+        assertEquals("every registered tool is listed exactly once", 182, ToolRegistry.names().size)
         // 139 on 2026-12-05: memory_history joined the registry. Re-derived here rather than
         // bumped blind: every name in the list is unique and every one is executable.
-        assertEquals("no duplicate ids", 181, ToolRegistry.names().toSet().size)
+        assertEquals("no duplicate ids", 182, ToolRegistry.names().toSet().size)
     }
 
     @Test
@@ -258,6 +260,8 @@ class ToolRegistryTest {
             "git_status" to (emptyList<String>() to listOf("repo_dir")),
             "git_diff" to (emptyList<String>() to listOf("staged", "repo_dir")),
             "detect_secrets" to (emptyList<String>() to listOf("text", "path")),
+            // 2027-01-01: read only; the limit is optional and nothing is required.
+            "read_diagnostics" to (emptyList<String>() to listOf("limit")),
             "checksum" to (listOf("path") to listOf("algorithm")),
             "diff_files" to (listOf("path_a", "path_b") to listOf("context")),
             "move_path" to (listOf("from", "to") to listOf("overwrite")),
@@ -626,5 +630,18 @@ class ToolRegistryTest {
         for (hidden in listOf("get_vscode_api", "runSubagent", "install_extension")) {
             assertFalse("hidden tool leaked into the prompt: " + hidden, agent.contains(hidden))
         }
+    }
+
+    /**
+     * 2027-01-01 (owner: "I want the copilot to be able to diagnose himself too so we can get to these
+     * bugs easier"). Read only, offered in every mode, and nothing is required to call it.
+     */
+    @Test
+    fun theCopilotCanReadItsOwnDiagnostics() {
+        for (mode in listOf(ChatMode.ASK, ChatMode.EDIT, ChatMode.AGENT)) {
+            assertTrue("offered in " + mode.label, ToolRegistry.allows(mode, "read_diagnostics"))
+        }
+        val spec = ToolRegistry.ALL.first { it.name == "read_diagnostics" }
+        assertFalse("read only: nothing is required", spec.schema.contains("\"required\""))
     }
 }

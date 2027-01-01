@@ -249,7 +249,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         "search_workspace_symbols", "read_project_structure",
         "apply_patch", "manage_todo_list", "create_new_jupyter_notebook",
         "copilot_getNotebookSummary", "read_notebook_cell_output", "edit_notebook_file",
-        "run_notebook_cell", "get_terminal_output", "get_context_remaining",
+        "run_notebook_cell", "get_terminal_output", "get_context_remaining", "read_diagnostics",
         "sleep", "wait_for_environment", "wait_agent", "review_changes", "goal", "update_goal", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "read_instruments", "follow_up", "worktree", "fork_thread", "browser", "mcp_approvals", "list_mcp_resources", "terminal_last_command", "run_vncode_command",
         "runTests", "test_search", "test_failure", "create_and_run_task", "run_task",
         "get_task_output", "get_project_setup_info",
@@ -1111,6 +1111,7 @@ You can use multiple tools in sequence. When done, give a final summary.
                 "run_notebook_cell" -> runNotebookCell(args.getString("path"), args.optInt("index", 0), context)
                 "get_terminal_output" -> terminalOutput(args.optInt("runs", 1))
                 "get_context_remaining" -> contextRemaining()
+                "read_diagnostics" -> readDiagnostics(args.optInt("limit", 40))
                 "terminal_last_command" -> terminalLastCommand()
                 // --- tests and tasks: backed by the real test and task subsystems ---
                 "runTests" -> runTestsTool(args.optString("query"), args.optInt("limit", 10), context)
@@ -4288,6 +4289,29 @@ You can use multiple tools in sequence. When done, give a final summary.
             if (!out.isNullOrEmpty()) sb.append(out.take(2000)).append('\n')
         }
         return sb.toString().trim()
+    }
+
+    /**
+     * 2027-01-01 (owner: "I want the copilot to be able to diagnose himself too so we can get to these
+     * bugs easier"). The turn above is the argument for it: asked why it stopped, the copilot invented
+     * "the workflow simply paused" because it had no record to read. This gives it the record.
+     *
+     * Read only, bounded, and already redacted by CopilotDiag itself. Newest last, so a reader can
+     * follow the order things happened in.
+     */
+    private fun readDiagnostics(limit: Int): String {
+        val n = limit.coerceIn(1, 100)
+        val events = com.codespace.ide.agent.CopilotDiag.recent(n)
+        if (events.isEmpty()) return "No diagnostics recorded yet in this session."
+        val sb = StringBuilder("Diagnostics, newest last (").append(events.size).append(" events):\n")
+        for (e in events) {
+            sb.append("- ").append(e.kind.name)
+            if (e.name.isNotBlank()) sb.append(' ').append(e.name)
+            sb.append(if (e.ok) " ok" else " FAILED")
+            if (e.detail.isNotBlank()) sb.append(": ").append(e.detail.take(300))
+            sb.append('\n')
+        }
+        return sb.toString().trimEnd()
     }
 
     /**
