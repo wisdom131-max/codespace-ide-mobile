@@ -149,13 +149,25 @@ fun UserBubble(
                 fontFamily = FontFamily.SansSerif,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(c.accent.copy(alpha = 0.12f), SenderShape)
+                    // 2027-01-01 (owner: "I got the app looking stupid", and the unslop pass he asked for). A
+                    // 12 percent accent wash made his own message a tinted band and pushed the text onto a
+                    // colour that is not in the palette's surface hierarchy. It is now a raised surface with
+                    // a hairline edge, which is what a message is in both themes (dark #2A2D2E on #1E1E1E,
+                    // light #ECECEC on #FFFFFF), and the accent goes back to meaning interactive state.
+                    .background(c.surfaceAlt, SenderShape)
+                    .border(1.dp, c.border.copy(alpha = 0.6f), SenderShape)
                     .padding(horizontal = ChatTokens.PAD_HORIZONTAL.dp, vertical = ChatTokens.PAD_VERTICAL.dp),
             )
         } else {
             Column(
                 Modifier.fillMaxWidth()
-                    .background(c.accent.copy(alpha = 0.12f), SenderShape)
+                    // 2027-01-01 (owner: "I got the app looking stupid", and the unslop pass he asked for). A
+                    // 12 percent accent wash made his own message a tinted band and pushed the text onto a
+                    // colour that is not in the palette's surface hierarchy. It is now a raised surface with
+                    // a hairline edge, which is what a message is in both themes (dark #2A2D2E on #1E1E1E,
+                    // light #ECECEC on #FFFFFF), and the accent goes back to meaning interactive state.
+                    .background(c.surfaceAlt, SenderShape)
+                    .border(1.dp, c.border.copy(alpha = 0.6f), SenderShape)
                     .padding(horizontal = ChatTokens.PAD_HORIZONTAL.dp, vertical = ChatTokens.PAD_VERTICAL.dp),
             ) {
                 Text(
