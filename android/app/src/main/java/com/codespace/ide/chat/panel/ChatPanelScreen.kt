@@ -343,16 +343,39 @@ private fun ChatBody(
     // 2027-01-01: and what a silent-stop continuation is doing, through the same render-time line,
     // so a working re-ask can never look like a hang again.
     var workLine by remember { mutableStateOf("") }
+    // 2027-01-01: a tick so the waiting line recomputes while a turn is open.
+    var waitTick by remember { mutableStateOf(0L) }
     LaunchedEffect(state.streaming) {
         while (state.streaming) {
             researchLine = com.codespace.ide.agent.research.ResearchProgress.snapshot()
                 ?.line(System.currentTimeMillis()) ?: ""
             workLine = com.codespace.ide.chat.panel.SilentContinuation.snapshot()
+            waitTick = System.currentTimeMillis()
             delay(500)
         }
         researchLine = ""
         workLine = ""
     }
+    // 2027-01-01 (a dead wire, closed): WorkingState.waitingLine had NO caller anywhere in the app,
+    // so a slow provider's first word and a queued message were never explained on screen. It is
+    // drawn here in the same status area as the retry counter, and only after three seconds, so a
+    // normal fast turn is not narrated at. Claude keeps waitingLines for exactly this.
+    var awaitingSince by remember { mutableStateOf(0L) }
+    LaunchedEffect(state.awaitingFirstWord) {
+        awaitingSince = if (state.awaitingFirstWord) System.currentTimeMillis() else 0L
+    }
+    val waitedMs = if (awaitingSince > 0L) waitTick - awaitingSince else 0L
+    val waitLine: String =
+        if (com.codespace.ide.chat.panel.WorkingState.waitingLineVisible(
+                state.queuedCount, state.awaitingFirstWord, waitedMs,
+            )
+        ) {
+            com.codespace.ide.chat.panel.WorkingState.waitingLine(
+                state.queuedCount, state.awaitingFirstWord, modelLabelNow,
+            ) ?: ""
+        } else {
+            ""
+        }
     // PROJECT SEVEN 7.1D: the list is a scrolling Column with no follow logic, so a new message or a
     // growing reply could arrive entirely off-screen. Following unconditionally is worse: it yanks the
     // reader back down while they are reading earlier content. So follow only when they are already at
@@ -730,24 +753,24 @@ private fun ChatBody(
     // 2026-12-31 (owner: the retry counter should not live in the conversation). Codex carries this
     // as EventMsg::StreamError and draws it in the bottom pane, so here it sits directly above the
     // composer, transient and outside the transcript.
+    // 2027-01-01 (owner: "I want it changed back to only reconnecting 1/5 ... now the network under
+    // it got to go because it looks like slop"). ONE line, the counter, exactly as before. The reason
+    // is not lost: showReconnectNotice writes it to the chat log, which is where a fact like that
+    // belongs, and Codex draws a single "Reconnecting... n/max" line too.
     if (state.retryStatus.isNotBlank()) {
-        androidx.compose.foundation.layout.Column {
-            androidx.compose.material3.Text(
-                state.retryStatus,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = ChatTokens.FONT_MICRO.sp,
-                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
-            )
-            // 2026-12-31: the reason, one quiet line under the counter.
-            if (state.retryDetail.isNotBlank()) {
-                androidx.compose.material3.Text(
-                    state.retryDetail,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = ChatTokens.FONT_MICRO.sp,
-                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        androidx.compose.material3.Text(
+            state.retryStatus,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = ChatTokens.FONT_MICRO.sp,
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+        )
+    } else if (waitLine.isNotBlank()) {
+        androidx.compose.material3.Text(
+            waitLine,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = ChatTokens.FONT_MICRO.sp,
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+        )
     }
     ChatInputComposer(
             value = input,

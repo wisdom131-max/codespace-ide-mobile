@@ -69,7 +69,6 @@ data class ChatPanelUiState(
      * 2026-12-31: the reason beside the reconnect counter, so the reader can tell a rate limit from a
      * dropped connection. Panel state, drawn at render time, never stored.
      */
-    val retryDetail: String = "",
     /** Messages queued behind the running turn, for the waiting line. */
     val queuedCount: Int = 0,
     /** Board steps still open, and whether a goal is active: the two facts the idle nudge needs. */
@@ -3458,10 +3457,15 @@ class ChatSession internal constructor(
         if (text != null && pausedSinceMs == 0L) pausedSinceMs = System.currentTimeMillis()
         // The attempt is recorded for good in the chat log, and shown in the panel's status area,
         // but it is never written into the transcript.
-        ChatTrace.record("retry", if (text == null) "recovered" else "attempt", text == null, text ?: "")
+        // 2027-01-01: the reason no longer appears in the panel, so it must be permanent HERE.
+        ChatTrace.record(
+            "retry",
+            if (text == null) "recovered" else "attempt",
+            text == null,
+            if (text == null) "" else (text + (if (detail.isBlank()) "" else " - " + detail)),
+        )
         ui.value = ui.value.copy(
             retryStatus = text ?: "",
-            retryDetail = if (text == null) "" else detail,
             // A row written by an older build is stripped rather than left to age in the transcript.
             rows = com.codespace.ide.chat.panel.ReconnectNotice.apply(ui.value.rows, null),
         )

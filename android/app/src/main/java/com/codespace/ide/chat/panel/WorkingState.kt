@@ -24,6 +24,16 @@ internal object WorkingState {
      * Why nothing is on screen yet. A queue is the reader's own doing and is named as such; waiting
      * for a first word is the provider's, and names the model so a slow model is identifiable.
      */
+    /**
+     * 2027-01-01: how long a turn must sit silent before the waiting line is worth drawing. A fast
+     * turn is never narrated at; a slow provider is, which is the whole point of the line.
+     */
+    const val WAIT_LINE_AFTER_MS: Long = 3_000L
+
+    /** Whether the waiting line should be drawn at all. A queue always is; silence only after a while. */
+    fun waitingLineVisible(queued: Int, awaitingFirstWord: Boolean, waitedMs: Long): Boolean =
+        queued > 0 || (awaitingFirstWord && waitedMs >= WAIT_LINE_AFTER_MS)
+
     fun waitingLine(queued: Int, awaitingFirstWord: Boolean, modelLabel: String): String? = when {
         queued > 0 && queued == 1 -> "One message is queued behind this turn"
         queued > 1 -> queued.toString() + " messages are queued behind this turn"
