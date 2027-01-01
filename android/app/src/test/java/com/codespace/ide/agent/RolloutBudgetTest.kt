@@ -105,7 +105,7 @@ class RolloutBudgetTest {
     fun theWarningsSayWhatTheyMeanAndNameNoCode() {
         val reminder = RolloutBudget.reminderText(250_000)
         assertTrue(reminder.contains("250k"))
-        assertTrue(reminder.contains("hand back"))
+        assertTrue("states the fact, never orders a stop", reminder.contains("stops on its own"))
         val stop = RolloutBudget.exhaustedText(20_000_000)
         assertTrue(stop.contains("20M"))
         assertTrue(stop.contains("before starting new work"))

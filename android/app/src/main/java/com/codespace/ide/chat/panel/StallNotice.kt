@@ -38,7 +38,10 @@ internal object StallNotice {
             ". The provider has sent nothing yet; the request is still open."
 
     fun hardText(silentMs: Long): String =
-        "No output for " + duration(silentMs) + ", so the request was stopped. " +
+        // 2027-01-01 (owner: "the stall card's wording"). "No output for 2:00" described the CLOCK,
+        // so the reader was left wondering whether the app had died. The cause is that the provider
+        // stopped sending mid-answer, and saying so costs one clause.
+        "The provider stopped sending for " + duration(silentMs) + ", so the request was stopped. " +
             "Nothing was changed. Send again to retry."
 
     /** "0:35", "2:05". Seconds only, because a stall is never hours. */

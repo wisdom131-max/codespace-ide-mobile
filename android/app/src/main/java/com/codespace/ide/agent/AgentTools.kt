@@ -3459,9 +3459,12 @@ You can use multiple tools in sequence. When done, give a final summary.
         // 2026-12-31: the marker is long on purpose, so it is measured rather than assumed. The old
         // version reserved a flat 60 characters for it and therefore overshot the ceiling it claims
         // to keep, which the new test caught.
+        // 2027-01-01 (owner: "check all tools for that"): "say that it is incomplete" was the same
+        // defect as the research brief's sentence, one clause smaller: it told the copilot to use
+        // words where the next move is a call. The fact and the route to the rest both stay.
         val marker = "\n[... this result is INCOMPLETE: " + (text.length) +
-            " characters were not returned. Do not treat it as the whole answer: say that it is " +
-            "incomplete and fetch the rest with a narrower range.]"
+            " characters were not returned. Do not treat it as the whole answer: fetch the rest " +
+            "with a narrower range.]"
         val room = (max - marker.length).coerceAtLeast(0)
         return text.take(room) + marker
     }

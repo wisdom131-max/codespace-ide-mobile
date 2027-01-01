@@ -66,8 +66,8 @@ object RolloutBudget {
     /** What the model is told, in the app's voice. Empty when nothing is due. */
     fun reminderText(remaining: Long): String =
         "Token budget: about " + formatUnits(remaining) + " units left in this rollout. That is " +
-            "enough to finish the step you are on, not to start a new task. Finish it, say what " +
-            "is left, and hand back."
+            "enough to finish the step you are on, not to start a new task. When it runs out the " +
+            "rollout stops on its own and says where the work stands."
 
     /** What the owner is told when the ceiling is reached. Never a mid-sentence cut. */
     fun exhaustedText(limit: Long): String =
