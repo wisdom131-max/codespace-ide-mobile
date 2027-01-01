@@ -512,6 +512,11 @@ internal object AgentToolWire {
          */
         lastToolFailed: Boolean = false,
         /**
+         * 2027-01-01: the searches a research round left worth running, from ResearchOutcome. State,
+         * never prose: an empty list means the last round was not a partial research round.
+         */
+        researchFollowUps: List<String> = emptyList(),
+        /**
          * I4 (2026-12-19). The plan steps the model itself left open THIS TURN. A completion
          * declaration over an unfinished plan is not a completion, and the research is unanimous
          * that "done" must be a mechanism: VS Code's taskCompleteTool.ts carries an explicit
@@ -604,6 +609,21 @@ internal object AgentToolWire {
                     "The last tool this turn ran had failed, so the turn was not finished. " +
                         "Continuing once to fix the cause: read the failure, change the argument " +
                         "or the approach, and if it cannot be done, say what blocked it in one line.",
+                    silentStop = true,
+                )
+            }
+            // 2027-01-01 (owner: "the prompt told the copilot to report if it was partial but he
+            // didn't he just stopped"). A research round that ended with evidence still missing used
+            // to say so in a sentence the model was expected to obey. It stopped instead. The fact is
+            // now STATE written by the tool (ResearchOutcome), so the loop continues with the searches
+            // the planner already worked out, and the model is given them as work, not as advice.
+            if (mode != ChatMode.ASK && researchFollowUps.isNotEmpty()) {
+                return ToolDecision.Incomplete(
+                    visible,
+                    "The research round ended with evidence still missing. Continuing with the next " +
+                        "searches it listed: " + researchFollowUps.joinToString(" | ") +
+                        ". Run them now, then answer from what the sources support, or say in one " +
+                        "line which part cannot be found.",
                     silentStop = true,
                 )
             }

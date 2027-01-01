@@ -202,10 +202,11 @@ object ResearchSynthesis {
             sb.append("Still unresolved: ").append(b.unresolved.take(5).joinToString("; ")).append('\n')
         }
         sb.append("Status: ").append(b.stop.phrase)
-        if (b.stop != StopReason.SUFFICIENT) {
-            sb.append(". Evidence above is partial: state what is missing instead of presenting a " +
-                "confident answer, and do not describe the research as complete.")
-        }
+        // 2027-01-01 (owner): the sentence that used to live here told the model to STOP and report
+        // partiality. It exists nowhere in Codex; it was invented here, and the model obeyed it. The
+        // status line is a FACT and stays. What happens next is decided by the loop, from the state
+        // the tool records in ResearchOutcome, never by an instruction in a tool result.
+        sb.append('.')
         if (b.followUps.isNotEmpty()) {
             sb.append("\nNext searches worth running: ").append(b.followUps.joinToString(" | "))
         }

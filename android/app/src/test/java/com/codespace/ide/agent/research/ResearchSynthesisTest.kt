@@ -116,7 +116,11 @@ class ResearchSynthesisTest {
             listOf(ev("S1", "one", "Android 14 requires min sdk 34.")),
             budget = ResearchSynthesis.Budget(1, 6, 6),
         )
-        assertTrue(brief.render.contains("do not describe the research as complete"))
+        // 2027-01-01 (owner): this sentence told the model to STOP and report partiality. It was
+        // invented here, exists nowhere in Codex, and the model obeyed it. The brief now states the
+        // fact and nothing else; what happens next is decided by the loop from ResearchOutcome.
+        assertFalse(brief.render.contains("do not describe the research as complete"))
+        assertTrue("the status stays a fact", brief.render.contains("Status: "))
     }
 
     @Test fun partialEvidenceSurvivesAFetchFailure() {

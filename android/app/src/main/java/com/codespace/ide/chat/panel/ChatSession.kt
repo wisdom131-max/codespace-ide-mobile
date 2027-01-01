@@ -1816,6 +1816,7 @@ class ChatSession internal constructor(
             silentStopsWithoutProgress = 0
             autoRetryAttempt = 0
             autoContinuations = 0
+            com.codespace.ide.agent.research.ResearchOutcome.clear()
             autoRetryDelayMs = com.codespace.ide.engine.ErrorShape.CONNECTION_INITIAL_MS
             wrapUpSpent = false
             lastToolFailed = false
@@ -4019,6 +4020,10 @@ class ChatSession internal constructor(
                     openPlanSteps = com.codespace.ide.agent.PlanContext.openSteps(appContext, conversationId),
                     // 2026-12-25: and the steps it marked done whose tool actually failed, so a
                     // recorded mark is never mistaken for a verified outcome.
+                    // 2027-01-01: what the research tool recorded as still missing, CONSUMED here so
+                    // it can never leak into a later turn. State, not a sentence the model must obey.
+                    researchFollowUps = com.codespace.ide.agent.research.ResearchOutcome
+                        .take()?.followUps.orEmpty(),
                     unsupportedDoneSteps = appContext?.let { ctx ->
                         com.codespace.ide.agent.PlanEvidence.unsupported(
                             com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId),

@@ -5313,6 +5313,17 @@ You can use multiple tools in sequence. When done, give a final summary.
             com.codespace.ide.agent.research.ResearchResults.get(context)
                 .save(query, System.currentTimeMillis(), brief)
         }
+        // 2027-01-01 (owner): a round that ended with evidence missing is WORK LEFT, and the loop has
+        // to act on it. It is recorded as state here and read by the turn's gate, so the model is
+        // never asked to obey a sentence about stopping and the follow-up searches actually run.
+        runCatching {
+            if (brief.stop != com.codespace.ide.agent.research.ResearchSynthesis.StopReason.SUFFICIENT) {
+                com.codespace.ide.agent.research.ResearchOutcome.record(
+                    followUps = brief.followUps,
+                    missing = brief.unresolved,
+                )
+            }
+        }
         if (ledger.isNotEmpty() || report.results.isEmpty()) notes.append("\n\n").append(brief.render)
         val notesText = notes.toString()
         // Project 1.10: the progress line must disappear on EVERY exit path, so the panel never
