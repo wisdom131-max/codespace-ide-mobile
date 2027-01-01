@@ -491,9 +491,12 @@ private fun ChatBody(
                         // ROOT_TURN bucket that a blank key falls into.
                         turnKey = state.activeTurnId,
                     )
-                    val replyAt = rows.indexOfLast { it is ChatRowModel.AssistantStream }
-                    rows = if (replyAt >= 0) rows.take(replyAt) + thinkingRow + rows.drop(replyAt)
-                    else rows + thinkingRow
+                    // 2027-01-01 (owner: "it doesn't stay with the message that triggered it"). This
+                    // inserted the live tree before the LAST reply in the transcript, which during a
+                    // turn is the PREVIOUS turn's reply, so a running tree jumped into older history.
+                    // The anchor is the message that started this turn, after its own work notes.
+                    val liveAt = com.codespace.ide.chat.ui.ThinkingPlacement.liveAnchor(rows)
+                    rows = rows.take(liveAt) + thinkingRow + rows.drop(liveAt)
                 }
                 // 2026-12-27: the three states the reader needs while work is slow or just stopped.
                 // While a turn is open: the tool window, else why nothing has appeared. After it

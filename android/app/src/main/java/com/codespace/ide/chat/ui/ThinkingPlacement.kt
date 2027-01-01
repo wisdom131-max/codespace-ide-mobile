@@ -73,7 +73,7 @@ internal object ThinkingPlacement {
         // the NEXT message from the owner, so its section read as part of that message. Work with no
         // reply of its own goes to the end of the transcript, where it is the newest work and can
         // never be attributed to a message that is not its own.
-        return rows.size
+        return runEnd
     }
 
     /**
@@ -169,6 +169,23 @@ internal object ThinkingPlacement {
      * header with no steps at all. The turn in flight is the last turn the store knows about, and
      * it now renders from the same steps as every finished turn.
      */
+    /**
+     * 2027-01-01 (owner: "the thinking tree it doesn't stay with the message that triggered it", and
+     * "I want the way you have yours"). The live section used to be inserted before the LAST reply in
+     * the transcript. During a turn that has not written its reply yet, the last reply belongs to the
+     * PREVIOUS turn, so the running tree jumped up into older history and read as though an earlier
+     * answer had produced it. A running turn's tree belongs under the message that started it, after
+     * that turn's own work notes and before anything later. Pure so the position is testable without
+     * Compose.
+     */
+    fun liveAnchor(rows: List<ChatRowModel>): Int {
+        val startedAt = rows.indexOfLast { it is ChatRowModel.User }
+        if (startedAt < 0) return rows.size
+        var i = startedAt + 1
+        while (i < rows.size && isWork(rows[i])) i++
+        return i
+    }
+
     fun liveTurn(stored: List<TreeStep>, turnId: String): List<TreeStep> {
         // 2026-12-17 (owner): this used to take the turn id from the newest stored step, which at
         // the start of a turn is the PREVIOUS turn. The live section then carried the old work,

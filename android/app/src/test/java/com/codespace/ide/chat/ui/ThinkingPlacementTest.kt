@@ -245,7 +245,12 @@ class ThinkingPlacementTest {
         val rows = listOf(user("first"), work("ran one"), user("second"))
         val plan = ThinkingPlacement.plan(rows, listOf(step("n1", "t1", "ran one")), running = false)
         assertEquals(1, plan.size)
-        assertEquals("anchored at the end, not above the next message", 3, plan[0].anchor)
+        // 2027-01-01 (owner: "the thinking tree it doesn't stay with the message that triggered it",
+        // then "Do your recommended"): OPTION TWO. This used to assert the end of the transcript, which
+        // is the rule from 27 December. A tree that jumps to the bottom detaches from its own message
+        // and, once a later message arrives, reads as though it belonged to that one. It now sits after
+        // its own work and before the next message, which is the only position that belongs to turn 1.
+        assertEquals("anchored after its own work, above the next message", 2, plan[0].anchor)
     }
 
     @Test
@@ -284,5 +289,21 @@ class ThinkingPlacementTest {
         assertEquals(2, plan[0].anchor)
         // The legacy turn still lands, after its own work, rather than costing the other its id.
         assertTrue(plan[1].anchor > 2)
+    }
+
+    /**
+     * 2027-01-01: the LIVE tree had the same fault in a different place. It was inserted before the
+     * last reply in the transcript, which mid-turn is the PREVIOUS turn's reply, so a running tree
+     * jumped up into older history.
+     */
+    @Test
+    fun `the live tree anchors after the message that started the turn`() {
+        assertEquals("after its own work", 3, ThinkingPlacement.liveAnchor(
+            listOf(user("do it"), work("ran one"), work("ran two"), reply("done")),
+        ))
+        assertEquals("after the second message, not the first", 5, ThinkingPlacement.liveAnchor(
+            listOf(user("first"), reply("one"), user("second"), work("a"), work("b")),
+        ))
+        assertEquals("nothing to anchor to", 0, ThinkingPlacement.liveAnchor(emptyList()))
     }
 }
