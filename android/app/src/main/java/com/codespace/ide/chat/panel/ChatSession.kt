@@ -2283,7 +2283,7 @@ class ChatSession internal constructor(
         // attempt the user was looking at, even if a new send starts a moment later.
         val gen = requestGate.current
         // 2026-12-17: Stop is the user's decision and is terminal evidence. Recorded HERE, before
-        // the command is queued, because stopForSwitch() persists immediately after calling this
+        // the command is queued, because the switch path persists immediately after calling this
         // and the saved turn must already say "cancelled" rather than look like a killed process.
         lastFinish = com.codespace.ide.engine.FinishReason.CANCELLED
         // Never lost: queued when there is room, delivered non-cancellably when the queue is full,
@@ -2358,12 +2358,15 @@ class ChatSession internal constructor(
      *
      * Returns true when a stream was actually stopped, so the caller can say so.
      */
-    fun stopForSwitch(): Boolean {
+    /**
+     * 2027-01-01 (owner: "the stuck still happens", and his log showed eight turns each aborted after
+     * one tool call). A session switch must save, never stop. Codex's thread switch resets the VIEW and
+     * sends no interrupt: tui/src/app/session_lifecycle.rs:1064-1068, reset_for_thread_switch clears
+     * transcript state and the TUI and nothing else. Stopping here was the verified cause of those
+     * eight turns: every visit to another conversation killed the work he was checking on.
+     */
+    fun persistForSwitch(): Boolean {
         if (!ui.value.streaming) return false
-        interruptedReplyPending = true
-        cancel()
-        // Save now rather than waiting for the debounce: the user is leaving this session and
-        // the partial reply must already be on disk when the next one is shown.
         persistTranscript()
         return true
     }
@@ -4037,7 +4040,11 @@ class ChatSession internal constructor(
                     com.codespace.ide.agent.CopilotDiag.record(
                         kind = com.codespace.ide.agent.CopilotDiag.Kind.TOOL_END,
                         name = "TOOL_DECISION",
-                        ok = decision is ToolDecision.Run,
+                        // 2027-01-01: Codex's rule. A turn is unsuccessful only when it carries an
+                        // error (protocol.rs:2534-2537). An answer is a success; the old
+                        // `decision is Run` logged every answer as FAILED, which is what made the
+                        // copilot invent a token cap when it read its own diagnostics.
+                        ok = AgentToolWire.decisionSucceeded(decision),
                         detail = AgentToolWire.describeDecision(
                             mode.name, AgentToolWire.modeRunsTools(mode), streamBuf.toString(), decision,
                         ),
@@ -5590,7 +5597,7 @@ class ChatSessionManager internal constructor(
      * Switches the active conversation, honouring the owner's streaming rule.
      *
      * The outgoing session's stream is STOPPED and its partial reply KEPT (see
-     * [ChatSession.stopForSwitch]); nothing is run in parallel. Returns null on success, or a
+     * [ChatSession.persistForSwitch]); nothing is run in parallel. Returns null on success, or a
      * reason the switch could not happen - in which case the old session stays active, so the
      * UI can never end up pointing at nothing.
      */
@@ -5610,8 +5617,11 @@ class ChatSessionManager internal constructor(
             is com.codespace.ide.chat.session.SessionWrite.Ok -> Unit
         }
 
-        // 3. Then stop the outgoing stream, keeping what it produced.
-        synchronized(this) { sessions[key(projectId, currentId)] }?.stopForSwitch()
+        // 3. Save what the outgoing turn has so far, and LEAVE IT RUNNING. Codex's thread switch
+        // resets the view and never interrupts the turn (tui/src/app/session_lifecycle.rs:1064-1068),
+        // and stopping it here is what produced eight one-tool turns in the owner's 09:52 log. The
+        // session stays in the map, keeps streaming, and is whole when he comes back to it.
+        synchronized(this) { sessions[key(projectId, currentId)] }?.persistForSwitch()
 
         publishActive(projectId, conversationId)
         // The new session owns the edit journal from now on, so an undo cannot reach across.

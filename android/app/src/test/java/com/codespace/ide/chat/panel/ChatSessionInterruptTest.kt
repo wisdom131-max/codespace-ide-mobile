@@ -15,12 +15,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * M1 — switching away from a session that is still streaming, and deleting one.
+ * M1 — leaving a session that is still streaming, and deleting one.
  *
- * Both are cases where the honest thing to do is easy to get wrong in a way no screen shows:
- * a stopped reply that is saved as finished, and a deleted conversation whose pending save
- * writes it back. An Unconfined scope makes the session's restore and its row collector run
- * synchronously, so these are real assertions rather than "wait a moment and hope".
+ * 2027-01-01 (owner: "the stuck still happens", and his read_diagnostics log showed eight turns each
+ * aborted after exactly one tool call). A session switch used to CANCEL the running turn, so every
+ * visit to another conversation killed the work he was checking on. Codex's thread switch resets the
+ * VIEW and sends no interrupt (tui/src/app/session_lifecycle.rs:1064-1068), so a switch here now
+ * saves and leaves the turn running.
+ *
+ * The invariant that still matters: a reply that is not finished must never be stored as finished.
+ * While the turn runs, `st.streaming` is true and the persistence mapping marks the last assistant row
+ * incomplete (ChatSession.kt:769), so the partial is honest on disk without any interruption marker.
+ *
+ * An Unconfined scope makes the session's restore and its row collector run synchronously, so these
+ * are real assertions rather than "wait a moment and hope".
  */
 class ChatSessionInterruptTest {
 
@@ -78,56 +86,41 @@ class ChatSessionInterruptTest {
         sink.saves.lastOrNull()?.lastOrNull { it.role == "assistant" }
 
     @Test
-    fun `switching stops the stream and keeps the partial reply marked incomplete`() {
+    fun `a session switch saves what the turn has and leaves it running`() {
         val s = session()
         midStream(s)
 
-        val stopped = s.stopForSwitch()
+        val saved = s.persistForSwitch()
 
-        assertTrue("a running stream must be reported as stopped", stopped)
-        assertFalse("the session must not keep looking busy", s.ui.value.streaming)
-        val assistant = lastAssistant()
-        assertEquals("partial ans", assistant?.text)
-        assertEquals("a cut off reply must not be stored as finished", false, assistant?.complete)
-    }
-
-    @Test
-    fun `the interruption survives later saves until a new turn starts`() {
-        val s = session()
-        midStream(s)
-        s.stopForSwitch()
-
-        // A later, unrelated state change must not "fix" the reply into a complete one.
-        s.ui.value = s.ui.value.copy(lastUserText = "still here")
-        assertEquals(false, lastAssistant()?.complete)
-    }
-
-    @Test
-    fun `a new turn clears the interruption marker`() {
-        val s = session()
-        midStream(s)
-        s.stopForSwitch()
-
-        // clearConversation is the deterministic stand-in for "a new turn": it resets the same
-        // marker sendCore resets.
-        s.clearConversation()
-        s.ui.value = s.ui.value.copy(
-            rows = listOf(
-                ChatRowModel.User("second question"),
-                ChatRowModel.AssistantStream("full answer", cursorOn = false),
-            ),
+        assertTrue("a running turn must be saved before the view changes", saved)
+        assertTrue(
+            "the turn must still be running: a switch changes the view, never the work",
+            s.ui.value.streaming,
         )
-        assertEquals("a finished reply in a new turn is complete", true, lastAssistant()?.complete)
+        assertEquals("partial ans", lastAssistant()?.text)
     }
 
     @Test
-    fun `switching a session that is not streaming does nothing`() {
+    fun `a partial reply is stored incomplete while the turn keeps running`() {
+        val s = session()
+        midStream(s)
+        s.persistForSwitch()
+
+        assertEquals(
+            "an unfinished reply must never be written as finished",
+            false,
+            lastAssistant()?.complete,
+        )
+    }
+
+    @Test
+    fun `switching an idle session writes nothing`() {
         val s = session()
         s.ui.value = s.ui.value.copy(rows = listOf(ChatRowModel.User("idle")))
         val before = sink.saves.size
 
-        assertFalse(s.stopForSwitch())
-        assertEquals("nothing to interrupt, nothing to write", before, sink.saves.size)
+        assertFalse(s.persistForSwitch())
+        assertEquals("nothing to save, nothing to write", before, sink.saves.size)
     }
 
     @Test

@@ -10,7 +10,8 @@ package com.codespace.ide.chat.panel
  *  - Stop pressed, but the provider already had bytes in flight: they arrive stale.
  *  - A new send replaces an old one: the old stream must not append to the new answer.
  *  - A 429 retry armed a minute ago waking up after the user moved on.
- *  - Session switched away: [stopForSwitch] bumps first, so nothing lands afterwards.
+ *  - Session switched away: the turn is NOT stopped (2027-01-01), so its own gate keeps the
+ *    work it produced and nothing lands in the session now being shown.
  *
  * Deliberately pure and tiny: this is the rule, asserted by RequestGateTest, and ChatSession
  * only has to ask it.

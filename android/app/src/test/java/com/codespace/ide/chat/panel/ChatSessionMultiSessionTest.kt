@@ -162,7 +162,7 @@ class ChatSessionMultiSessionTest {
     }
 
     @Test
-    fun `switching stops a streaming session instead of running two in parallel`() {
+    fun `switching leaves the outgoing turn running instead of killing it`() {
         val m = manager()
         val a = (m.createSession("p") as SessionCreate.Created).meta
         now = 2_000L
@@ -180,7 +180,10 @@ class ChatSessionMultiSessionTest {
         now = 3_000L
         assertNull(m.switchTo("p", b.id))
 
-        assertFalse("the outgoing stream must be stopped, not left running", m.isStreaming("p", a.id))
+        // 2027-01-01 (owner: "the stuck still happens"). A switch changes the VIEW, never the work:
+        // Codex's thread switch sends no interrupt (tui/src/app/session_lifecycle.rs:1064-1068), and
+        // cancelling here aborted eight turns after one tool call each in his 09:52 diagnostics log.
+        assertTrue("the outgoing turn must keep running", m.isStreaming("p", a.id))
         assertEquals(b.id, m.activeSessionId("p"))
     }
 

@@ -488,6 +488,16 @@ internal object AgentToolWire {
      * [round] is 1-based and counts completed exchanges in this request. At the cap the
      * calls are refused instead of executed: the honest stop, not a silent extra round.
      */
+    /**
+     * 2027-01-01 (owner: his log said FAILED next to ANSWER and both he and the copilot read the turn
+     * as failed). Codex marks a turn unsuccessful ONLY when it carries an error:
+     * protocol/src/protocol.rs:2534-2537, TurnCompleteEvent.error, "Terminal error details when the
+     * turn completed unsuccessfully". An ANSWER is a successful ending; a refusal or an incomplete
+     * is not. The rule here was `decision is Run`, which logged every normal answer as a failure.
+     */
+    fun decisionSucceeded(decision: ToolDecision): Boolean =
+        decision !is ToolDecision.Refused && decision !is ToolDecision.Incomplete
+
     fun decide(
         mode: ChatMode,
         reply: String,
