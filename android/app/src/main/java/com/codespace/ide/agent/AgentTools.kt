@@ -5283,13 +5283,24 @@ You can use multiple tools in sequence. When done, give a final summary.
         }
         val pickedUrls = picked.map { it.url }.toHashSet()
         val kept = report.results.filter { it.url in pickedUrls }
-        val dropped = report.results.size - kept.size
-        val body = com.codespace.ide.agent.research.ResultQuality.render(kept, labels)
+        // 2027-01-01 (owner: "I just want it back to the way it was, it worked fine before"). Every hit
+        // already recorded for this task used to render as "No usable results", which told the model
+        // the web had nothing while its own sources were in hand. The hits are shown either way.
+        val allKnown = com.codespace.ide.agent.research.ResultQuality.showKnownInstead(
+            report.results.size, kept.size,
+        )
+        val shown = if (allKnown) report.results.take(5) else kept
+        val dropped = report.results.size - shown.size
+        val body = com.codespace.ide.agent.research.ResultQuality.render(shown, labels)
         val notes = StringBuilder()
         if (extraReports.size < extraQueries.size) {
             notes.append("\n\nStopped after ").append(extraReports.size + 1)
                 .append(" of ").append(extraQueries.size + 1)
                 .append(" searches because the turn was cancelled; the rest were not run.")
+        }
+        if (allKnown) {
+            notes.append("\n\nThese are sources you already read for this task, so they are listed ")
+                .append("again instead of being hidden. Use them.")
         }
         if (continued != null) {
             notes.append("\n\nThis continues earlier research (\"").append(continued.question)
@@ -5351,7 +5362,9 @@ You can use multiple tools in sequence. When done, give a final summary.
                 )
             }
         }
-        if (ledger.isNotEmpty() || report.results.isEmpty()) notes.append("\n\n").append(brief.render)
+        // 2027-01-01: the brief says "evidence still missing", which is only true when the engine
+        // returned nothing at all. A round with sources in hand must not be stamped as a failure.
+        if (report.results.isEmpty()) notes.append("\n\n").append(brief.render)
         val notesText = notes.toString()
         // Project 1.10: the progress line must disappear on EVERY exit path, so the panel never
         // shows "Searching 12s" over an answer that already arrived.

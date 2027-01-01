@@ -104,6 +104,14 @@ object ResultParser {
 
 object ResultQuality {
 
+    /**
+     * 2027-01-01 (owner: "I just want it back to the way it was, it worked fine before"). The engine
+     * returned hits, but every one was already recorded for this task, so the picker returned nothing
+     * and the round rendered "No usable results" while 21 sources sat in hand. A search that found
+     * hits must never say that: the known hits are shown instead, once.
+     */
+    fun showKnownInstead(hits: Int, picked: Int): Boolean = picked == 0 && hits > 0
+
     private val JUNK_DOMAINS = setOf(
         "duckduckgo.com", "bing.com", "google.com", "doubleclick.net", "googlesyndication.com",
     )
