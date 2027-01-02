@@ -117,7 +117,14 @@ class ToolDocBudgetTest {
         // marketplace tools. The test printed 32,086. The PROMPT budget still passes separately.
         // 2026-12-24: read_instruments and follow_up joined the registry; the cap moves with the
         // registry rather than the tool being cut to fit a number.
-        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 37400)
+        // 2027-01-02: raised from 37,400 to 38,000, and this note carries the number the test itself
+        // printed as every entry above requires: 37,531. The growth is FOUR arguments the handlers
+        // already read but the schemas never declared, so a schema-driven model could not use them:
+        // zip_extract.entries (AgentTools.kt:1345), tool_search.load (:1132), delete_memory.mode
+        // (AgentMemory.forget, :318-329) and request_connector.purpose (AgentConnectorManager:36-37).
+        // The PROMPT budget below is asserted separately and still passes, so what reached a request
+        // is the same set of tools as before, now able to be called correctly.
+        assertTrue("the registry catalogue has grown unexpectedly: " + catalogue, catalogue < 38000)
         assertTrue("the prompt must be smaller than the catalogue it is drawn from",
             agentOffer.length < catalogue)
     }

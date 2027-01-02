@@ -264,7 +264,7 @@ internal object ToolRegistry {
             name = "web_search",
             displayName = "Searching the web",
             description = "Search the web and return titles, links and snippets.",
-            schema = OBJ + ",\"required\":[\"query\"],\"properties\":{\"query\":{\"type\":\"string\"}}}",
+            schema = OBJ + ",\"required\":[\"query\"],\"properties\":{\"query\":{\"type\":\"string\"}" + ",\"load\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Names of tools to load into this turn after finding them.\"}}}",
             modes = READ_ALL,
         ),
 
@@ -357,7 +357,7 @@ internal object ToolRegistry {
                 "fact. Read the key with read_memory first if you are not certain which one it is. " +
                 "There is no undo, so say what is being removed.",
             schema = OBJ + ",\"required\":[\"key\"],\"properties\":{\"key\":{\"type\":\"string\",\"description\":\"Exact key as read_memory " +
-                "showed it. Deleting is permanent; read first if unsure.\"}}}",
+                "showed it. Deleting is permanent; read first if unsure.\"}" + ",\"mode\":{\"type\":\"string\",\"enum\":[\"suspend\",\"resume\"],\"description\":\"Omit to forget permanently. suspend keeps the fact out of later turns; resume brings a suspended fact back.\"}}}",
             // 2026-12-07 (owner): every mode, not Agent only. A memory a mode can save is a memory
             // that mode must be able to remove.
             modes = READ_ALL,
@@ -823,7 +823,7 @@ internal object ToolRegistry {
             displayName = "Requesting a connection",
             description = "Show a Connect card for a service in the chat. Nothing external " +
                 "happens until the user taps Connect on that card.",
-            schema = OBJ + ",\"required\":[\"service\"],\"properties\":{\"service\":{\"type\":\"string\",\"description\":\"Connector id to open its connect card for.\"}}}",
+            schema = OBJ + ",\"required\":[\"service\"],\"properties\":{\"service\":{\"type\":\"string\",\"description\":\"Connector id to open its connect card for.\"}" + ",\"purpose\":{\"type\":\"string\",\"enum\":[\"connect\",\"permissions\"],\"description\":\"connect (default) opens a connect card; permissions asks for the scopes a connected service is missing.\"}}}",
             // Owner ruling 2026-10-31: the card is consent, not an action, so it is offered in
             // every mode. Hiding it left the card unreachable, which the owner reported.
             modes = READ_ALL,
@@ -1913,7 +1913,7 @@ internal object ToolRegistry {
                 "password prompt exists yet.",
             schema = OBJ + ",\"required\":[\"archive\"],\"properties\":{" +
                 "\"archive\":{\"type\":\"string\"},\"dest\":{\"type\":\"string\"}," +
-                "\"overwrite\":{\"type\":\"boolean\",\"description\":\"true to replace existing files.\"}}}",
+                "\"overwrite\":{\"type\":\"boolean\",\"description\":\"true to replace existing files.\"}" + ",\"entries\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Archive members to extract; omit them for all.\"}}}",
             modes = WRITE_MODES,
         ),
         ToolSpec(
