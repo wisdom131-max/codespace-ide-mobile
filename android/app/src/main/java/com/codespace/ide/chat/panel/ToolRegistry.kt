@@ -1567,7 +1567,7 @@ internal object ToolRegistry {
                 // 2026-12-15 (owner): the copilot chooses how long to wait, and the tool waits by
                 // itself, so a long command costs one provider round instead of one per look.
                 "Pass poll to wait for a change instead of looking again: quick (10s), short (60s), " +
-                "long (4 min) or until_done. All polls in a turn share a 16 minute budget. " +
+                "long (4 min) or until_done. " +
                 "working directory and pid. Ids are what terminal_kill takes.",
             // 2027-01-02 (owner: "it doesn't tell the copilot how to use them properly"). The prose
             // told the model to pass poll and the schema declared no properties, so a schema-driven
@@ -1623,10 +1623,15 @@ internal object ToolRegistry {
             displayName = "Checking job status",
             description = "Status of commands this session ran and the last run of each scheduled task: " +
                 "Pass poll to wait for a change instead of looking again: quick (10s), short (60s), " +
-                "long (4 min) or until_done. All polls in a turn share a 16 minute budget. " +
+                "long (4 min) or until_done. " +
                 "running, completed, failed or cancelled, with timings, exit code and output tail.",
+            // 2027-01-02: same defect as terminal_list. The prose told the model to pass poll and the
+            // schema declared no such property, so a schema-driven model could not wait at all.
             schema = OBJ + ",\"properties\":{\"id\":{\"type\":\"string\",\"description\":\"Job id; blank lists the recent jobs.\"}" +
-                ",\"limit\":{\"type\":\"integer\"}}}",
+                ",\"limit\":{\"type\":\"integer\"}," +
+                "\"poll\":{\"type\":\"string\",\"enum\":[\"quick\",\"short\",\"long\",\"until_done\"]," +
+                "\"description\":\"Wait for a change instead of looking again: quick 10s, short 60s, " +
+                "long 4 min, until_done up to the 5 minute per-call cap.\"}}}",
             modes = READ_ALL,
         ),
         // --- S1 (owner approval 2026-11-11): capabilities that were missing, not duplications ---
