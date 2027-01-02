@@ -5222,7 +5222,7 @@ You can use multiple tools in sequence. When done, give a final summary.
         }
         // Project 1.7: a follow-up continues the research it is a follow-up to. Sources already
         // read come back from disk, so they are citable without being fetched a second time.
-        val history = com.codespace.ide.agent.research.ResearchHistory.get(context)
+        val history = com.codespace.ide.agent.research.ResearchHistory.get(context, com.codespace.ide.agent.MemoryScopeState.activeSessionId)
         val continued = history.continuationFor(query)
         val reused = ArrayList<com.codespace.ide.agent.research.SourceLedger.Source>()
         continued?.sources?.forEach { s ->
@@ -5363,6 +5363,7 @@ You can use multiple tools in sequence. When done, give a final summary.
                 com.codespace.ide.agent.research.ResearchOutcome.record(
                     followUps = brief.followUps,
                     missing = brief.unresolved,
+                    conversationId = com.codespace.ide.agent.MemoryScopeState.activeSessionId,
                 )
             }
         }

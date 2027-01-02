@@ -72,6 +72,20 @@ internal sealed interface ToolDecision {
 internal object AgentToolWire {
 
     /**
+     * 2027-01-02 (owner: "this is not for only web search it's for all"). The phrases a stop uses
+     * when it is PAUSING rather than finishing. A turn that ran a tool and then announced it was
+     * waiting has not delivered anything, whatever tool it was: the reader is left with the tool's
+     * output in the thinking tree and nothing in the answer. OpenHands allows waiting only after an
+     * actual ask (conversation/goal/controller.py:96 GoalAsked), and this is that rule for the
+     * sentences a pausing model actually writes. A question mark is always a legal stop.
+     */
+    private val PAUSE_PHRASES = listOf(
+        "waiting for", "i'll wait", "i will wait", "let me know", "what to do next",
+        "next instruction", "next command", "shall i proceed", "should i continue",
+        "ready to proceed", "how would you like me to proceed", "waiting on you",
+    )
+
+    /**
      * PROJECT EIGHT 8.7 (catalog 13): the tool name a model uses to say it has finished.
      *
      * Deliberately NOT in ToolRegistry: nothing executes it, so registering it would advertise a
@@ -668,6 +682,24 @@ internal object AgentToolWire {
             // answer. Codex needs no board: its prompt says keep going until the problem is solved,
             // and the failure is in its context. This is that rule as a mechanism: a stop that
             // follows a failed call is a stop mid-problem, so it is continued once.
+            // 2027-01-02 (owner: "this is not for only web search it's for all"). The three gates
+            // above need a failed tool, a research round or a todo board. A turn that ran ANY tool
+            // and then stopped with nothing readable fell straight out as a finished answer, which
+            // is how a successful fetch ended a turn with no result shown. OpenHands allows waiting
+            // only after an actual ask (goal/controller.py:96 GoalAsked), so a short stop that asks
+            // nothing continues once. A question is a legal stop; a real answer is delivered.
+            val pausing = PAUSE_PHRASES.firstOrNull { visible.contains(it, ignoreCase = true) }
+            if (mode != ChatMode.ASK && round > 1 && round < MAX_ROUNDS &&
+                pausing != null && !visible.contains('?')
+            ) {
+                return ToolDecision.Incomplete(
+                    visible,
+                    "The turn ran a tool and then stopped without giving me a result. Continue " +
+                        "once: present what the tool returned, finish the remaining work, or ask " +
+                        "me one direct question if you are genuinely blocked.",
+                    silentStop = true,
+                )
+            }
             return ToolDecision.Answer(visible)
         }
 

@@ -106,15 +106,25 @@ class ResearchHistory private constructor(private val file: File) {
     companion object {
         private const val MAX_ENTRIES = 12
 
-        @Volatile
-        private var instance: ResearchHistory? = null
+        // 2027-01-02 (owner: session B showing "No usable results" for research it never did). This
+        // was ONE device-wide file, so a second conversation inherited the first one's question and
+        // its 19 sources. Codex keeps a thread's work in that thread; a new thread cannot continue
+        // another's research. One file per conversation is that rule here.
+        private val instances = HashMap<String, ResearchHistory>()
 
-        fun get(context: Context): ResearchHistory =
-            instance ?: synchronized(this) {
-                instance ?: ResearchHistory(
-                    File(context.applicationContext.filesDir, "research-history.json"),
-                ).also { instance = it }
+        @Synchronized
+        fun get(context: Context, conversationId: String = ""): ResearchHistory {
+            val key = fileKey(conversationId)
+            return instances.getOrPut(key) {
+                ResearchHistory(
+                    File(context.applicationContext.filesDir, "research-history-" + key + ".json"),
+                )
             }
+        }
+
+        /** 2027-01-02: the per-conversation file key. Pure, so the scoping itself is testable. */
+        internal fun fileKey(conversationId: String): String =
+            conversationId.trim().ifEmpty { "default" }.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
         internal fun forTest(file: File): ResearchHistory = ResearchHistory(file)
 

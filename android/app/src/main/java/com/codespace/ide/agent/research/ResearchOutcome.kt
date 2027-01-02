@@ -25,6 +25,8 @@ internal object ResearchOutcome {
         val followUps: List<String>,
         /** What the evidence still cannot support, for the nudge to name. */
         val missing: List<String>,
+        /** 2027-01-02: which conversation left this work. A different one must not inherit it. */
+        val conversationId: String = "",
         val atMs: Long = System.currentTimeMillis(),
     )
 
@@ -32,13 +34,17 @@ internal object ResearchOutcome {
     private var pending: Pending? = null
 
     /** Called by the research tool when its round ended with evidence still missing. */
-    fun record(followUps: List<String>, missing: List<String>) {
-        pending = if (followUps.isEmpty()) null else Pending(followUps, missing)
+    fun record(followUps: List<String>, missing: List<String>, conversationId: String = "") {
+        pending = if (followUps.isEmpty()) null else Pending(followUps, missing, conversationId)
     }
 
     /** Read once, by the turn's gate. Consuming it is what keeps it from leaking forward. */
-    fun take(): Pending? {
-        val p = pending
+    fun take(conversationId: String = ""): Pending? {
+        val p = pending ?: return null
+        // Another conversation's round is not this turn's work: leave it where it is.
+        if (p.conversationId.isNotEmpty() && conversationId.isNotEmpty() &&
+            p.conversationId != conversationId
+        ) return null
         pending = null
         return p
     }

@@ -291,6 +291,14 @@ internal object ChatModePrompts {
             "are sure that the problem is solved. Autonomously resolve the query to the best of " +
             "your ability, using the tools available to you, before coming back to the user. Do " +
             "NOT guess or make up an answer.",
+        // 2027-01-02 (owner: "this is not for only web search it's for all"). Cline states this rule
+        // to its model out loud (sdk/packages/shared/src/prompt/system/act.ts:30: "Response without
+        // tool calls will considered as completed with final answer"). Our loop has exactly that
+        // semantics - a stop with no tool call becomes ToolDecision.Answer - but the copilot was
+        // never told, so it could stop believing it was pausing while the turn was recorded as
+        // finished. This sentence makes the mechanism legible to the model.
+        "A reply with no tool call is read as your completion: it ends the turn. If the work is " +
+            "not finished, call a tool, or ask me one direct question and wait.",
         "You MUST adhere to the following criteria when solving queries:",
         "- Working on the repo(s) in the current environment is allowed, even if they are " +
             "proprietary.",

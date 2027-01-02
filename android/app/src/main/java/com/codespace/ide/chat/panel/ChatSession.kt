@@ -4033,7 +4033,7 @@ class ChatSession internal constructor(
                     // 2027-01-01: what the research tool recorded as still missing, CONSUMED here so
                     // it can never leak into a later turn. State, not a sentence the model must obey.
                     researchFollowUps = com.codespace.ide.agent.research.ResearchOutcome
-                        .take()?.followUps.orEmpty(),
+                        .take(conversationId)?.followUps.orEmpty(),
                     unsupportedDoneSteps = appContext?.let { ctx ->
                         com.codespace.ide.agent.PlanEvidence.unsupported(
                             com.codespace.ide.chat.ThinkingTreeStore.load(ctx, projectId, conversationId),
