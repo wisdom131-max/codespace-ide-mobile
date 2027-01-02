@@ -26,9 +26,9 @@ internal object DeterministicPoll {
         val kind = PollStrategy.parse(rawKind)
         val first = read()
         if (kind == PollStrategy.Kind.NONE) return first
-        val allowed = PollStrategy.allowedMs(kind, PollWindow.remainingMs())
+        val allowed = PollStrategy.allowedMs(kind)
         if (allowed <= 0L) {
-            return first + "\n\n" + PollStrategy.exhaustedNote(0L, 0L)
+            return first + "\n\n" + PollStrategy.exhaustedNote(0L)
         }
         val started = now()
         var current = first
@@ -37,12 +37,10 @@ internal object DeterministicPoll {
             current = read()
             if (current != first) {
                 val waited = now() - started
-                PollWindow.charge(waited)
                 return current + "\n\nThe state changed after " + (waited / 1000) + "s of waiting."
             }
         }
         val waited = now() - started
-        PollWindow.charge(waited)
-        return current + "\n\n" + PollStrategy.exhaustedNote(waited, PollWindow.remainingMs())
+        return current + "\n\n" + PollStrategy.exhaustedNote(waited)
     }
 }

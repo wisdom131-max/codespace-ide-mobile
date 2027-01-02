@@ -58,10 +58,12 @@ internal object ToolRegistry {
             description = "USE THIS for git, builds, package managers and anything the file tools " +
                 "cannot do, in the Ubuntu session. Prefer read_file, write_file or list_files when " +
                 "one of them does the job. Returns the combined output, the exit code when the " +
-                "command exited non-zero, and the directory it ran in. A command that is still " +
-                "goes quiet for 10s comes back with a run id and a notification when it finishes; " +
-                "it has NOT failed and it was NOT stopped. A command that keeps printing keeps " +
-                "waiting, for as long as it takes. " +
+                "command exited non-zero, and the directory it ran in. A command that STAYS silent " +
+                "for 10s comes back with a run id and it has NOT failed and it was NOT stopped; a " +
+                "command that keeps printing keeps waiting, for as long as it takes. To get the " +
+                "rest, call command_output with that run_id and yield_time_ms (5000-300000 ms) and " +
+                "it waits for the output instead of you asking again. Do not start the same " +
+                "command a second time. " +
                 "Changes nothing outside the project.",
             schema = OBJ + ",\"required\":[\"command\"],\"properties\":{" +
                 // OWNER ITEM (2026-12-04): it runs inside the Ubuntu session, not on the Android
@@ -1012,8 +1014,12 @@ internal object ToolRegistry {
             displayName = "Reading a command",
             description = "Read everything a command has printed so far, whether it is still " +
                 "running, and its exit code once it has finished. Use the run id run_command " +
-                "printed, or leave it out for the most recent run.",
-            schema = OBJ + ",\"properties\":{\"run_id\":{\"type\":\"integer\"}}}",
+                "printed, or leave it out for the most recent run. A run that is still going " +
+                "waits up to yield_time_ms for something new instead of returning at once.",
+            schema = OBJ + ",\"properties\":{\"run_id\":{\"type\":\"integer\"}," +
+                "\"yield_time_ms\":{\"type\":\"integer\",\"description\":\"Wait before " +
+                "yielding output. Empty polls wait 5000-300000 ms; defaults to 5000 ms and is " +
+                "capped at 300000 ms. A finished run returns at once.\"}}}",
             modes = READ_ALL,
         ),
         ToolSpec(
@@ -1563,7 +1569,14 @@ internal object ToolRegistry {
                 "Pass poll to wait for a change instead of looking again: quick (10s), short (60s), " +
                 "long (4 min) or until_done. All polls in a turn share a 16 minute budget. " +
                 "working directory and pid. Ids are what terminal_kill takes.",
-            schema = OBJ + ",\"properties\":{}}",
+            // 2027-01-02 (owner: "it doesn't tell the copilot how to use them properly"). The prose
+            // told the model to pass poll and the schema declared no properties, so a schema-driven
+            // model could not send it. Codex declares yield_time_ms on both of its shell tools; the
+            // equivalent here is a declared parameter, not a hint.
+            schema = OBJ + ",\"properties\":{\"poll\":{\"type\":\"string\"," +
+                "\"enum\":[\"quick\",\"short\",\"long\",\"until_done\"],\"description\":" +
+                "\"Wait for a change instead of looking again: quick 10s, short 60s, long 4 min, " +
+                "until_done up to the 5 minute per-call cap.\"}}}",
             modes = READ_ALL,
         ),
         ToolSpec(

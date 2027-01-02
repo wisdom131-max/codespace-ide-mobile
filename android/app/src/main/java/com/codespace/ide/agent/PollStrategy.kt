@@ -1,23 +1,19 @@
 package com.codespace.ide.agent
 
 /**
- * 2026-12-15 (owner): "For the Deterministic re-polling I want different types so the copilot gets
- * to choose from whichever is best and then have the ability to extend the poll duration but capped
- * at a specific time 16min for all."
+ * How long a poll may wait, and what it says when the wait runs out.
  *
- * Before this, a poll was one look: the tool returned the state as it was at that instant and the
- * turn went back to the provider with the whole prompt, so a five minute build cost a prompt every
- * second. The tool now waits for the state to CHANGE, which means one provider round instead of
- * hundreds, and the copilot picks how long to wait.
- *
- * The types are a ladder, not a preference: a quick check is right for a command that finishes in
- * seconds, and waiting the whole window is right for a build. Whatever the copilot asks for is
- * clamped to what is left of the turn's budget, so the cap cannot be exceeded by asking politely.
+ * 2027-01-02 (owner: "make everything work", and his standing "no artificial limits"). This used to
+ * carry a 16 minute pool shared by every poll in a turn ([TOTAL_CAP_MS] and PollWindow). Codex has
+ * no turn-wide pool at all: its ceiling is PER CALL, write_stdin's yield_time_ms, documented in
+ * shell_spec.rs:129-133 as "empty polls wait 5000-300000 ms by default". Ours now matches that, so a
+ * long build costs one call with a long wait instead of many short looks, and nothing is carried
+ * over between calls to run out later.
  */
 internal object PollStrategy {
 
-    /** The whole allowance for one turn, across every poll, whichever types are used. */
-    const val TOTAL_CAP_MS = 16L * 60L * 1000L
+    /** Codex's own per-call ceiling for an empty poll: 300000 ms. */
+    const val MAX_CALL_MS = 300_000L
 
     /** Granularity of the wait: a second is fine enough and cheap enough. */
     const val TICK_MS = 1_000L
@@ -35,8 +31,8 @@ internal object PollStrategy {
         /** A full build or a long test suite. */
         LONG(4L * 60L * 1000L),
 
-        /** Wait as long as the turn's budget allows. */
-        UNTIL_DONE(TOTAL_CAP_MS),
+        /** Wait as long as one call is allowed to. */
+        UNTIL_DONE(MAX_CALL_MS),
     }
 
     /** What the copilot wrote, or [Kind.NONE] for anything unrecognised. */
@@ -49,40 +45,14 @@ internal object PollStrategy {
     }
 
     /**
-     * How long this call may wait: what it asked for, clamped to the turn's remaining budget.
-     * Never negative, so a spent budget cannot turn into an accidental infinite wait.
+     * How long this call may wait: what it asked for, capped at the per-call ceiling. Never
+     * negative, so nothing can turn into an accidental infinite wait.
      */
-    fun allowedMs(kind: Kind, remainingMs: Long): Long {
-        if (kind == Kind.NONE) return 0L
-        if (remainingMs <= 0L) return 0L
-        return kind.requestedMs.coerceAtMost(remainingMs)
-    }
+    fun allowedMs(kind: Kind): Long =
+        if (kind == Kind.NONE) 0L else kind.requestedMs.coerceIn(0L, MAX_CALL_MS)
 
     /** Said alongside a poll that used its whole wait without seeing a change. */
-    fun exhaustedNote(waitedMs: Long, remainingMs: Long): String =
+    fun exhaustedNote(waitedMs: Long): String =
         "Waited " + (waitedMs / 1000) + "s with no change; the command is still running and was " +
-            "NOT stopped. " + (remainingMs / 1000) + "s of this turn's " + (TOTAL_CAP_MS / 60000) +
-            " minute poll budget remains."
-}
-
-/**
- * The turn's poll allowance, in one place, so every strategy draws from the same 16 minutes and
- * none of them can reset it by asking again. Reset per turn by ChatSession.
- */
-internal object PollWindow {
-
-    private val lock = Any()
-    private var spent = 0L
-
-    fun beginTurn() = synchronized(lock) { spent = 0L }
-
-    fun remainingMs(): Long = synchronized(lock) {
-        (PollStrategy.TOTAL_CAP_MS - spent).coerceAtLeast(0L)
-    }
-
-    fun spentMs(): Long = synchronized(lock) { spent }
-
-    fun charge(ms: Long) = synchronized(lock) {
-        if (ms > 0L) spent = (spent + ms).coerceAtMost(PollStrategy.TOTAL_CAP_MS)
-    }
+            "NOT stopped. Call again with a longer wait if you need to keep waiting."
 }

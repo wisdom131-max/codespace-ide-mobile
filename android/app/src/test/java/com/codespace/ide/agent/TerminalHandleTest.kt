@@ -22,10 +22,13 @@ class TerminalHandleTest {
 
     @Test
     fun theMessageNamesHowToPollAndHowToStop() {
+        // 2027-01-02: the hand-off used to send the model to terminal_list, which lists terminal
+        // SESSIONS and never returns a run's output. It names command_output with the run id now,
+        // the tool that actually answers, and the stop tool is unchanged.
         val msg = TerminalHandle.stillRunning("42")
-        assertTrue(msg.contains("terminal_list"))
-        assertTrue(msg.contains("terminal_kill"))
-        assertTrue(msg.contains("42"))
+        assertTrue("names the tool that returns the output", msg.contains("command_output"))
+        assertTrue("names how to stop that run", msg.contains("terminal_kill"))
+        assertTrue("names the run", msg.contains("42"))
     }
 
     @Test

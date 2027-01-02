@@ -1618,7 +1618,22 @@ You can use multiple tools in sequence. When done, give a final summary.
             com.codespace.ide.agent.BackgroundCommands.liveRuns().firstOrNull()
                 ?: com.codespace.ide.agent.AgentTerminalFeed.runs.lastOrNull()?.id
                 ?: return "No command has run in this session yet."
-        val live = com.codespace.ide.agent.BackgroundCommands.isRunning(runId)
+        var live = com.codespace.ide.agent.BackgroundCommands.isRunning(runId)
+        // 2027-01-02: the declared wait is honoured, Codex's shape. write_stdin's empty poll waits
+        // 5000-300000 ms (shell_spec.rs:129-133), so a live run gets one call that waits instead of
+        // a loop of looks. A finished run returns at once.
+        val yieldMs = args.optLong("yield_time_ms", 5_000L).coerceIn(0L, 300_000L)
+        if (live && yieldMs > 0L) {
+            val deadline = System.currentTimeMillis() + yieldMs
+            val before = com.codespace.ide.agent.BackgroundCommands.output(runId)
+            while (System.currentTimeMillis() < deadline &&
+                com.codespace.ide.agent.BackgroundCommands.isRunning(runId)
+            ) {
+                runCatching { Thread.sleep(250L) }
+                if (com.codespace.ide.agent.BackgroundCommands.output(runId) != before) break
+            }
+            live = com.codespace.ide.agent.BackgroundCommands.isRunning(runId)
+        }
         val feed = com.codespace.ide.agent.AgentTerminalFeed.runs.lastOrNull { it.id == runId }
         val state = when {
             live -> "still running"

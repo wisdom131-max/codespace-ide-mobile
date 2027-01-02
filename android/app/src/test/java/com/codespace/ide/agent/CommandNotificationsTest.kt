@@ -126,9 +126,12 @@ class CommandNotificationsTest {
     }
 
     @Test
-    fun theHandOffLineNoLongerTeachesPollingAsTheWayToLearnTheOutcome() {
+    fun theHandOffNamesTheDeclaredWaitInsteadOfALoop() {
+        // 2027-01-02: the notification still arrives on the next request, and now the output is
+        // also reachable inside this turn through a DECLARED wait, Codex's shape (yield_time_ms).
         val msg = TerminalHandle.stillRunning("42")
-        assertTrue(msg.contains("You will be told when it finishes"))
-        assertTrue("polling stays available, just not the recommended loop", msg.contains("terminal_list"))
+        assertTrue("the notification still arrives", msg.contains("You will be told when it finishes"))
+        assertTrue("the output is reachable in one call", msg.contains("command_output"))
+        assertTrue("through the declared wait, not a loop of looks", msg.contains("yield_time_ms"))
     }
 }

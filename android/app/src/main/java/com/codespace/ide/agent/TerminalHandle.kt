@@ -13,8 +13,9 @@ internal object TerminalHandle {
         "Still running and has printed nothing for " + (BackgroundCommands.IDLE_SILENCE_MS / 1000) +
             "s, so I stopped waiting on it. Nothing has failed " +
             "and the command was NOT stopped. You will be told when it finishes and with what exit " +
-            "code, so do not poll in a loop: terminal_list is there if you need the output so far " +
-            "(it is the newest run). Stop THAT RUN with terminal_kill using id " + handle + ". This " +
+            "code, and command_output with run_id " + handle + " returns everything it has printed so " +
+            "far and waits for more (yield_time_ms). Stop THAT RUN with terminal_kill using id " +
+            handle + ". This " +
             "stops the run, not the terminal: never kill a terminal to stop a command. Do not start " +
             "it again."
 

@@ -1,21 +1,18 @@
 package com.codespace.ide.agent
 
-import java.io.File
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 2026-12-15 (owner): "different types so the copilot gets to choose from whichever is best and then
- * have the ability to extend the poll duration but capped at a specific time 16min for all".
+ * 2026-12-15 (owner): "different types so the copilot gets to choose from whichever is best".
+ *
+ * 2027-01-02 (owner: "make everything work", plus his standing "no artificial limits"): the 16
+ * minute pool shared by every poll in a turn is GONE. Codex has no turn-wide pool; its ceiling is
+ * per call. write_stdin's yield_time_ms is documented in shell_spec.rs:129-133 as "empty polls wait
+ * 5000-300000 ms by default". These cases pin the per-call contract that replaced the pool.
  */
 class PollStrategyTest {
-
-    @After
-    fun reset() {
-        PollWindow.beginTurn()
-    }
 
     @Test
     fun theCopilotCanPickAType() {
@@ -35,41 +32,25 @@ class PollStrategyTest {
     }
 
     @Test
-    fun theWholeTurnIsCappedAtSixteenMinutes() {
-        assertEquals(16L * 60L * 1000L, PollStrategy.TOTAL_CAP_MS)
+    fun aPollIsCappedPerCallAtCodexsCeiling() {
+        assertEquals("Codex's own empty-poll ceiling", 300_000L, PollStrategy.MAX_CALL_MS)
         assertEquals(
-            "asking for the whole window gets the whole window",
-            PollStrategy.TOTAL_CAP_MS,
-            PollStrategy.allowedMs(PollStrategy.Kind.UNTIL_DONE, PollStrategy.TOTAL_CAP_MS),
+            "asking for everything gets one call's worth, not a turn's",
+            PollStrategy.MAX_CALL_MS,
+            PollStrategy.allowedMs(PollStrategy.Kind.UNTIL_DONE),
         )
     }
 
     @Test
-    fun aSpentBudgetCannotBeExtendedByAsking() {
-        assertEquals(0L, PollStrategy.allowedMs(PollStrategy.Kind.UNTIL_DONE, 0L))
-        assertEquals(0L, PollStrategy.allowedMs(PollStrategy.Kind.LONG, -5_000L))
-        assertEquals(
-            "clamped to what is left, not what was asked",
-            30_000L,
-            PollStrategy.allowedMs(PollStrategy.Kind.LONG, 30_000L),
-        )
-    }
-
-    @Test
-    fun theWindowIsSharedByEveryPoll() {
-        PollWindow.beginTurn()
-        assertEquals(PollStrategy.TOTAL_CAP_MS, PollWindow.remainingMs())
-        PollWindow.charge(10L * 60L * 1000L)
-        assertEquals(6L * 60L * 1000L, PollWindow.remainingMs())
-        PollWindow.charge(10L * 60L * 1000L)
-        assertEquals("never negative", 0L, PollWindow.remainingMs())
-        PollWindow.beginTurn()
-        assertEquals("a new turn starts fresh", PollStrategy.TOTAL_CAP_MS, PollWindow.remainingMs())
+    fun everyTypeIsBoundedAndNoTypeNeverWaits() {
+        assertEquals("a single look never waits", 0L, PollStrategy.allowedMs(PollStrategy.Kind.NONE))
+        assertEquals(10_000L, PollStrategy.allowedMs(PollStrategy.Kind.QUICK))
+        assertEquals(60_000L, PollStrategy.allowedMs(PollStrategy.Kind.SHORT))
+        assertEquals(240_000L, PollStrategy.allowedMs(PollStrategy.Kind.LONG))
     }
 
     @Test
     fun aChangeStopsTheWaitEarly() {
-        PollWindow.beginTurn()
         var reads = 0
         var clock = 0L
         val out = DeterministicPoll.run(
@@ -80,12 +61,10 @@ class PollStrategyTest {
         )
         assertTrue("the changed state is returned", out.startsWith("DONE"))
         assertTrue(out.contains("state changed after"))
-        assertEquals("the wait is charged to the turn", 2_000L, PollWindow.spentMs())
     }
 
     @Test
-    fun noChangeSpendsTheAllowedWaitAndSaysSo() {
-        PollWindow.beginTurn()
+    fun noChangeWaitsExactlyWhatOneCallAskedFor() {
         var clock = 0L
         val out = DeterministicPoll.run(
             rawKind = "quick",
@@ -95,41 +74,14 @@ class PollStrategyTest {
         )
         assertTrue(out.startsWith("RUNNING"))
         assertTrue("must never imply the command stopped", out.contains("NOT stopped"))
-        assertTrue(out.contains("poll budget remains"))
-        assertEquals(PollStrategy.Kind.QUICK.requestedMs, PollWindow.spentMs())
+        assertEquals("one call waits its own kind, with nothing carried over", 10_000L, clock)
     }
 
     @Test
     fun noTypeIsOneLookAndNoWait() {
-        PollWindow.beginTurn()
         var clock = 0L
         val out = DeterministicPoll.run("", { "RUNNING" }, { clock += it }, { clock })
         assertEquals("RUNNING", out)
-        assertEquals(0L, PollWindow.spentMs())
-    }
-
-    @Test
-    fun aSpentWindowReturnsAtOnceInsteadOfWaiting() {
-        PollWindow.beginTurn()
-        PollWindow.charge(PollStrategy.TOTAL_CAP_MS)
-        var clock = 0L
-        val out = DeterministicPoll.run("until_done", { "RUNNING" }, { clock += it }, { clock })
-        assertTrue(out.contains("NOT stopped"))
-        assertEquals("no further waiting", 0L, clock)
-    }
-
-    /** The wait only saves tokens if the real tools use it and the window is reset per turn. */
-    @Test
-    fun bothPollToolsUseItAndTheTurnResetsIt() {
-        val tools = File("src/main/java/com/codespace/ide/agent/AgentTools.kt").readText()
-        assertTrue(tools.contains("args.optString(\"poll\"),"))
-        assertEquals(2, Regex("DeterministicPoll\\.run\\(").findAll(tools).count())
-        val session = File("src/main/java/com/codespace/ide/chat/panel/ChatSession.kt").readText()
-        assertTrue(session.contains("PollWindow.beginTurn()"))
-        assertTrue(
-            "a refusal must be remembered past its turn",
-            session.contains("FailureLedger.record(") &&
-                session.contains("the owner declined this call"),
-        )
+        assertEquals(0L, clock)
     }
 }

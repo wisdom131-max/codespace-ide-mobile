@@ -1706,7 +1706,6 @@ class ChatSession internal constructor(
         contextReductions = 0
         toolRound = 0
         pollRoundsInTurn = 0
-        com.codespace.ide.agent.PollWindow.beginTurn()
         turnStamp = System.currentTimeMillis()
         // 2026-12-17 (owner): "it doesn't always stay with the turn that triggered it... it moves to
         // another turn maybe like a continuation". That is exactly it. continueTurn() comes through
@@ -2492,7 +2491,6 @@ class ChatSession internal constructor(
         failoverAttempts = 0
         toolRound = 0
         pollRoundsInTurn = 0
-        com.codespace.ide.agent.PollWindow.beginTurn()
         turnStamp = System.currentTimeMillis()
         turnTreeId = "t" + turnStamp
         ui.value = ui.value.copy(activeTurnId = turnTreeId)
